@@ -208,6 +208,7 @@ def _retreat_state() -> GameState:
         ("A PIC R BUR", "the unit that dislodged it attacked from there"),
         ("A PIC R BEL", "another unit stands there"),
         ("A PIC R PAR", "a standoff left it empty this turn, and no unit may retreat there"),
+        ("A PIC R PIC", "it was dislodged from there"),
     ],
 )
 def test_a_refused_retreat_says_why_and_where_it_can_go(order: str, why: str) -> None:
@@ -232,6 +233,11 @@ def test_a_unit_with_no_retreat_can_only_disband() -> None:
 def _build_state(*units: str) -> GameState:
     """France owns its three home centres; ``units`` decide how many builds it has."""
     return _state(*units, phase=PhaseType.ADJUSTMENT)
+
+
+def test_a_build_outside_the_adjustment_phase_gets_no_build_site_note() -> None:
+    state = _state("GERMANY A PIC", phase=PhaseType.RETREAT)
+    assert _notes(state, "FRANCE", "BUILD A BUR").get("BUILD A BUR", []) == []
 
 
 def test_a_build_outside_the_home_centres_lists_the_builds_there_are() -> None:
