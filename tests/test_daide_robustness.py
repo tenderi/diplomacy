@@ -11,6 +11,8 @@ import asyncio
 import contextlib
 import logging
 import socket
+import threading
+import time
 from collections.abc import AsyncIterator
 from typing import Optional
 
@@ -617,3 +619,53 @@ class TestOwnWriteTimeout:
         nxt = await _connect(server)
         assert (await _nme(nxt))[2] == t.AUS
         nxt[1].close()
+
+
+def _trickle_reader(port: int, stop: threading.Event) -> None:
+    """NME, never YES (MAP), then forever: pipeline 200 MDF requests without
+    blocking, read one small chunk of the replies, pause. The server's read
+    buffer always holds a whole frame, and each of its drains finishes in well
+    under OWN_WRITE_TIMEOUT_SECONDS."""
+    nme = wire.DiplomacyMessage(payload=b"".join(bytes(x) for x in (t.NME, *text_clause("Bot"), *text_clause("1.0"))))
+    mdf = wire.DiplomacyMessage(payload=bytes(t.MDF)).to_bytes()
+    with socket.create_connection(("127.0.0.1", port)) as sock:
+        sock.settimeout(5)
+        sock.sendall(wire.InitialMessage().to_bytes() + nme.to_bytes() + mdf * 200)
+        while not stop.is_set():
+            try:
+                with contextlib.suppress(BlockingIOError):
+                    sock.send(mdf * 200, socket.MSG_DONTWAIT)
+                if not sock.recv(4096):
+                    return
+            except OSError:
+                return  # the server closed the connection
+            time.sleep(0.02)
+
+
+class TestSeatTimeoutWhileBusy:
+    async def test_a_client_that_keeps_the_session_busy_still_loses_its_unclaimed_power(
+        self, server: DaideServer, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The seat deadline holds even when no read ever waits: the session
+        is busy answering pipelined MDFs to a client that reads slowly."""
+        monkeypatch.setattr(session_mod, "SEAT_TIMEOUT_SECONDS", 1.0, raising=False)
+        monkeypatch.setattr(session_mod, "OWN_WRITE_TIMEOUT_SECONDS", 30.0, raising=False)
+        stop = threading.Event()
+        client = threading.Thread(target=_trickle_reader, args=(server.port, stop), daemon=True)
+        client.start()
+        try:
+            for _ in range(100):
+                await asyncio.sleep(0.05)
+                if server.game_id is not None and server.sessions_for(server.game_id):
+                    break
+            assert list(server.sessions_for(server.game_id)) == ["AUSTRIA"]
+            released = False
+            for _ in range(100):  # 5 s, five times the patched seat timeout
+                await asyncio.sleep(0.05)
+                if server.assign_power(server.game_id) == "AUSTRIA":
+                    released = True
+                    break
+            assert released, "the busy, unseated session kept AUSTRIA"
+        finally:
+            stop.set()
+            await asyncio.to_thread(client.join, 6)

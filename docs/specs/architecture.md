@@ -214,7 +214,9 @@ the connection closed without a reply (DCSP: its sender closes). A connection th
 no IM within `IM_TIMEOUT_SECONDS` (30 s) gets 0x01 and is closed; a frame whose first
 byte arrived but whose remainder did not within `FRAME_TIMEOUT_SECONDS` (30 s) gets 0x09
 and is closed; a connection that is not seated `SEAT_TIMEOUT_SECONDS` (90 s) after its
-handshake (no `NME` through to `HLO`, no successful `IAM`) is closed; a seated connection
+handshake (no `NME` through to `HLO`, no successful `IAM`) is closed (checked before each
+message it sends, and bounding any wait for it to read a reply, so keeping the session
+busy does not extend it); a seated connection
 idle *between* frames is left open. A connection holds at most one power: a second `NME`, or an `IAM` on a connection that already holds a power,
 gets `REJ`. A session that ends leaves its power to be reclaimed by `IAM`, except after
 `REJ (MAP ...)` or before its `HLO` was sent: then the power is released for the next
@@ -232,7 +234,8 @@ messages keep their order) and returns. A closed or closing transport (including
 that has stopped reading), makes it a dead peer: it is unregistered and its connection
 aborted, and delivery continues to the rest. A session's replies to its own client do
 wait for that client to read, which stalls only that session, and for at most
-`OWN_WRITE_TIMEOUT_SECONDS` (30 s): then its connection is aborted (unsent data
+`OWN_WRITE_TIMEOUT_SECONDS` (30 s, or less if an unseated session's seat time runs
+out first): then its connection is aborted (unsent data
 discarded) and the session ends as above, so a client that sends `NME` and then requests
 without reading the replies cannot hold an unclaimed power past the seat timeout. `DaideServer.stop()` sends `OFF` to every seated session, then
 closes every open connection (`Server.close_clients`), seated or not, so shutdown never

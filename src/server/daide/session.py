@@ -705,6 +705,11 @@ class DaideSession:
         # was sent, or IAM succeeded. A session that ends before then gives
         # its power up (`DaideServer.release`), since nobody could reclaim it.
         self.claimed = False
+        # When an unclaimed session's time is up (set as dispatch starts):
+        # the dispatch loop checks it on every pass, and `_write` waits no
+        # later than it, so an unseated client cannot outlive it by keeping
+        # the session busy (pipelined requests whose replies it reads slowly).
+        self.seat_deadline: Optional[float] = None
         # Set by a handler that ends the session (REJ (MAP ...)); the dispatch
         # loop returns after that message.
         self.closing = False
@@ -775,8 +780,15 @@ class DaideSession:
         _logger.warning("DAIDE %s: client sent ErrorMessage %s (0x%02X)", self._peer(), code, int(msg.code))
 
     async def _dispatch_loop(self) -> None:
-        seat_deadline = asyncio.get_running_loop().time() + SEAT_TIMEOUT_SECONDS
+        loop = asyncio.get_running_loop()
+        self.seat_deadline = seat_deadline = loop.time() + SEAT_TIMEOUT_SECONDS
         while True:
+            # A read that finds a whole frame already buffered never waits, so
+            # the read timeout below alone would not fire for a client that
+            # keeps the session busy: check the deadline on every pass.
+            if not self.claimed and loop.time() >= seat_deadline:
+                self._seat_expired()
+                return
             try:
                 # Until its client holds a power and knows the passcode (HLO
                 # sent, or IAM), the connection has SEAT_TIMEOUT_SECONDS in
@@ -784,7 +796,7 @@ class DaideSession:
                 async with asyncio.timeout_at(None if self.claimed else seat_deadline):
                     msg = await wire.read_message(self.reader, frame_timeout=FRAME_TIMEOUT_SECONDS)
             except TimeoutError:
-                _logger.warning("DAIDE %s: closing, not seated (NME to HLO, or IAM) within %s s", self._peer(), SEAT_TIMEOUT_SECONDS)
+                self._seat_expired()
                 return
             except DaideWireError as exc:
                 await self._protocol_error(exc.code, str(exc))
@@ -811,6 +823,10 @@ class DaideSession:
                 return
             if self.closing:
                 return
+
+    def _seat_expired(self) -> None:
+        _logger.warning("DAIDE %s: closing, not seated (NME to HLO, or IAM) within %s s", self._peer(), SEAT_TIMEOUT_SECONDS)
+        self._abort()  # replies it is not reading are discarded, not flushed
 
     async def _safe_send_error(self, code: wire.ErrorCode) -> None:
         with contextlib.suppress(*_TRANSPORT_ERRORS):
@@ -871,15 +887,19 @@ class DaideSession:
     async def _write(self, message: wire.Message) -> None:
         """Write one frame and wait for the peer to take it (this session's
         own replies: a client that does not read stalls only itself, and for
-        at most `OWN_WRITE_TIMEOUT_SECONDS`; then its connection is aborted
+        at most `OWN_WRITE_TIMEOUT_SECONDS`, or until `seat_deadline` while
+        the session is unclaimed; then its connection is aborted
         and `ConnectionResetError` raised, which ends the session)."""
         self._write_nowait(message)
+        deadline = asyncio.get_running_loop().time() + OWN_WRITE_TIMEOUT_SECONDS
+        if not self.claimed and self.seat_deadline is not None:
+            deadline = min(deadline, self.seat_deadline)
         try:
-            async with asyncio.timeout(OWN_WRITE_TIMEOUT_SECONDS):
+            async with asyncio.timeout_at(deadline):
                 await self.writer.drain()
         except TimeoutError:
             self._abort()
-            raise ConnectionResetError(f"peer did not read our reply within {OWN_WRITE_TIMEOUT_SECONDS} s") from None
+            raise ConnectionResetError("peer did not read our reply in time") from None
 
     def _write_nowait(self, message: wire.Message) -> None:
         """Queue one frame on the transport; a closed transport raises
