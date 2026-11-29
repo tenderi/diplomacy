@@ -91,6 +91,8 @@ def retreat_refusal(
     stands there, or a standoff left it empty this turn. A fleet's ``dest``
     without a coast counts as reachable when any coast of it is.
     """
+    if dest.province == unit.province:
+        return "it was dislodged from there"
     if unit.kind is UnitKind.ARMY:
         reachable = dest.province in map.army_moves(unit.province)
     elif dest.coast is None:

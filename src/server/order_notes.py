@@ -436,6 +436,8 @@ class _Context:
         return [_note(IMPOSSIBLE, "retreat_refused", rest)]
 
     def _refused_build(self, order: Build) -> list[dict[str, str]]:
+        if self.state.phase_type is not PhaseType.ADJUSTMENT:
+            return []  # the refusal itself names the phase; a build site is beside the point
         centers = len(self.state.centers_of(self.power))
         units = len(self.state.units_of(self.power))
         if centers <= units:

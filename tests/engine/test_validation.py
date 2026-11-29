@@ -388,6 +388,7 @@ class TestRetreatRefusalReasons:
             ("A PAR R GAS", "GAS is not a legal retreat for A PAR: "
              "a standoff left it empty this turn, and no unit may retreat there"),
             ("A PAR R MUN", "MUN is not a legal retreat for A PAR: it is not adjacent to PAR"),
+            ("A PAR R PAR", "PAR is not a legal retreat for A PAR: it was dislodged from there"),
             ("A PAR R BRE", None),
         ],
     )
