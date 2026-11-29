@@ -8,6 +8,7 @@ timeouts, one power per connection, and a dead peer in a fan-out.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import socket
 from collections.abc import AsyncIterator
@@ -474,7 +475,7 @@ class TestIamGuessing:
     async def test_a_wrong_guess_locks_the_power_for_iam_for_a_while(
         self, server: DaideServer, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(server_mod, "IAM_LOCKOUT_SECONDS", 0.5, raising=False)
+        monkeypatch.setattr(server_mod, "IAM_LOCKOUT_SECONDS", 2.0, raising=False)
         owner = await _connect(server)
         passcode = _passcode(await _nme(owner))
         owner[1].close()
@@ -487,7 +488,7 @@ class TestIamGuessing:
         await _send(early[1], *_iam(t.AUS, passcode))
         assert (await _recv_tokens(early[0]))[0] == t.REJ
         early[1].close()
-        await asyncio.sleep(0.6)
+        await asyncio.sleep(2.1)
         back = await _connect(server)
         await _send(back[1], *_iam(t.AUS, passcode))
         assert (await _recv_tokens(back[0]))[0] == t.YES
@@ -578,3 +579,41 @@ class TestSeatTimeout:
         await _send(conn[1], t.MAP)
         assert (await _recv_tokens(conn[0]))[0] == t.MAP
         conn[1].close()
+
+
+class TestOwnWriteTimeout:
+    async def test_a_client_that_never_reads_its_replies_loses_its_unclaimed_power(
+        self, server: DaideServer, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """NME, then MDF requests and no reads (and no YES (MAP)): the session
+        blocks on its own reply, outside the seat timeout. It is aborted after
+        OWN_WRITE_TIMEOUT_SECONDS, and the power goes back to the pool."""
+        monkeypatch.setattr(session_mod, "OWN_WRITE_TIMEOUT_SECONDS", 0.2, raising=False)
+        sock = socket.socket()
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        sock.connect(("127.0.0.1", server.port))
+        sock.setblocking(False)
+        reader, writer = await asyncio.open_connection(sock=sock)
+        try:
+            await wire.write_message(writer, wire.InitialMessage())
+            assert isinstance(await _read(reader), wire.RepresentationMessage)
+            await _send(writer, t.NME, *text_clause("Bot"), *text_clause("1.0"))
+            assert (await _recv_tokens(reader))[0] == t.YES
+            assert (await _recv_tokens(reader))[0] == t.MAP
+            game_id = server.game_id
+            mdf = wire.DiplomacyMessage(payload=bytes(t.MDF)).to_bytes()
+            aborted = False
+            for _ in range(500):
+                if not writer.is_closing():
+                    with contextlib.suppress(ConnectionError, RuntimeError):
+                        writer.write(mdf * 100)
+                await asyncio.sleep(0.01)
+                if server.assign_power(game_id) == "AUSTRIA":
+                    aborted = True
+                    break
+            assert aborted, "the session never gave AUSTRIA back"
+        finally:
+            writer.close()
+        nxt = await _connect(server)
+        assert (await _nme(nxt))[2] == t.AUS
+        nxt[1].close()

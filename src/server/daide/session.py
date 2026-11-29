@@ -151,6 +151,11 @@ SEAT_TIMEOUT_SECONDS: float = 90.0
 # behalf of another session never waits for the peer to read; a peer whose
 # backlog passes this is not reading, and is dropped.
 MAX_OUTBOUND_BUFFER_BYTES: int = 1 << 20
+# A session's own replies wait for its client to read them, but only this
+# long: a client that keeps sending and never reads (NME, then a flood of MDF)
+# would otherwise hold the session -- and an unclaimed power -- in `drain()`
+# forever, out of reach of the seat timeout. Past it the connection is aborted.
+OWN_WRITE_TIMEOUT_SECONDS: float = 30.0
 
 # What writing to a peer's dead transport raises: a reset/broken pipe, or
 # uvloop's `RuntimeError` ("unable to perform operation on <TCPTransport
@@ -865,9 +870,16 @@ class DaideSession:
 
     async def _write(self, message: wire.Message) -> None:
         """Write one frame and wait for the peer to take it (this session's
-        own replies: a client that does not read stalls only itself)."""
+        own replies: a client that does not read stalls only itself, and for
+        at most `OWN_WRITE_TIMEOUT_SECONDS`; then its connection is aborted
+        and `ConnectionResetError` raised, which ends the session)."""
         self._write_nowait(message)
-        await self.writer.drain()
+        try:
+            async with asyncio.timeout(OWN_WRITE_TIMEOUT_SECONDS):
+                await self.writer.drain()
+        except TimeoutError:
+            self._abort()
+            raise ConnectionResetError(f"peer did not read our reply within {OWN_WRITE_TIMEOUT_SECONDS} s") from None
 
     def _write_nowait(self, message: wire.Message) -> None:
         """Queue one frame on the transport; a closed transport raises
@@ -980,6 +992,10 @@ class DaideSession:
         if self.power is None or self.passcode is None:
             raise SessionProtocolError("HLO before a power was assigned")
         await self._send(*build_hlo_tokens(self.power, self.passcode))
+        # Claimed only after the send: `_write` times out only while at least
+        # the transport's low-water mark is still unsent ahead of the HLO,
+        # and the abort discards it, so a client whose HLO send failed never
+        # saw the passcode -- keeping the power for it would lock it forever.
         self.claimed = True
 
     async def _cmd_yes(self, args: list[Token], raw: list[Token]) -> None:

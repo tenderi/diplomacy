@@ -231,7 +231,10 @@ messages keep their order) and returns. A closed or closing transport (including
 `RuntimeError`), or an unsent backlog past `MAX_OUTBOUND_BUFFER_BYTES` (1 MiB, a client
 that has stopped reading), makes it a dead peer: it is unregistered and its connection
 aborted, and delivery continues to the rest. A session's replies to its own client do
-wait for that client to read, which stalls only that session. `DaideServer.stop()` sends `OFF` to every seated session, then
+wait for that client to read, which stalls only that session, and for at most
+`OWN_WRITE_TIMEOUT_SECONDS` (30 s): then its connection is aborted (unsent data
+discarded) and the session ends as above, so a client that sends `NME` and then requests
+without reading the replies cannot hold an unclaimed power past the seat timeout. `DaideServer.stop()` sends `OFF` to every seated session, then
 closes every open connection (`Server.close_clients`), seated or not, so shutdown never
 waits on a peer that does not hang up. `tests/test_daide_robustness.py` covers each case
 over a real socket.
