@@ -201,9 +201,20 @@ submitted: positive is disbands, negative is builds (a `WVE` counts as a build, 
 every unused build must be waived). The build count is capped at the vacant owned home
 centres (`adjustments_owed`), the same number `SUB` accepts before answering `NMB`, so a
 power with more centres than build sites reaches zero after its last possible build.
-When nothing is owed, in any phase, the reply is a bare `MIS`. An `ORD` for a unit that was dislodged carries `RET`: `(BNC RET)` for a
+When nothing is owed, in any phase, or the game has ended, the reply is a bare `MIS`. An `ORD` for a unit that was dislodged carries `RET`: `(BNC RET)` for a
 bounced move, `(RET)` alone for a hold. A `SUB` for a unit of another power gets `THX
 (order) (NYU)` and stores nothing.
+
+**Syntax level 0 and the remaining THX notes.** `HLO` announces `LVL 0`, so `DRW (powers)`
+(a partial draw, level 10) and `NOT (DRW (powers))` are `HUH (... ERR ...)` and change no
+vote. A `SUB` whose unit clause names the wrong type for the unit standing there (`(RUS FLT
+MOS)` for the army) is `NSU` and orders nothing; in a retreat phase the type is checked
+against the dislodged unit, and `BLD` declares the type it builds. `DSB` outside a retreat
+phase and `REM` outside an adjustment phase are `NRS`. A `CTO ... VIA (seas)` whose seas,
+in the order given, are not seas or do not link the army to its destination is `FAR`, as
+is a convoy to or from an inland province; whether fleets stand on the route is left to
+the adjudicator. Free text the server writes (the name `ADM` relays, the map name) is
+ASCII-escaped character by character, so an escaped `(` in a client's name stays text.
 
 **No client input escapes its session.** `DaideSession.run` answers every framing
 violation with the DCSP `ErrorMessage` for it and then closes the connection, logging a

@@ -116,6 +116,15 @@ class Token:
         raise ValueError(f"{text!r} is not a known DAIDE token or a single ASCII character")
 
     @staticmethod
+    def from_char(char: str) -> "Token":
+        """The ASCII-escape token for one character of free text. Unlike
+        `from_str` this never returns a named token, so a ``(`` in a name stays
+        text instead of becoming a real bracket."""
+        if len(char) != 1 or ord(char) > 255:
+            raise ValueError(f"{char!r} is not a single 8-bit character")
+        return Token(text=char, raw=bytes((ASCII_MARKER, ord(char))))
+
+    @staticmethod
     def from_int(number: int) -> "Token":
         """Build the integer token for ``number`` (no registry lookup)."""
         return Token(text=str(number), raw=_encode_int14(number), number=number)
