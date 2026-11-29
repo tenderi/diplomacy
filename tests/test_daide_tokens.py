@@ -268,3 +268,14 @@ def test_registering_a_duplicate_token_text_raises():
 def test_registering_a_duplicate_token_bytes_raises():
     with pytest.raises(ValueError):
         tokens._register("__NEW_NAME__", 0x48, 0x04)  # HLO's bytes
+
+
+def test_from_char_escapes_a_bracket_instead_of_naming_it():
+    assert bytes(tokens.Token.from_char("(")) == b"\x4b("
+    assert tokens.Token.from_char("(") != tokens.OPEN_PAREN
+
+
+@pytest.mark.parametrize("text", ["", "ab", "Ā"])
+def test_from_char_refuses_anything_but_one_8_bit_character(text):
+    with pytest.raises(ValueError, match="is not a single 8-bit character"):
+        tokens.Token.from_char(text)

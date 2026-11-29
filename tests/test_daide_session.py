@@ -735,7 +735,7 @@ class TestSubMergeAndNotes:
 
     async def test_move_to_its_own_province_is_far(self, service: GameService) -> None:
         session, writer, _server, _gid = _identified_session(service)
-        frames = await _dispatch(session, writer, t.SUB, *_unit_order_clause(t.AUS, t.AMY, t.TRI, t.MTO, t.TRI))
+        frames = await _dispatch(session, writer, t.SUB, *_unit_order_clause(t.AUS, t.FLT, t.TRI, t.MTO, t.TRI))
         assert frames[0][-2] == t.FAR
 
 
@@ -899,3 +899,89 @@ class TestRetreatAndAdjustmentReplies:
         assert frames == [[t.THX, *hold, *_open(t.NYU)]]
         assert service.pending_orders_view(gid).get("FRANCE", []) == []
         assert service.pending_orders_view(gid).get("AUSTRIA", []) == []
+
+
+# ---------------------------------------------------------------------------
+# DD3: protocol conformance
+# ---------------------------------------------------------------------------
+
+
+class TestProtocolConformance:
+    async def test_partial_draw_is_huh_and_records_no_vote(self, service: GameService) -> None:
+        """``DRW (powers)`` is level-10 syntax: counting it as a full-draw vote
+        drew the game for powers the sender never named."""
+        session, writer, _server, gid = _identified_session(service)
+        frames = await _dispatch(session, writer, t.DRW, *_open(t.AUS, t.ENG))
+        assert frames == [[t.HUH, t.OPEN_PAREN, t.DRW, t.ERR, *_open(t.AUS, t.ENG), t.CLOSE_PAREN]]
+        votes = service.get_draw_votes(gid)
+        assert votes is None or "AUSTRIA" not in votes["votes"]
+
+    async def test_not_partial_draw_is_huh_and_keeps_the_vote(self, service: GameService) -> None:
+        session, writer, _server, gid = _identified_session(service)
+        await _dispatch(session, writer, t.DRW)
+        not_drw = [t.NOT, *_open(t.DRW, *_open(t.AUS))]
+        frames = await _dispatch(session, writer, *not_drw)
+        assert frames == [[t.HUH, t.OPEN_PAREN, t.NOT, t.ERR, *not_drw[1:], t.CLOSE_PAREN]]
+        votes = service.get_draw_votes(gid)
+        assert votes is not None and "AUSTRIA" in votes["votes"]
+
+    async def test_sub_naming_the_wrong_unit_type_is_nsu_and_orders_nothing(self, service: GameService) -> None:
+        session, writer, _server, gid = _identified_session(service, power="RUSSIA")
+        hold = _unit_order_clause(t.RUS, t.FLT, t.MOS, t.HLD)
+        frames = await _dispatch(session, writer, t.SUB, *hold)
+        assert frames == [[t.THX, *hold, *_open(t.NSU)]]
+        assert service.pending_orders_view(gid).get("RUSSIA", []) == []
+
+    async def test_retreat_naming_the_wrong_unit_type_is_nsu(self, service: GameService) -> None:
+        session, writer, _server, gid = _identified_session(service, power="TURKEY")
+        _dislodging_turn(service, gid)  # TURKEY's dislodged unit is F CON
+        rto = _unit_order_clause(t.TUR, t.AMY, t.CON, t.RTO, t.SMY)
+        assert (await _dispatch(session, writer, t.SUB, *rto)) == [[t.THX, *rto, *_open(t.NSU)]]
+        assert service.pending_orders_view(gid).get("TURKEY", []) == []
+
+    async def test_dsb_and_rem_in_a_movement_phase_are_nrs(self, service: GameService) -> None:
+        session, writer, _server, _gid = _identified_session(service)
+        dsb = _unit_order_clause(t.AUS, t.AMY, t.VIE, t.DSB)
+        rem = _unit_order_clause(t.AUS, t.AMY, t.VIE, t.REM)
+        assert (await _dispatch(session, writer, t.SUB, *dsb)) == [[t.THX, *dsb, *_open(t.NRS)]]
+        assert (await _dispatch(session, writer, t.SUB, *rem)) == [[t.THX, *rem, *_open(t.NRS)]]
+
+    async def test_cto_whose_via_seas_do_not_link_its_ends_is_far(self, service: GameService) -> None:
+        session, writer, _server, gid = _identified_session(service, power="ENGLAND")
+        cases = [
+            _unit_order_clause(t.ENG, t.AMY, t.LVP, t.CTO, t.BRE, t.VIA, *_open(t.NTH)),  # NTH touches neither
+            _unit_order_clause(t.ENG, t.AMY, t.LVP, t.CTO, t.BRE, t.VIA, *_open(t.MAO, t.IRI)),  # wrong order
+            _unit_order_clause(t.ENG, t.AMY, t.LVP, t.CTO, t.BRE, t.VIA, *_open(t.WAL, t.ECH)),  # WAL is land
+            _unit_order_clause(t.ENG, t.AMY, t.LVP, t.CTO, t.MOS, t.VIA, *_open(t.NTH)),  # inland destination
+        ]
+        for cto in cases:
+            assert (await _dispatch(session, writer, t.SUB, *cto)) == [[t.THX, *cto, *_open(t.FAR)]]
+        assert service.pending_orders_view(gid).get("ENGLAND", []) == []
+        good = _unit_order_clause(t.ENG, t.AMY, t.LVP, t.CTO, t.BRE, t.VIA, *_open(t.IRI, t.MAO))
+        assert (await _dispatch(session, writer, t.SUB, *good)) == [[t.THX, *good, *_open(t.MBV)]]
+        assert service.pending_orders_view(gid)["ENGLAND"] == ["A LVP - BRE VIA"]
+
+    async def test_adm_relays_an_escaped_bracket_in_the_name_as_text(self, service: GameService) -> None:
+        gid = _new_game(service)
+        server = DaideServer(service, game_id=gid)
+        w1, w2 = FakeWriter(), FakeWriter()
+        s1 = DaideSession(None, w1, server)
+        s1.power = "AUSTRIA"
+        server.register(gid, "AUSTRIA", s1)
+        s2 = DaideSession(None, w2, server)
+        s2.power = "ENGLAND"
+        server.register(gid, "ENGLAND", s2)
+
+        name = [t.OPEN_PAREN, Token.from_bytes(b"\x4ba"), Token.from_bytes(b"\x4b("), t.CLOSE_PAREN]
+        await _dispatch(s1, w1, t.ADM, *name, *text_clause("hi"))
+        frame = _decode_frame(w2.sent[0])
+        assert frame == [t.ADM, *name, *text_clause("hi")]
+        assert bytes(frame[3]) == b"\x4b("  # still the ASCII escape, not a real bracket
+
+    async def test_mis_after_the_game_ended_is_bare(self, service: GameService) -> None:
+        session, writer, _server, gid = _identified_session(service)
+        for power in ("ENGLAND", "FRANCE", "GERMANY", "ITALY", "RUSSIA", "TURKEY"):
+            service.concede(gid, power)
+        await _dispatch(session, writer, t.DRW)  # sole survivor: quorum of one
+        assert service.view(gid)["status"] == "COMPLETED"
+        assert await _dispatch(session, writer, t.MIS) == [[t.MIS]]

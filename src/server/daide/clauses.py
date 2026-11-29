@@ -73,6 +73,7 @@ from engine.types import (
     Move,
     Order,
     PhaseType,
+    ProvinceType,
     Retreat,
     Season,
     SupportHold,
@@ -366,6 +367,28 @@ def _unit_order_text(kind: UnitKind, loc: Location) -> str:
     return f"{'A' if kind is UnitKind.ARMY else 'F'} {loc}"
 
 
+def _check_convoy_route(origin: str, route: Sequence[str], dest: str, map: MapData) -> None:
+    """Refuse a ``CTO ... VIA (sea sea ...)`` whose seas, in the order given, do
+    not link ``origin`` to ``dest``: each must be a sea and each step adjacent
+    for a fleet. The session answers a ``convoy route:`` refusal with THX
+    ``FAR``. Whether fleets stand there is the adjudicator's business. An empty
+    ``VIA ()`` (what `encode_order` writes without ``via_fleets``) names no
+    route to check."""
+    if not route:
+        return
+    for sea in route:
+        if map.province_type(sea) is not ProvinceType.WATER:
+            raise ClauseDecodeError(f"convoy route: {sea} is not a sea")
+
+    def reach(province: str) -> set[str]:
+        return {loc.province for fl in map.fleet_locations(province) for loc in map.fleet_moves(fl)}
+
+    path = [origin, *route, dest]
+    for a, b in zip(path, path[1:]):
+        if b not in reach(a) and a not in reach(b):
+            raise ClauseDecodeError(f"convoy route: {a} is not adjacent to {b}")
+
+
 def decode_order(clause: Sequence[Token], *, phase_type: PhaseType, map: MapData) -> Order:
     """A full DAIDE order clause -> the `Order` `engine.orders.parser.parse_order`
     would build from the equivalent order string.
@@ -425,11 +448,9 @@ def decode_order(clause: Sequence[Token], *, phase_type: PhaseType, map: MapData
                     "VIA must be followed by a parenthesized list of convoying fleets"
                 )
             fleet_group, n2 = _read_group(via_rest)
-            for prov_token in fleet_group:
-                t.engine_province_code(
-                    prov_token
-                )  # validate shape; the path itself is not engine state
+            route = [t.engine_province_code(prov_token) for prov_token in fleet_group]
             _require_exhausted(via_rest[n2:])
+            _check_convoy_route(unit.location.province, route, dest.province, map)
         text = f"{unit_text} - {dest} VIA"
 
     elif verb == t.SUP:

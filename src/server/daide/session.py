@@ -93,6 +93,7 @@ from engine.types import (
     Convoy,
     Disband,
     GameState,
+    GameStatus,
     Location,
     Move,
     Order,
@@ -100,6 +101,7 @@ from engine.types import (
     Resolution,
     ResultCode,
     Season,
+    UnitKind,
     Waive,
 )
 from server.daide import clauses, wire
@@ -136,6 +138,9 @@ MAP_NAME = "STANDARD"
 # static and harmless; everything else (OBS included: observers are out of
 # scope) is REJ until NME or IAM succeeds.
 _UNSEATED_COMMANDS = frozenset({"NME", "IAM", "MAP", "MDF"})
+# `DRW (power power ...)`, a draw shared by only some powers, is level-10
+# syntax; at DAIDE_LEVEL it is HUH, never counted as a full-draw vote.
+_PARTIAL_DRAW = "DRW (powers) is a partial draw, which needs syntax level 10"
 
 # DCSP's IM timer: a connection must complete its InitialMessage within this
 # many seconds of being accepted, or it gets `IM_TIMER_EXPIRED` and is closed.
@@ -227,11 +232,10 @@ def _text_of_tokens(tokens_: Sequence[Token]) -> str:
 
 
 def text_clause(s: str) -> list[Token]:
-    """A free-text string -> the DAIDE ``(char char ...)`` group `tokens.Token`
-    falls back to per-character ASCII escapes for anything not in the fixed
-    vocabulary, which every plain-text character (letters, digits, spaces)
-    hits."""
-    return [t.OPEN_PAREN, *(Token.from_str(ch) for ch in s), t.CLOSE_PAREN]
+    """A free-text string -> the DAIDE ``(char char ...)`` group: one ASCII
+    escape per character, brackets included (a named ``(`` would unbalance the
+    message for whoever receives it)."""
+    return [t.OPEN_PAREN, *(Token.from_char(ch) for ch in s), t.CLOSE_PAREN]
 
 
 def _echo(raw: Sequence[Token]) -> list[Token]:
@@ -273,8 +277,13 @@ def _reason_to_note_token(
     r = reason.lower()
 
     # -- an order of the wrong phase: "not the right season" ---------------------
-    if "is not accepted during the" in r:
+    # (the second is clauses.decode_order's DSB outside a retreat phase / REM
+    # outside an adjustment phase)
+    if "is not accepted during the" in r or "is only valid in a" in r:
         return t.NRS
+    # -- the declared unit type is not the unit standing there (_declared_kind_error)
+    if r.startswith("no such unit:"):
+        return t.NSU
     # -- a retreat/disband for a unit that owes no retreat: "no retreat needed" --
     if "no dislodged unit at" in r or ("no unit to disband at" in r and phase_type is PhaseType.RETREAT):
         province = r.rsplit(" at ", 1)[1].strip()
@@ -326,8 +335,10 @@ def _reason_to_note_token(
         return t.NSF  # "no such fleet"
     if "only an army may move via convoy" in r:
         return t.NSA  # "no such army"
-    if "is not a coastal province" in r:
-        return t.FAR  # convoy origin/dest not coastal -- geometry family, no exact token
+    if r.startswith("convoy route:"):
+        return t.FAR  # clauses.decode_order: the CTO's VIA seas do not link its ends
+    if "is not a coastal province" in r or "is not coastal (required to" in r:
+        return t.FAR  # convoy origin/dest not coastal: the CTO route cannot link them
 
     # -- ownership / existence --------------------------------------------------
     if "belongs to" in r and " not " in r:
@@ -347,6 +358,30 @@ def _reason_to_note_token(
 
     _logger.warning("DAIDE THX: no note-token mapping for reason %r; defaulting to NSP", reason)
     return t.NSP
+
+
+def _declared_kind_error(order_body: Sequence[Token], state: GameState, map: MapData) -> Optional[str]:
+    """The refusal reason when an order's unit clause names the wrong unit type
+    for the unit that stands there (``(RUS FLT MOS)`` for the army in Moscow):
+    the engine's orders carry only a location, so without this check the army
+    would be ordered. ``None`` when the type matches, when nothing stands there
+    (validation reports that), and for ``BLD``, whose type is the build's own.
+    ``order_body`` is an order clause without its outer brackets, already
+    decoded once by `clauses.decode_order`."""
+    if not order_body or order_body[0] != t.OPEN_PAREN:
+        return None  # (power WVE): no unit clause
+    declared, consumed = clauses.unit_from_clause(order_body, map=map)
+    if order_body[consumed] == t.BLD:
+        return None
+    if state.phase_type is PhaseType.RETREAT:
+        dislodged = state.dislodged_at(declared.province)
+        actual = dislodged.unit if dislodged is not None else None
+    else:
+        actual = state.unit_at(declared.province)
+    if actual is None or actual.kind is declared.kind:
+        return None
+    names = {UnitKind.ARMY: "an army", UnitKind.FLEET: "a fleet"}
+    return f"no such unit: {declared.province} holds {names[actual.kind]}, not {names[declared.kind]}"
 
 
 # ---------------------------------------------------------------------------
@@ -619,6 +654,8 @@ def build_mis_tokens(game_service: Any, map: MapData, game_id: str, power: str) 
     if game is None:
         return [t.MIS]
     state = game.state
+    if state.status is GameStatus.COMPLETED:
+        return [t.MIS]  # the game is over: no order is missing any more
     pending = game_service.pending_orders_parsed(game_id).get(power, [])
     ordered_locs = {getattr(o, "unit", None) for o in pending} - {None}
 
@@ -1085,6 +1122,10 @@ class DaideSession:
                 if order.power != self.power:
                     decoded.append((clause_tokens, None, f"unit belongs to {order.power}, not {self.power}"))
                     continue
+                kind_error = _declared_kind_error(inner, game.state, self.server.map)
+                if kind_error is not None:
+                    decoded.append((clause_tokens, None, kind_error))
+                    continue
                 order_str = format_order(order, kind_by_province_of(game.state))
             except (clauses.ClauseDecodeError, ValueError) as exc:
                 decoded.append((clause_tokens, None, str(exc)))
@@ -1126,6 +1167,8 @@ class DaideSession:
         elif sub_cmd == t.GOF:
             await self._send(t.YES, *_echo(raw))  # no ready-gate to cancel; ack only
         elif sub_cmd == t.DRW:
+            if len(groups[0]) > 1:
+                raise SessionProtocolError(_PARTIAL_DRAW)
             result = self.server.game_service.submit_draw_vote(self.game_id, self.power, False)
             await self._send(t.YES, *_echo(raw))
             await self.server.draw_voted(self.game_id, self.power, False, result)
@@ -1176,6 +1219,8 @@ class DaideSession:
         await self._send(t.REJ, *_echo(raw))
 
     async def _cmd_drw(self, args: list[Token], raw: list[Token]) -> None:
+        if args:
+            raise SessionProtocolError(_PARTIAL_DRAW)
         result = self.server.game_service.submit_draw_vote(self.game_id, self.power, True)
         await self._send(t.YES, *_echo(raw))
         await self.server.draw_voted(self.game_id, self.power, True, result)
