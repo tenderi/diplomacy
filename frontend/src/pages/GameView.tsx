@@ -1055,7 +1055,15 @@ export default function GameView() {
       <div className="mb-4">
         <div className="flex flex-wrap items-center gap-2 mb-1">
           <h1 className="text-2xl font-semibold">Game {gameId}</h1>
-          {state.status !== 'COMPLETED' && (
+          {state.status !== 'COMPLETED' && notStarted && (
+            <span
+              data-testid="lobby-badge"
+              className="inline-flex items-center rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground"
+            >
+              Waiting for players
+            </span>
+          )}
+          {state.status !== 'COMPLETED' && !notStarted && (
             <span
               className={cn(
                 'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold',
@@ -1081,7 +1089,7 @@ export default function GameView() {
         </div>
         {state.status !== 'COMPLETED' && (
           <p className="text-sm text-muted-foreground">
-            {seasonLabel} {state.year} · {state.phase}
+            {notStarted ? 'Opening position · ' : ''}{seasonLabel} {state.year} · {state.phase}
           </p>
         )}
         {state.status === 'COMPLETED' && (
@@ -1184,7 +1192,7 @@ export default function GameView() {
       {/* DP4: from a landscape phone up, the map sits beside the turn status, the orders
           and the results (`.game-columns` in index.css), and stays in view while that
           column scrolls. A portrait phone keeps one column, reordered with
-          `max-sm:order-*`: status, orders (the side column), results, map. */}
+          `max-sm:order-*`: status, map, orders (the side column), results. */}
       <div
         className={mapUrl ? 'game-columns max-sm:flex max-sm:flex-col' : undefined}
         data-testid="game-columns"
@@ -1286,7 +1294,7 @@ export default function GameView() {
       )}
       </div>
 
-      <div className="game-results max-sm:order-3">
+      <div className="game-results max-sm:order-4">
         <ResultsSection
           resolution={resolution}
           myPower={myPower ?? null}
@@ -1298,7 +1306,7 @@ export default function GameView() {
       </div>
 
       {mapUrl && (
-        <div className="game-map mb-6 max-sm:order-4">
+        <div className="game-map mb-6 max-sm:order-2">
           <div className="flex flex-wrap items-center gap-2 mb-2">
             {(Object.entries(MAP_MODE_LABELS) as [MapMode, string][])
               .filter(([mode]) => mode !== 'orders' || myPower)
@@ -1333,7 +1341,7 @@ export default function GameView() {
         </div>
       )}
 
-      <div className="game-side max-sm:order-2">
+      <div className="game-side max-sm:order-3">
       {!myPower && (
         <section className="mb-6">
           <h2 className="text-lg font-medium mb-2">Join game</h2>
@@ -1517,7 +1525,7 @@ export default function GameView() {
         {!iAmOut && state.status !== 'COMPLETED' && (
         <div className="mt-2 space-y-2">
           <Label className={`flex items-center gap-2 ${TAP_ROW}`}>
-            <input type="checkbox" checked={broadcast} onChange={(e) => setBroadcast(e.target.checked)} />
+            <input type="checkbox" className="size-5 shrink-0" checked={broadcast} onChange={(e) => setBroadcast(e.target.checked)} />
             Broadcast to all
           </Label>
           {broadcast && (
@@ -1525,7 +1533,7 @@ export default function GameView() {
               <Label className={`flex items-start gap-2 leading-snug ${TAP_ROW}`}>
                 <input
                   type="checkbox"
-                  className="mt-0.5 shrink-0"
+                  className="mt-0.5 size-5 shrink-0"
                   aria-describedby="rumour-hint"
                   checked={anonymousBroadcast}
                   onChange={(e) => setAnonymousBroadcast(e.target.checked)}
