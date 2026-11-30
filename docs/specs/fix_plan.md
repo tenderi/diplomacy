@@ -23,16 +23,6 @@
 - Keep this block to the current state: what is open and what to pick next. A finished
   task's write-up goes in its commit message, not here.
 
-# Track DZ — Phone web UI
-
-A headless-Chrome audit at 375 and 320px found three problems on /games/:id.
-
-- [x] DZ1: the map sits directly after the Turn status card in the phone layout.
-- [x] DZ2: every checkbox label row is a 44px hit area (the Broadcast box too).
-- [x] DZ3: an unstarted game's header badge reads "Waiting for players".
-
----
-
 # Track F — Manual acceptance (maintainer)
 
 No automated test spans a real human playing a real game: it needs a live bot token and a
