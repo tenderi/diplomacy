@@ -1389,7 +1389,7 @@ describe('GameView — results panel (E4)', () => {
     expect(within(container).getByText(/PIC, GAS/)).toBeInTheDocument()
   })
 
-  it('puts the order form right after the status card and the map last at phone width (DW4)', async () => {
+  it('puts the map right after the status card, then the order form, at phone width (DZ1)', async () => {
     vi.stubGlobal('fetch', stubFetchActive(activeMovementState, francePlayers))
     const { container } = render(
       <MemoryRouter initialEntries={['/games/10']}>
@@ -1406,7 +1406,7 @@ describe('GameView — results panel (E4)', () => {
     const orderOf = (sel: string) =>
       (cols.querySelector(sel) as HTMLElement).className.match(/max-sm:order-(\d)/)?.[1]
     expect([orderOf('.game-status'), orderOf('.game-side'), orderOf('.game-results'), orderOf('.game-map')]).toEqual(
-      ['1', '2', '3', '4']
+      ['1', '3', '4', '2']
     )
     expect(cols.querySelector('.game-side')?.querySelector('#orders-panel')).not.toBeNull()
   })
@@ -2687,6 +2687,25 @@ describe('GameView — a game that has not started (DM1)', () => {
     expect(within(container).queryByRole('heading', { name: 'Orders' })).not.toBeInTheDocument()
     // The roster stays visible.
     expect(within(container).getByText('Bob')).toBeInTheDocument()
+  })
+
+  it('badges the header "Waiting for players", not the phase, and keeps the map and message form (DZ3)', async () => {
+    vi.stubGlobal('fetch', stubFetchActive(lobbyState, threeSeated))
+    const { container } = renderPage()
+    const badge = await within(container).findByTestId('lobby-badge')
+    expect(badge.textContent).toBe('Waiting for players')
+    expect(within(container).queryByText('Movement')).not.toBeInTheDocument()
+    expect(container.querySelector('.game-map')).not.toBeNull()
+    // The API accepts messages before the start, so the form stays.
+    expect(within(container).getByRole('checkbox', { name: /broadcast to all/i })).toBeInTheDocument()
+  })
+
+  it('gives the Broadcast checkbox a 44px label row (DZ2)', async () => {
+    vi.stubGlobal('fetch', stubFetchActive(lobbyState, threeSeated))
+    const { container } = renderPage()
+    const box = await within(container).findByRole('checkbox', { name: /broadcast to all/i })
+    expect(box.closest('label')?.className).toContain('min-h-11')
+    expect(box.className).toContain('size-5')
   })
 
   it('offers the creator civil disorder per open seat, behind a confirm, and posts it (DM2)', async () => {

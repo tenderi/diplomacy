@@ -10,18 +10,28 @@
 >   silently.
 > - **When a track completes, delete its section.** The commit message and the pull request
 >   carry the write-up (what was wrong, what changed, the evidence); `git log` is the
->   history. Track letters run in sequence; the next free one is **DZ**.
+>   history. Track letters run in sequence; the next free one is **EA**.
 > - Other sessions may be working in parallel: fetch and rebase on `origin/main` before
 >   opening a PR, and take the next free version tag and track letter from `origin/main`.
 
 ## Status
 
-- **Last updated:** 2026-11-29.
+- **Last updated:** 2026-11-30.
 - **Open tracks:** F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
   task's write-up goes in its commit message, not here.
+
+# Track DZ — Phone web UI
+
+A headless-Chrome audit at 375 and 320px found three problems on /games/:id.
+
+- [x] DZ1: the map sits directly after the Turn status card in the phone layout.
+- [x] DZ2: every checkbox label row is a 44px hit area (the Broadcast box too).
+- [x] DZ3: an unstarted game's header badge reads "Waiting for players".
+
+---
 
 # Track F — Manual acceptance (maintainer)
 
