@@ -91,6 +91,13 @@ class PowerEliminatedError(GameOverError):
     route that maps ``GameOverError`` to 409 maps this too."""
 
 
+class PowerNotVotingError(PowerEliminatedError):
+    """A draw vote from a power the quorum does not count: it is still in the game
+    but has no unit on the board (a power waiting to build in Winter), or it is a
+    civil-disorder dummy. Counting it would announce a vote that changes nothing,
+    so it is refused with the same 409 as an eliminated power."""
+
+
 def _order_str(result: dict[str, Any]) -> str:
     """A stored result's order as text: the ``order_str`` ``process_turn`` saved, or
     (for a result stored before it did) one formatted from the order."""
@@ -867,6 +874,12 @@ class GameService:
         power = power.upper()
         if power in game.eliminated_powers():
             raise PowerEliminatedError(f"{power} has been eliminated from game {game_id}; it cannot vote on a draw")
+        if power not in self._draw_quorum(game, game_id):
+            if power in self.dummy_powers(game_id):
+                why = f"{power} is a civil-disorder power; it has nobody to vote on a draw"
+            else:
+                why = f"{power} has no units on the board; only powers with pieces on the board vote on a draw"
+            raise PowerNotVotingError(why)
 
         had_voted: list[bool] = []
 

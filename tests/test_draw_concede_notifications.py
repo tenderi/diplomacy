@@ -101,7 +101,7 @@ def test_a_non_final_draw_vote_is_announced_to_the_others() -> None:
     expected = (
         f"ENGLAND has voted to end game {game_id} in a draw (1/7 agreed). "
         "Draw votes last until this phase is processed. "
-        "Use /draw to agree."
+        f"Use /draw {game_id} to agree."
     )
     assert _recipients(mock_post) == {tg: [expected] for tg in everyone - {voter_tg}}
 
@@ -328,6 +328,6 @@ def test_a_second_draw_vote_tells_the_first_voter_how_to_withdraw() -> None:
         "Draw votes last until this phase is processed."
     )
     got = _recipients(probe)
-    assert got[tg0] == [f"{head} You have already voted. Use /nodraw to withdraw."]
+    assert got[tg0] == [f"{head} You have already voted. Use /nodraw {game_id} to withdraw."]
     others = {tg for _h, tg in users} - {tg0, tg1}
-    assert {tg: got[tg] for tg in others} == {tg: [f"{head} Use /draw to agree."] for tg in others}
+    assert {tg: got[tg] for tg in others} == {tg: [f"{head} Use /draw {game_id} to agree."] for tg in others}
