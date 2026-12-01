@@ -382,7 +382,7 @@ pre-existing `status: "ok"` key is unchanged so existing clients keep working):
     "results": [ ... ]         // per-result shape below, without `power`, `reason`,
                                 // `bounced_off` or `bounced_with`
   },
-  "results": ["Your results for Winter 1901 builds:", "F MAR was built."]
+  "results": ["Your results for Winter 1901 adjustments:", "F MAR was built."]
                                 // the caller's own turn-DM results lines, only when the caller was
                                 // left out of the DMs (they get none) and the DM would have carried
                                 // them; otherwise []. The bot shows them in its reply.

@@ -21,7 +21,7 @@ LIVE = {"phase": "F1903M", "status": "ACTIVE", "winners": None}
 def test_phase_labels() -> None:
     assert phase_label("F1903M") == "Fall 1903 movement"
     assert phase_label("S1904R") == "Spring 1904 retreats"
-    assert phase_label("W1901A") == "Winter 1901 builds"
+    assert phase_label("W1901A") == "Winter 1901 adjustments"
     assert phase_label("???") == "???"
     assert phase_text("F1903M") == "Fall 1903 movement (F1903M)"
     assert phase_text("???") == "???"
@@ -97,7 +97,11 @@ def test_deadline_view_of_a_finished_game_offers_no_proposals() -> None:
 
 @pytest.mark.parametrize(("legal", "expected"), [
     ({"phase_type": "MOVEMENT", "units": []}, "FRANCE has nothing to order this phase."),
-    ({"phase_type": "RETREAT", "units": [{}, {}]}, "FRANCE owes retreats for 2 units."),
+    ({
+        "phase_type": "RETREAT",
+        "units": [{"kind": "A", "location": "PAR"}, {"kind": "F", "location": "BRE"}],
+        "orders_by_unit": {"A PAR": ["A PAR R GAS"], "F BRE": ["F BRE R MAO"]},
+    }, "FRANCE owes retreats for 2 units."),
     ({"phase_type": "ADJUSTMENT", "units": [{}], "adjustment": {"action": "build", "slots": 1}},
      "FRANCE owes 1 build."),
     ({"phase_type": "ADJUSTMENT", "units": [{}], "adjustment": {"action": "disband", "slots": 2}},

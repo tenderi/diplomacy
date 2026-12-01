@@ -24,7 +24,7 @@ def escape_markdown(text: Union[str, None]) -> Union[str, None]:
 
 
 _SEASON_NAMES = {"S": "Spring", "F": "Fall", "W": "Winter"}
-_PHASE_NAMES = {"M": "movement", "R": "retreats", "A": "builds"}
+_PHASE_NAMES = {"M": "movement", "R": "retreats", "A": "adjustments"}
 
 
 def phase_label(phase_code: object) -> str:

@@ -634,6 +634,14 @@ def _format_proposal(game_id: str, proposal: dict, voter: Optional[str] = None) 
     return "\n".join(lines)
 
 
+def _proposal_vote_keyboard(game_id: str) -> InlineKeyboardMarkup:
+    """The Yes/No buttons the proposal notification carries (``g|id|dlv|yes|no``)."""
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton("✅ Vote yes", callback_data=f"g|{game_id}|dlv|yes"),
+        InlineKeyboardButton("❌ Vote no", callback_data=f"g|{game_id}|dlv|no"),
+    ]])
+
+
 def propose_deadline(
     game_id: str, power: str, user_id: str, hours: Optional[float], vote_hours: Optional[float] = None
 ) -> Tuple[str, Optional[str]]:
@@ -746,7 +754,12 @@ async def deadline(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             )
         proposal = data.get("pending_proposal") if data else None
         if proposal:
-            await update.message.reply_text(_format_proposal(game_id, proposal), parse_mode='Markdown')
+            voted = power in set(proposal.get("yes_votes", [])) | set(proposal.get("no_votes", []))
+            await update.message.reply_text(
+                _format_proposal(game_id, proposal, power),
+                parse_mode='Markdown',
+                reply_markup=None if voted else _proposal_vote_keyboard(game_id),
+            )
         return
 
     arg = args[1].lower()

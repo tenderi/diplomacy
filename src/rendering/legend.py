@@ -30,7 +30,7 @@ from .visualization_config import get_config
 _cfg = get_config()
 
 _SEASONS = {"SPRING": "Spring", "FALL": "Fall", "AUTUMN": "Fall", "WINTER": "Winter"}
-_PHASES = {"MOVEMENT": "movement", "RETREAT": "retreats", "ADJUSTMENT": "builds"}
+_PHASES = {"MOVEMENT": "movement", "RETREAT": "retreats", "ADJUSTMENT": "adjustments"}
 
 #: Neutral ink for symbols that are drawn in a power's colour on the map.
 _INK = (70, 70, 70)
