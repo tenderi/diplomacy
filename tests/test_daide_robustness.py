@@ -648,7 +648,9 @@ class TestSeatTimeoutWhileBusy:
     ) -> None:
         """The seat deadline holds even when no read ever waits: the session
         is busy answering pipelined MDFs to a client that reads slowly."""
-        monkeypatch.setattr(session_mod, "SEAT_TIMEOUT_SECONDS", 1.0, raising=False)
+        # 3 s, not 1 s: on a loaded CI runner the handshake alone can take over a
+        # second, and the seat was then released before the first assertion saw it.
+        monkeypatch.setattr(session_mod, "SEAT_TIMEOUT_SECONDS", 3.0, raising=False)
         monkeypatch.setattr(session_mod, "OWN_WRITE_TIMEOUT_SECONDS", 30.0, raising=False)
         stop = threading.Event()
         client = threading.Thread(target=_trickle_reader, args=(server.port, stop), daemon=True)
@@ -660,7 +662,7 @@ class TestSeatTimeoutWhileBusy:
                     break
             assert list(server.sessions_for(server.game_id)) == ["AUSTRIA"]
             released = False
-            for _ in range(100):  # 5 s, five times the patched seat timeout
+            for _ in range(300):  # 15 s, five times the patched seat timeout
                 await asyncio.sleep(0.05)
                 if server.assign_power(server.game_id) == "AUSTRIA":
                     released = True
