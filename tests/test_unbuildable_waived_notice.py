@@ -67,7 +67,7 @@ def test_an_unbuildable_power_is_told_while_another_power_still_owes_builds() ->
     _fall_board(game_id, england_owes=True)
     by_power = {power: tg for power, (_h, tg) in zip(POWERS, users)}
     probe = _process(game_id, caller=None)
-    head = f"The turn has been processed for game {game_id} because its deadline passed. Winter 1901 builds:"
+    head = f"The turn has been processed for game {game_id} because its deadline passed. Winter 1901 adjustments:"
     dms = _dms(probe)
     assert dms[by_power["ITALY"]] == [
         f"{head} you have nothing to order this phase; wait for the other powers."
@@ -84,7 +84,7 @@ def test_the_caller_whose_power_is_unbuildable_is_still_told() -> None:
     _fall_board(game_id, england_owes=True)
     by_power = {power: tg for power, (_h, tg) in zip(POWERS, users)}
     probe = _process(game_id, caller=by_power["ITALY"])
-    head = f"The turn has been processed for game {game_id} because its deadline passed. Winter 1901 builds:"
+    head = f"The turn has been processed for game {game_id} because its deadline passed. Winter 1901 adjustments:"
     assert _dms(probe)[by_power["ITALY"]] == [
         f"{head} you have nothing to order this phase; wait for the other powers."
         "\nYour 1 build is waived: no free home supply centre." + _TAIL

@@ -467,7 +467,7 @@ place the full picture exists.
   lines). The after-phase waived notice (below) does not repeat it;
 - a player with nothing to order in a retreat or adjustment phase is told so and to wait;
 - units an adjustment or retreat phase removed on its own (civil disorder, a bounced or
-  unordered retreat) are told under the power's "Your results for Winter 1901 builds:" block,
+  unordered retreat) are told under the power's "Your results for Winter 1901 adjustments:" block,
   with the header the ordered results get.
 
 **A phase nobody has anything to order in runs at once** (BV2): a retreat phase whose only

@@ -185,7 +185,7 @@ def test_a_failure_processing_the_emptied_phase_leaves_the_change_standing(
     # BX2: with no deadline set nothing else would move it, so the table and the
     # group are told the game waits for its creator.
     stuck = (
-        f"⚠️ Game {game_id}: nobody has anything to order in Winter 1901 builds, but it could not be "
+        f"⚠️ Game {game_id}: nobody has anything to order in Winter 1901 adjustments, but it could not be "
         "processed automatically. The game's creator can move it on with ⚙️ Process turn now in the game "
         "menu (or Process turn on the web game page). No deadline is set, so until then the game waits."
     )
@@ -224,7 +224,7 @@ def test_a_failed_deadline_read_drops_only_the_deadline_sentence(
     # The concession is committed: a failed read must not turn it into a 500.
     assert resp.status_code == 200, resp.text
     assert posted == [
-        f"⚠️ Game {game_id}: nobody has anything to order in Winter 1901 builds, but it could not be "
+        f"⚠️ Game {game_id}: nobody has anything to order in Winter 1901 adjustments, but it could not be "
         "processed automatically. The game's creator can move it on with ⚙️ Process turn now in the game "
         "menu (or Process turn on the web game page)."
     ]

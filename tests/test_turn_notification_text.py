@@ -157,7 +157,7 @@ def test_an_adjustment_phase_gives_each_power_its_count(client: TestClient, monk
             game_id, row, trigger="deadline", next_deadline_text="2026-10-05 16:00 UTC"
         )
 
-    head = f"The turn has been processed for game {game_id} because its deadline passed. Winter 1901 builds:"
+    head = f"The turn has been processed for game {game_id} because its deadline passed. Winter 1901 adjustments:"
     due = " Next deadline: 2026-10-05 16:00 UTC."
     messages = _by_power(probe, users)
     assert messages["FRANCE"] == [
@@ -174,7 +174,7 @@ def test_an_adjustment_phase_gives_each_power_its_count(client: TestClient, monk
     for power in ("ENGLAND", "GERMANY", "RUSSIA", "TURKEY"):
         assert messages[power] == [f"{head} you have nothing to order this phase; wait for the other powers.{due}"]
     assert posted == [
-        "The turn has been processed because its deadline passed. Winter 1901 builds: orders are due from AUSTRIA, FRANCE"
+        "The turn has been processed because its deadline passed. Winter 1901 adjustments: orders are due from AUSTRIA, FRANCE"
         f" -- send them to me in private.{due}"
     ]
 
@@ -207,10 +207,10 @@ def test_a_player_holding_two_powers_is_told_which_line_is_whose() -> None:
         "Your F ION (ITALY) was dislodged: it may retreat to TUN, or disband. With no order it is disbanded."
     )
     builds = api_shared.turn_message(
-        "Head.", "Winter 1901 builds", "ADJUSTMENT", {"FRANCE": {"build": 1}, "AUSTRIA": {"disband": 2}}
+        "Head.", "Winter 1901 adjustments", "ADJUSTMENT", {"FRANCE": {"build": 1}, "AUSTRIA": {"disband": 2}}
     )
     assert builds == (
-        "Head. Winter 1901 builds: your orders are due for AUSTRIA and FRANCE.\n"
+        "Head. Winter 1901 adjustments: your orders are due for AUSTRIA and FRANCE.\n"
         "As AUSTRIA, you must disband 2 units. With no order, civil disorder picks which units are disbanded.\n"
         "As FRANCE, you may build 1 unit."
     )
@@ -290,14 +290,14 @@ def test_a_power_that_ordered_before_quitting_is_not_said_to_have_held(
 def test_a_power_owed_builds_with_no_free_home_centre_is_told_they_are_waived() -> None:
     """CA2: the DM says how many builds are waived and why, tagged when a player holds several."""
     head = "Head."
-    one = api_shared.turn_message(head, "Winter 1908 builds", "ADJUSTMENT", {}, None, {"RUSSIA": 2})
+    one = api_shared.turn_message(head, "Winter 1908 adjustments", "ADJUSTMENT", {}, None, {"RUSSIA": 2})
     assert one == (
-        "Head. Winter 1908 builds: you have nothing to order this phase; wait for the other powers."
+        "Head. Winter 1908 adjustments: you have nothing to order this phase; wait for the other powers."
         "\nYour 2 builds are waived: no free home supply centre."
     )
     both = api_shared.turn_message(
         head,
-        "Winter 1908 builds",
+        "Winter 1908 adjustments",
         "ADJUSTMENT",
         {"GERMANY": {"build": 1, "waived": 2, "sites": ["MUN"]}},
         None,

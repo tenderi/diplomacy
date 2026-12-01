@@ -127,7 +127,7 @@ def test_fall_centres_then_adjustment_results(client: TestClient, monkeypatch: p
     _order(client, game_id, tg, "GERMANY", ["A MUN - SIL"])
 
     messages, posted = _process(client, game_id, users, monkeypatch)
-    head = f"The turn has been processed for game {game_id}. Winter 1901 builds: your orders are due."
+    head = f"The turn has been processed for game {game_id}. Winter 1901 adjustments: your orders are due."
     results = "Your results for Fall 1901 movement:"
     assert messages["FRANCE"] == [
         f"{head}\nYou may build 3 units (free home centres: BRE, MAR, PAR).\n"
@@ -144,9 +144,9 @@ def test_fall_centres_then_adjustment_results(client: TestClient, monkeypatch: p
     messages, posted = _process(client, game_id, users, monkeypatch)
     head = f"The turn has been processed for game {game_id}. Orders are due for Spring 1902 movement."
     assert messages["FRANCE"] == [
-        f"{head}\nYour results for Winter 1901 builds:\nA PAR was built.\nF BRE was built.\n1 build was waived."
+        f"{head}\nYour results for Winter 1901 adjustments:\nA PAR was built.\nF BRE was built.\n1 build was waived."
     ]
-    assert messages["GERMANY"] == [f"{head}\nYour results for Winter 1901 builds:\nA SIL was disbanded."]
+    assert messages["GERMANY"] == [f"{head}\nYour results for Winter 1901 adjustments:\nA SIL was disbanded."]
     assert posted == ["The turn has been processed. Spring 1902 movement: new orders are due -- send them to me in private."]
 
 

@@ -710,7 +710,7 @@ def _owed_text(game_id: str, telegram_id: Optional[str]) -> str:
     except (GameContextError, requests.RequestException):
         return "Enter your orders."
     name = power.upper()
-    units = data.get("units") or []
+    units = orderable_units(data)
     if data.get("phase_type") == "ADJUSTMENT":
         adj = data.get("adjustment") or {}
         slots = int(adj.get("slots") or 0)

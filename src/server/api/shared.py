@@ -449,7 +449,7 @@ def post_to_game_group(game_id: Any, text: str, kind: GroupPost, *, dm_start: Op
 
 
 _SEASON_NAMES = {"S": "Spring", "F": "Fall", "W": "Winter"}
-_PHASE_NAMES = {"M": "movement", "R": "retreats", "A": "builds"}
+_PHASE_NAMES = {"M": "movement", "R": "retreats", "A": "adjustments"}
 
 
 def phase_label(phase_code: str) -> str:

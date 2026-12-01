@@ -34,7 +34,7 @@ PNG = b"\x89PNG\r\n\x1a\n"
 
 
 @pytest.mark.parametrize(("code", "label"), [
-    ("S1901M", "Spring 1901 movement"), ("F1902R", "Fall 1902 retreats"), ("W1903A", "Winter 1903 builds"), ("odd", "odd"),
+    ("S1901M", "Spring 1901 movement"), ("F1902R", "Fall 1902 retreats"), ("W1903A", "Winter 1903 adjustments"), ("odd", "odd"),
 ])
 def test_phase_label(code: str, label: str) -> None:
     assert phase_label(code) == label
