@@ -689,8 +689,8 @@ def after_draw_vote(
                 # The line says what the reader can do: agree, or, having voted already,
                 # withdraw (DV1). It goes before the vacant-seat hint, as it always did.
                 yes = set(result.get("votes") or ())
-                agree = f"{text} Use /draw to agree.{tail}"
-                voted = f"{text} You have already voted. Use /nodraw to withdraw.{tail}"
+                agree = f"{text} Use /draw {game_id} to agree.{tail}"
+                voted = f"{text} You have already voted. Use /nodraw {game_id} to withdraw.{tail}"
                 text = agree
 
                 def own(powers: list[str]) -> Optional[str]:
