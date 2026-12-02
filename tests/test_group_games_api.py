@@ -70,15 +70,22 @@ class TestGroupSettingsAreGuarded:
         assert client.get(f"/games/{game_id}/channel").status_code == 403
         assert client.post(f"/games/{game_id}/channel/link", json={"channel_id": "-1"}, headers=stranger).status_code == 403
 
-    def test_a_seated_web_player_and_the_bot_may(self, client: TestClient) -> None:
+    def test_a_seated_web_player_and_the_bot_acting_for_a_player_may(self, client: TestClient) -> None:
         creator = _web_user(client, "webplayer")
         game_id = str(client.post("/games/create", json={"map_name": "standard"}, headers=creator).json()["game_id"])
         client.post(f"/games/{game_id}/join", json={"power": "ITALY"}, headers=creator)
+        tg = _telegram_user(client, "tgplayer")
+        assert client.post(f"/games/{game_id}/join", json=_as(tg, power="FRANCE")).status_code == 200
         group = f"-100{time.time_ns() % 10**10}"
         assert client.post(f"/games/{game_id}/channel/link", json={"channel_id": group}, headers=BOT).status_code == 200
         assert client.get(f"/games/{game_id}/channel", headers=creator).json()["channel_id"] == group
-        assert client.post(f"/games/{game_id}/channel/settings", json={"auto_post_maps": False}, headers=BOT).status_code == 200
-        assert client.delete(f"/games/{game_id}/channel/unlink", headers=BOT).status_code == 200
+        assert client.post(f"/games/{game_id}/channel/settings", json={"auto_post_maps": True}, headers=creator).status_code == 200
+        as_tg = {"telegram_id": tg}
+        assert client.post(
+            f"/games/{game_id}/channel/settings", params=as_tg, json={"auto_post_maps": False}, headers=BOT
+        ).status_code == 200
+        assert client.get(f"/games/{game_id}/channel", params=as_tg, headers=BOT).json()["settings"]["auto_post_maps"] is False
+        assert client.delete(f"/games/{game_id}/channel/unlink", params=as_tg, headers=BOT).status_code == 200
 
     def test_the_web_page_shows_a_player_the_group_and_lets_them_unlink_it(self, client: TestClient) -> None:
         """BB2b: the game page reads the group's title and the bot's username, and unlinks."""
@@ -131,7 +138,7 @@ class TestUnlinkingTellsTheGroup:
     def test_a_bot_unlink_posts_nothing(self, client: TestClient) -> None:
         game_id, _, _ = self._linked(client, "botunlinkpost")
         with OutboxProbe() as probe:
-            assert client.delete(f"/games/{game_id}/channel/unlink", headers=BOT).status_code == 200
+            assert client.delete(f"/games/{game_id}/channel/unlink", headers=ADMIN_LINK).status_code == 200
         assert probe.rows() == []
 
 
@@ -187,7 +194,7 @@ class TestAGroupHasOneGame:
         resp = self._link(client, second, group, channel_name="Friday", telegram_id=anna)
         assert resp.status_code == 200, resp.text
         assert resp.json()["replaced_game_id"] == first
-        assert client.get(f"/games/{first}/channel", headers=BOT).json()["linked"] is False
+        assert client.get(f"/games/{first}/channel", headers=ADMIN_LINK).json()["linked"] is False
         assert client.get(f"/channels/{group}/game", headers=BOT).json() == {
             "linked": True, "game_id": second, "channel_name": "Friday", "status": "active", "phase_code": "S1901M",
         }

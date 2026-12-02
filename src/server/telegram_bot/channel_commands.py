@@ -28,6 +28,13 @@ LINK_FROM_THE_GROUP = (
 )
 
 
+def _plays(telegram_id: str, game_id: str) -> bool:
+    """Does this Telegram user hold a seat in ``game_id``? Only for a friendly
+    reply: the API refuses a non-player itself (the ``telegram_id`` each
+    ``/games/{id}/channel`` call names)."""
+    return any(str(g["game_id"]) == game_id for g in fetch_user_games(telegram_id))
+
+
 async def link_channel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """/link_channel [game_id] -- the old name of /linkgroup, and like it only in
     the group being linked.
@@ -62,14 +69,14 @@ async def unlink_channel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     
     try:
         user_id = str(user.id)
-        if not any(str(g["game_id"]) == game_id for g in fetch_user_games(user_id)):
+        if not _plays(user_id, game_id):
             await update.message.reply_text(
                 f"You must be a player in game {game_id} to unlink a channel."
             )
             return
         
         # Unlink channel (the route needs the bot's secret since v3.0.2)
-        result = api_delete(f"/games/{game_id}/channel/unlink")
+        result = api_delete(f"/games/{game_id}/channel/unlink?telegram_id={user_id}")
         
         if result.get("status") == "ok":
             await update.message.reply_text(
@@ -99,7 +106,12 @@ async def channel_info(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     game_id = args[0]
     
     try:
-        channel_info = api_get(f"/games/{game_id}/channel")
+        if not _plays(str(user.id), game_id):
+            await update.message.reply_text(
+                f"You must be a player in game {game_id} to see its channel."
+            )
+            return
+        channel_info = api_get(f"/games/{game_id}/channel", telegram_id=str(user.id))
         
         if not channel_info.get("linked"):
             await update.message.reply_text(
@@ -174,10 +186,15 @@ async def channel_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             await update.message.reply_text(f"Unknown setting: {setting}")
             return
         
-        # Update settings
+        if not _plays(str(user.id), game_id):
+            await update.message.reply_text(
+                f"You must be a player in game {game_id} to change its channel settings."
+            )
+            return
+        # Update settings (the API checks the seat again: the telegram_id)
         settings = {setting: value}
         result = api_post(
-            f"/games/{game_id}/channel/settings",
+            f"/games/{game_id}/channel/settings?telegram_id={user.id}",
             settings
         )
         
@@ -454,11 +471,11 @@ async def unlinkgroup(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             await update.message.reply_text("No game belongs to this group.")
             return
         game_id, _power = resolve_game_and_power(str(user.id), wanted)
-        info = api_get(f"/games/{game_id}/channel") or {}
+        info = api_get(f"/games/{game_id}/channel", telegram_id=str(user.id)) or {}
         if str(info.get("channel_id")) != str(chat.id):
             await update.message.reply_text(f"Game {game_id} isn't linked to this group.")
             return
-        api_delete(f"/games/{game_id}/channel/unlink")
+        api_delete(f"/games/{game_id}/channel/unlink?telegram_id={user.id}")
     except GameContextError as e:
         await update.message.reply_text(e.message)
         return

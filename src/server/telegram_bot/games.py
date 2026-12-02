@@ -1066,7 +1066,7 @@ async def may_join(bot: Any, game_id: str, user_id: int) -> bool:
     """Players see and join only games from groups they're in: a game linked to
     a Telegram group is open to that group's members; any other game to anyone.
     Raises ``requests.RequestException`` if the game's group can't be read."""
-    info = api_get(f"/games/{game_id}/channel") or {}
+    info = api_get(f"/games/{game_id}/channel/group") or {}
     if not info.get("linked"):
         return True
     return await is_group_member(bot, info.get("channel_id"), user_id)

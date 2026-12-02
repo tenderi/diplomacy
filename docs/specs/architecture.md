@@ -365,7 +365,7 @@ There are three delivery surfaces, and they are not interchangeable:
   `/start link_<id>`, which Telegram sends to the group the player picks after the web
   page's `t.me/<bot>?startgroup=link_<id>` (in a private chat it links nothing).
   That web control (`TelegramGroupCard`, shown to a player of the game) reads
-  `GET /games/{id}/channel` (players, the bot or an admin): `linked`, the group's
+  `GET /games/{id}/channel` (players, the bot acting for one by `telegram_id`, or an admin; see telegram_channel_integration.md §Setup): `linked`, the group's
   `channel_name` (its title, sent by the bot when it links), and `bot_username`
   (`DIPLOMACY_BOT_USERNAME`, default `IronChancellorBot`) to build that link. A linked
   game shows the group and an Unlink button (`DELETE /games/{id}/channel/unlink`, also

@@ -24,6 +24,20 @@ who knew a group's id could link their game to a group they are not in, and its 
 then neither start nor link a game there. A broadcast *channel*, where the bot can't read
 commands, can be linked only by an admin through the API.
 
+**Everything else about a game's group is for its players.** Reading it
+(`GET /games/{id}/channel`: chat id, title, settings), changing its settings, unlinking it, and
+the map, thread, timeline and dashboard posts admit a web player of the game (their login), an
+admin (`X-Admin-Token`), or the bot acting for a player: the bot secret plus a `telegram_id`
+query parameter naming the Telegram user, who must hold a seat in the game. The secret alone
+gets 403 "Only a player in this game can change its Telegram group", as does a `telegram_id`
+without a seat: the secret proves the caller is the bot, not that the person who typed
+`/channel_settings` plays the game. A broadcast names its Telegram user in the body
+(`telegram_id`), which must hold a seat too; only an admin posts a public broadcast without
+one. The bot's one lookup that acts for nobody — may this user join, i.e. which group gates
+the game — is `GET /games/{id}/channel/group` (bot secret only): `linked` and `channel_id`,
+no title or settings. `/channel_info`, `/channel_settings` and `/unlink_channel` first check
+that the user plays the game and say so if not ("You must be a player in game N to …").
+
 Commands: `/linkgroup`, `/unlinkgroup`, `/unlink_channel`, `/channel_info`, `/channel_settings` — see
 [`TELEGRAM_BOT_COMMANDS.md`](../TELEGRAM_BOT_COMMANDS.md).
 

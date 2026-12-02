@@ -54,7 +54,7 @@ def test_a_bug_in_channel_info_is_a_plain_500(
     crash_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(api_shared.db_service, "get_game_channel_info", _boom)
-    r = crash_client.get("/games/any_game/channel", headers=BOT)
+    r = crash_client.get("/games/any_game/channel", headers=ADMIN)
     assert r.status_code == 500
     assert r.text == "Internal Server Error"
 
