@@ -131,3 +131,29 @@ def test_the_proposer_of_an_expired_deadline_reads_your_proposal() -> None:
         f"Your deadline proposal in game {game_id} expired without a majority; nothing changed."
     ]
     assert got == expected
+
+
+def test_a_withdrawn_deadline_proposal_is_announced_to_the_others() -> None:
+    client = TestClient(app)
+    game_id, users = _seeded_game(client)
+    seat = dict(zip(POWERS, users))
+    with OutboxProbe():
+        assert client.post(
+            f"/games/{game_id}/deadline/propose", json={"power": "FRANCE", "hours": 6.0}, headers=seat["FRANCE"][0]
+        ).status_code == 200
+    with OutboxProbe() as probe:
+        r = client.post(f"/games/{game_id}/deadline/withdraw", json={"power": "FRANCE"}, headers=seat["FRANCE"][0])
+    assert r.json()["status"] == "withdrawn", r.text
+    text = f"FRANCE withdrew its proposal to change the deadline of game {game_id}; nothing changed."
+    expected = {tg: [text] for power, (_h, tg) in seat.items() if power != "FRANCE"}
+    assert _dms(probe) == expected
+
+
+def test_a_refused_withdrawal_notifies_nobody() -> None:
+    client = TestClient(app)
+    game_id, users = _seeded_game(client)
+    seat = dict(zip(POWERS, users))
+    with OutboxProbe() as probe:
+        r = client.post(f"/games/{game_id}/deadline/withdraw", json={"power": "FRANCE"}, headers=seat["FRANCE"][0])
+    assert r.status_code == 400, r.text
+    assert probe.rows() == []

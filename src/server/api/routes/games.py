@@ -1524,13 +1524,25 @@ def withdraw_deadline_proposal(
 ) -> Dict[str, Any]:
     """Cancel the pending deadline proposal. Only its original proposer may."""
     # ``_authorize_power`` answers a missing game with 404.
-    _authorize_power(credentials, game_id, req.power, req.telegram_id, x_bot_secret)
-    _refuse_deadline_change_if_over(db_service.get_game_by_game_id(game_id))
+    caller_user, _ = _authorize_power(credentials, game_id, req.power, req.telegram_id, x_bot_secret)
+    game = db_service.get_game_by_game_id(game_id)
+    _refuse_deadline_change_if_over(game)
     try:
         result = api_shared.withdraw_deadline_proposal(game_id, req.power)
     except api_shared.DeadlineProposalError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     invalidate_cache(f"games/{game_id}")
+    try:
+        # The earlier "Vote with the buttons below" DM still has live buttons: say it ended.
+        notify_players(
+            int(game.id),
+            f"{power_label(game_id, req.power)} withdrew its proposal to change the deadline "
+            f"of game {game_id}; nothing changed.",
+            exclude_telegram_id=_own_telegram_id(caller_user),
+            skip_out=True,
+        )
+    except Exception:  # noqa: BLE001 -- boundary: the write is committed; a notification is a side effect
+        scheduler_logger.exception("Failed to notify deadline withdrawal for game %s", game_id)
     return result
 
 @router.post("/games/{game_id}/deadline/schedule")

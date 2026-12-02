@@ -672,6 +672,8 @@ def vote_deadline(game_id: str, power: str, user_id: str, vote: bool) -> Tuple[s
             {"power": power, "vote": vote, "telegram_id": user_id},
         )
     except requests.RequestException as e:
+        if "No deadline proposal is pending" in str(e):
+            return f"That deadline proposal in game {game_id} is no longer pending (withdrawn, decided or expired).", None
         return f"Could not cast your vote: {e}", None
     status = result.get("status")
     if status == "accepted":

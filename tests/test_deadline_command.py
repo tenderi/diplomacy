@@ -541,3 +541,15 @@ class TestStatusWithoutDeadline:
         asyncio.run(status(update, context))
 
         assert "⏰ *Deadline:* none set\n" in message.reply_text.call_args[0][0]
+
+
+@patch("server.telegram_bot.games.api_post")
+def test_vote_on_a_proposal_that_is_gone_says_so(mock_post):
+    import requests
+    from server.telegram_bot.games import vote_deadline
+
+    mock_post.side_effect = requests.RequestException("No deadline proposal is pending in game 1")
+    assert vote_deadline("1", "FRANCE", "12345", True) == (
+        "That deadline proposal in game 1 is no longer pending (withdrawn, decided or expired).",
+        None,
+    )
