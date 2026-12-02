@@ -473,6 +473,13 @@ class TestOnlyYourGroupsGames:
         post.assert_not_called()
         assert "group you're not in" in query.edit_message_text.call_args[0][0]
 
+    def test_the_join_check_reads_the_bot_only_group_lookup(self) -> None:
+        """The joining user plays nothing yet, so the bot asks for the game's
+        group alone, not for ``GET /games/{id}/channel`` (players only)."""
+        with patch("server.telegram_bot.games.api_get", return_value={"linked": True, "channel_id": str(GROUP_CHAT)}) as get:
+            assert asyncio.run(bot_games.may_join(_bot({GROUP_CHAT}), "2", 555)) is True
+        get.assert_called_once_with("/games/2/channel/group")
+
     def test_a_group_the_bot_was_removed_from_counts_as_not_a_member(self) -> None:
         assert asyncio.run(bot_games.is_group_member(_bot({1}), "gone", 555)) is False
 
@@ -591,7 +598,7 @@ class TestLinkingAnExistingGame:
              patch.object(channel_commands, "api_get", return_value={"linked": True, "channel_id": GROUP_CHAT}), \
              patch.object(channel_commands, "api_delete", return_value={"status": "ok"}) as delete:
             asyncio.run(channel_commands.unlinkgroup(update, context))
-        delete.assert_called_once_with("/games/7/channel/unlink")
+        delete.assert_called_once_with("/games/7/channel/unlink?telegram_id=555")
 
     def test_linkgroup_names_the_game_it_replaced(self) -> None:
         update, context = _message_update("/linkgroup 7")
@@ -613,7 +620,7 @@ class TestLinkingAnExistingGame:
              patch.object(channel_commands, "api_get", return_value={"linked": True, "channel_id": GROUP_CHAT}), \
              patch.object(channel_commands, "api_delete", return_value={"status": "ok"}) as delete:
             asyncio.run(channel_commands.unlinkgroup(update, context))
-        delete.assert_called_once_with("/games/7/channel/unlink")
+        delete.assert_called_once_with("/games/7/channel/unlink?telegram_id=555")
 
 
 class TestStatusInAGroup:
@@ -847,9 +854,42 @@ class TestOlderChannelCommands:
     ])
     def test_channel_settings_sends_a_typed_value(self, args: str, sent: dict) -> None:
         update, context = _message_update(f"/channel_settings 7 {args}", chat_type="private")
-        with patch.object(channel_commands, "api_post", return_value={"status": "ok"}) as post:
+        with patch.object(channel_commands, "fetch_user_games", return_value=[{"game_id": "7", "power": "FRANCE"}]), \
+             patch.object(channel_commands, "api_post", return_value={"status": "ok"}) as post:
             asyncio.run(channel_commands.channel_settings(update, context))
-        post.assert_called_once_with("/games/7/channel/settings", sent)
+        # The API checks the seat of the Telegram user the bot names.
+        post.assert_called_once_with("/games/7/channel/settings?telegram_id=555", sent)
+
+    def test_channel_settings_of_a_game_the_user_does_not_play_sends_nothing(self) -> None:
+        update, context = _message_update("/channel_settings 7 notification_level none", chat_type="private")
+        with patch.object(channel_commands, "fetch_user_games", return_value=[{"game_id": "8", "power": "FRANCE"}]), \
+             patch.object(channel_commands, "api_post") as post:
+            asyncio.run(channel_commands.channel_settings(update, context))
+        post.assert_not_called()
+        assert update.message.reply_text.call_args[0][0] == "You must be a player in game 7 to change its channel settings."
+
+    def test_channel_info_names_the_user_to_the_api(self) -> None:
+        update, context = _message_update("/channel_info 7", chat_type="private")
+        with patch.object(channel_commands, "fetch_user_games", return_value=[{"game_id": "7", "power": "FRANCE"}]), \
+             patch.object(channel_commands, "api_get", return_value={"linked": False}) as get:
+            asyncio.run(channel_commands.channel_info(update, context))
+        get.assert_called_once_with("/games/7/channel", telegram_id="555")
+        assert update.message.reply_text.call_args[0][0] == "Game 7 is not linked to a channel."
+
+    def test_channel_info_of_a_game_the_user_does_not_play_reads_nothing(self) -> None:
+        update, context = _message_update("/channel_info 7", chat_type="private")
+        with patch.object(channel_commands, "fetch_user_games", return_value=[]), \
+             patch.object(channel_commands, "api_get") as get:
+            asyncio.run(channel_commands.channel_info(update, context))
+        get.assert_not_called()
+        assert update.message.reply_text.call_args[0][0] == "You must be a player in game 7 to see its channel."
+
+    def test_unlink_channel_names_the_user_to_the_api(self) -> None:
+        update, context = _message_update("/unlink_channel 7", chat_type="private")
+        with patch.object(channel_commands, "fetch_user_games", return_value=[{"game_id": "7", "power": "FRANCE"}]), \
+             patch.object(channel_commands, "api_delete", return_value={"status": "ok"}) as delete:
+            asyncio.run(channel_commands.unlink_channel(update, context))
+        delete.assert_called_once_with("/games/7/channel/unlink?telegram_id=555")
 
     @pytest.mark.parametrize(("args", "reply"), [
         ("auto_post_maps", "Please provide a value for the setting."),

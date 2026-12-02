@@ -82,13 +82,15 @@ def test_link_programming_bug_is_not_swallowed() -> None:
 
 
 def test_channel_info_outage_reply_is_exact() -> None:
-    with patch("server.telegram_bot.channel_commands.api_get", side_effect=DOWN):
+    with patch("server.telegram_bot.channel_commands.api_get", side_effect=DOWN), \
+            patch("server.telegram_bot.channel_commands._plays", return_value=True):
         reply = _run(channel_commands.channel_info, *_command(args=["7"]))
     assert reply == f"Channel info error: {DOWN}"
 
 
 def test_channel_info_programming_bug_is_not_swallowed() -> None:
-    with patch("server.telegram_bot.channel_commands.api_get", side_effect=KeyError("x")):
+    with patch("server.telegram_bot.channel_commands.api_get", side_effect=KeyError("x")), \
+            patch("server.telegram_bot.channel_commands._plays", return_value=True):
         with pytest.raises(KeyError):
             _run(channel_commands.channel_info, *_command(args=["7"]))
 

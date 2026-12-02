@@ -173,7 +173,7 @@ class TestRoutesQueueForTheGroup:
 
     def _post(self, client: TestClient, path: str, **kw: object) -> dict:
         with OutboxProbe() as probe:
-            resp = client.post(path, headers=BOT, **kw)
+            resp = client.post(path, headers=ADMIN_LINK, **kw)
             assert resp.status_code == 200, resp.text
         rows = [r for r in probe.rows() if str(r["telegram_id"]) == GROUP]
         assert len(rows) == 1 and rows[0]["id"] == resp.json()["outbox_id"]
@@ -202,7 +202,7 @@ class TestRoutesQueueForTheGroup:
         game_id, _ = self._linked_game(client)
         timeline = self._post(client, f"/games/{game_id}/channel/timeline")["message"]
         assert "• 🇷🇺 RUSSIA: 4 centers" in timeline
-        assert client.get(f"/games/{game_id}/channel/timeline", headers=BOT).json()["timeline"] == timeline
+        assert client.get(f"/games/{game_id}/channel/timeline", headers=ADMIN_LINK).json()["timeline"] == timeline
 
     def test_timeline_reads_the_snapshot_trail(self, client: TestClient) -> None:
         game_id, _ = self._linked_game(client)
@@ -216,7 +216,7 @@ class TestRoutesQueueForTheGroup:
                 int(row.id), turn, 1901 + turn // 2, "Fall", "Movement", code,
                 {"units": units, "supply_centers": centres},
             )
-        timeline = client.get(f"/games/{game_id}/channel/timeline", headers=BOT).json()["timeline"]
+        timeline = client.get(f"/games/{game_id}/channel/timeline", headers=ADMIN_LINK).json()["timeline"]
         assert "*Fall 1901:*\n• 🇦🇹 AUSTRIA gains 3 supply centers\n• 🇮🇹 ITALY eliminated\n\n" in timeline
 
     def test_broadcast_is_attributed_and_escaped(self, client: TestClient) -> None:
@@ -246,7 +246,7 @@ class TestRoutesQueueForTheGroup:
         game_id = str(client.post("/games/create", json=_as(creator, map_name="standard"), headers=BOT).json()["game_id"])
         body = {"topic": "t", "telegram_id": creator, "message": "m"}
         with OutboxProbe() as probe:
-            assert client.post(f"/games/{game_id}/channel/{route}", json=body, headers=BOT).status_code == 404
+            assert client.post(f"/games/{game_id}/channel/{route}", json=body, headers=ADMIN_LINK).status_code == 404
         assert probe.rows() == []
 
     def test_the_timeline_read_is_members_only(self, client: TestClient) -> None:

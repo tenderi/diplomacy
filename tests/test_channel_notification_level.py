@@ -30,7 +30,7 @@ def _linked_game(client: TestClient, level: str) -> tuple[str, str]:
     game_id = str(client.post("/games/create", json=_as(creator, map_name="standard"), headers=BOT).json()["game_id"])
     assert client.post(f"/games/{game_id}/join", json=_as(creator, power="FRANCE")).status_code == 200
     assert client.post(f"/games/{game_id}/channel/link", json={"channel_id": GROUP}, headers=ADMIN_LINK).status_code == 200
-    resp = client.put(f"/games/{game_id}/channel/settings", json={"notification_level": level}, headers=BOT)
+    resp = client.put(f"/games/{game_id}/channel/settings", json={"notification_level": level}, headers=ADMIN_LINK)
     assert resp.status_code == 200, resp.text
     return game_id, creator
 
@@ -57,7 +57,7 @@ def _what_goes_out(client: TestClient, level: str) -> dict[str, bool]:
     went["turn"] = any("Turn Processed" in m for m in _group_posts(probe))
 
     with OutboxProbe() as probe:
-        resp = client.post(f"/games/{game_id}/channel/broadcast", headers=BOT, json={"telegram_id": creator, "message": "hello all"})
+        resp = client.post(f"/games/{game_id}/channel/broadcast", headers=ADMIN_LINK, json={"telegram_id": creator, "message": "hello all"})
         assert resp.status_code == 200, resp.text
     went["broadcast"] = any("hello all" in m for m in _group_posts(probe))
 
@@ -89,6 +89,6 @@ def test_an_unrecognised_stored_level_posts_everything(client: TestClient) -> No
 
 def test_an_unknown_level_is_a_422_naming_the_three(client: TestClient) -> None:
     game_id, _ = _linked_game(client, "all")
-    resp = client.put(f"/games/{game_id}/channel/settings", json={"notification_level": "loud"}, headers=BOT)
+    resp = client.put(f"/games/{game_id}/channel/settings", json={"notification_level": "loud"}, headers=ADMIN_LINK)
     assert resp.status_code == 422
     assert "'all', 'important' or 'none'" in resp.json()["detail"][0]["msg"]

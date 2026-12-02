@@ -6,7 +6,7 @@ This module handles Telegram channel integration for games:
 - Channel settings management
 - Automated content posting to channels
 """
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
 from typing import Any, Dict, Literal, Optional
@@ -73,30 +73,56 @@ def _legacy_state_dict(game_id: str) -> Optional[Dict[str, Any]]:
 router = APIRouter()
 
 
+GROUP_PLAYERS_ONLY = "Only a player in this game can change its Telegram group"
+
+
+def _is_seated(game_id: str, user: Any) -> bool:
+    """Does ``user`` (a user row, or ``None``) hold a seat in ``game_id``?"""
+    row = db_service.get_game_by_game_id(game_id)
+    if user is None or row is None:
+        return False
+    return db_service.get_player_by_game_id_and_user_id(game_id=int(row.id), user_id=int(user.id)) is not None
+
+
 def require_game_player_or_bot(
+    game_id: str,
+    telegram_id: Optional[str] = Query(None),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(http_bearer),
+    x_bot_secret: Optional[str] = Header(None),
+    x_admin_token: Optional[str] = Header(None),
+) -> None:
+    """Who may read a game's Telegram group, unlink it, change its settings or
+    post into it: a player of the game, or an admin. A web player proves it with
+    their login; the bot proves it by naming the Telegram user it acts for in the
+    ``telegram_id`` query parameter, and that user must hold a seat. The bot
+    secret alone is not enough: it proves the caller is the bot, not that the
+    person typing ``/channel_settings`` plays the game. Linking is stricter
+    (``require_bot_or_admin``); the bot's own lookups that act for nobody use
+    ``GET /games/{id}/channel/group``.
+    """
+    if is_admin_token(x_admin_token):
+        return
+    if is_bot_secret(x_bot_secret):
+        user = db_service.get_user_by_telegram_id(telegram_id) if telegram_id else None
+    else:
+        user = get_current_user_optional(credentials)
+    if not _is_seated(game_id, user):
+        raise HTTPException(status_code=403, detail=GROUP_PLAYERS_ONLY)
+
+
+def require_broadcast_caller(
     game_id: str,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(http_bearer),
     x_bot_secret: Optional[str] = Header(None),
     x_admin_token: Optional[str] = Header(None),
 ) -> None:
-    """Who may unlink a game's Telegram group, change its settings or post into
-    it: the bot (which checks that the Telegram user is a player before
-    calling), an admin, or a web user seated in the game. Linking is stricter
-    (``require_bot_or_admin``).
-
-    Until this, linking needed only *some* login and every other write route --
-    unlink, settings, and the map/broadcast/thread/timeline/dashboard/results
-    posts -- needed nothing at all: anyone could unlink a game's group or make
-    the bot post into it.
-    """
+    """A group broadcast's caller: the bot or an admin (the Telegram user the
+    bot acts for is in the body's ``telegram_id`` and ``_broadcast_power``
+    checks their seat), or a web player of the game."""
     if is_bot_secret(x_bot_secret) or is_admin_token(x_admin_token):
         return
-    user = get_current_user_optional(credentials)
-    row = db_service.get_game_by_game_id(game_id)
-    if user is not None and row is not None:
-        if db_service.get_player_by_game_id_and_user_id(game_id=int(row.id), user_id=int(user.id)) is not None:
-            return
-    raise HTTPException(status_code=403, detail="Only a player in this game can change its Telegram group")
+    if not _is_seated(game_id, get_current_user_optional(credentials)):
+        raise HTTPException(status_code=403, detail=GROUP_PLAYERS_ONLY)
 
 
 # --- Request Models ---
@@ -302,6 +328,18 @@ def get_channel_info(game_id: str) -> Dict[str, Any]:
     }
 
 
+@router.get("/games/{game_id}/channel/group", dependencies=[Depends(require_bot_secret)])
+def get_channel_group(game_id: str) -> Dict[str, Any]:
+    """Which Telegram group gates a game, for the bot's own check that acts for
+    nobody yet (``games.may_join``: is the joining user a member of it?):
+    ``{"linked": false}`` or ``{"linked": true, "channel_id"}``. No title and no
+    settings: those are for the game's players (``GET /games/{id}/channel``)."""
+    info = db_service.get_game_channel_info(game_id)
+    if not info:
+        return {"linked": False}
+    return {"linked": True, "channel_id": info.get("channel_id")}
+
+
 @router.get("/channels/{channel_id}/game", dependencies=[Depends(require_bot_secret)])
 def get_channel_game(channel_id: str) -> Dict[str, Any]:
     """The game a Telegram group belongs to (at most one), for a command typed
@@ -383,7 +421,9 @@ def _broadcast_power(
     is the client's claim, and trusting it let a seated user post as another
     power, or (with ``power: null``) as a public broadcast after conceding. The
     bot or an admin may name a power, but only the one held by the Telegram user
-    it acts for (``req.telegram_id``). Either way, a power that has left the
+    it acts for (``req.telegram_id``), and the bot acts only for a player: a
+    Telegram user without a seat is refused. Only an admin posts a public
+    broadcast without one. Either way, a power that has left the
     game no longer speaks for it (BL2): its player cannot post at all.
     """
     row = db_service.get_game_by_game_id(game_id)
@@ -397,6 +437,10 @@ def _broadcast_power(
         db_service.get_player_by_game_id_and_user_id(game_id=int(row.id), user_id=int(user.id))
         if user is not None else None
     )
+    if seat is None and not is_admin_token(x_admin_token):
+        # The bot acts for a Telegram user, who must play the game; only an
+        # admin posts a public broadcast without a seat.
+        raise HTTPException(status_code=403, detail=GROUP_PLAYERS_ONLY)
     own = str(seat.power_name).upper() if seat is not None else None
     if req.power and req.power.upper() != own:
         raise HTTPException(status_code=403, detail=f"You do not hold {req.power.upper()} in game {game_id}")
@@ -405,7 +449,7 @@ def _broadcast_power(
     return own if (req.power or not trusted) else None
 
 
-@router.post("/games/{game_id}/channel/broadcast", dependencies=[Depends(require_game_player_or_bot)])
+@router.post("/games/{game_id}/channel/broadcast", dependencies=[Depends(require_broadcast_caller)])
 def post_broadcast_to_channel(
     game_id: str,
     req: BroadcastMessageRequest,
