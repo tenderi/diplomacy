@@ -1,0 +1,57 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Dependency updates as PRs that merge themselves once the Test Suite passes, then deploy like any merge. Replaces Dependabot (v5.16.3) and keeps its rules: a week's release age (security fixes exempt), hash-locked Python regenerated with pip-compile, actions by commit SHA, base images by digest, npm without install scripts, and docker-compose.yml never touched (a host change needs the maintainer's approval). tests/test_supply_chain.py checks these.",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    "docker:pinDigests"
+  ],
+  "timezone": "Europe/Helsinki",
+  "minimumReleaseAge": "7 days",
+  "vulnerabilityAlerts": { "enabled": true, "minimumReleaseAge": null },
+  "automerge": true,
+  "automergeType": "pr",
+  "platformAutomerge": false,
+  "major": { "automerge": true },
+  "rebaseWhen": "behind-base-branch",
+  "prHourlyLimit": 0,
+  "prConcurrentLimit": 10,
+  "ignoreScripts": true,
+  "constraints": { "python": "==3.14.*" },
+  "pip_requirements": { "enabled": false },
+  "pep621": { "enabled": false },
+  "docker-compose": { "enabled": false },
+  "pip-compile": {
+    "managerFilePatterns": [
+      "/(^|/)requirements(-api|-bot)?\\.txt$/",
+      "/(^|/)docker/docs-requirements\\.txt$/"
+    ]
+  },
+  "packageRules": [
+    {
+      "description": "Python, minor and patch together (as Dependabot grouped them).",
+      "matchManagers": ["pip-compile"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "python minor and patch"
+    },
+    {
+      "description": "The docs site's own lock, all together.",
+      "matchManagers": ["pip-compile"],
+      "matchFileNames": ["docker/docs-requirements.txt"],
+      "groupName": "docs site"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "frontend minor and patch"
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "groupName": "actions"
+    },
+    {
+      "matchManagers": ["dockerfile"],
+      "groupName": "base images"
+    }
+  ]
+}

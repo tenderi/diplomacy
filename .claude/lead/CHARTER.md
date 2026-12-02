@@ -208,8 +208,10 @@ you used, so the next run picks different ones.
   `docs/specs/adjudication.md` against the resolver.
 - **Code health.** Coverage holes in risky code, dead code, slow tests, duplication across
   the bot and frontend.
-- **Dependencies.** Dependabot opens grouped update PRs weekly, each release at least a week
-  old. Review them like any change: read the changelog, let CI run, merge. Every install is
+- **Dependencies.** Renovate (`renovate.json`) opens grouped update PRs for releases at least a
+  week old and merges them itself once the Test Suite passes; `tag-dependency-merges.yml`
+  tags each with the next patch. Leave green ones alone. When one fails, it's yours: read the
+  changelog, fix the code or the pin (never loosen it), and push to Renovate's branch. Every install is
   pinned: Python through the hash-locked `.txt` files generated from the `.in` files
   (`requirements.in` says how), npm through `package-lock.json` with install scripts off,
   actions by commit SHA, base images by digest. Never loosen a pin, bypass a hash or turn
