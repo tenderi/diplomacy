@@ -5,7 +5,8 @@
 - every Python install is hash-locked, from a lock generated from its .in file;
 - the API image installs only its runtime lock, not the test tooling;
 - no npm dependency runs an install script, and CI audits what ships;
-- Dependabot proposes updates only after a cooldown.
+- Renovate proposes updates only after a week (security fixes exempt), never
+  touches docker-compose.yml, and regenerates locks only through pip-compile.
 """
 
 from __future__ import annotations
@@ -67,7 +68,16 @@ def test_locks_agree_with_the_api_versions(lock: str) -> None:
 
 def test_the_api_image_carries_no_test_tooling() -> None:
     api = _pins("requirements-api.txt")
-    for tool in ("pytest", "hypothesis", "selenium", "numpy", "ruff", "bandit", "pip-audit", "coverage"):
+    for tool in (
+        "pytest",
+        "hypothesis",
+        "selenium",
+        "numpy",
+        "ruff",
+        "bandit",
+        "pip-audit",
+        "coverage",
+    ):
         assert tool not in api, tool
     dockerfile = (ROOT / "docker" / "api.Dockerfile").read_text()
     assert "pip install --no-deps --require-hashes -r requirements-api.txt" in dockerfile
@@ -107,10 +117,20 @@ def test_npm_never_runs_install_scripts_in_the_frontend() -> None:
     assert "ignore-scripts=true" in (ROOT / "frontend" / ".npmrc").read_text()
 
 
-def test_dependabot_waits_out_a_cooldown_for_every_ecosystem() -> None:
-    config = (ROOT / ".github" / "dependabot.yml").read_text()
-    ecosystems = re.findall(r"package-ecosystem: (\S+)", config)
-    assert sorted(set(ecosystems)) == ["docker", "github-actions", "npm", "pip"]
-    assert config.count("cooldown: {default-days: 7}") == len(ecosystems)
+def test_renovate_keeps_the_supply_chain_rules() -> None:
+    import json
+
+    config = json.loads((ROOT / "renovate.json").read_text())
+    assert not (ROOT / ".github" / "dependabot.yml").exists(), "one updater, not two"
+    assert config["minimumReleaseAge"] == "7 days"
+    # A fix for a known advisory doesn't wait out the week.
+    assert config["vulnerabilityAlerts"]["minimumReleaseAge"] is None
     # docker-compose.yml is a host change (deploy_hook.sh): never auto-proposed.
-    assert "docker-compose" not in re.findall(r"package-ecosystem: (\S+)", config)
+    assert config["docker-compose"] == {"enabled": False}
+    # Locks change only by regenerating them, so hashes stay whole.
+    assert config["pip_requirements"] == {"enabled": False}
+    patterns = [p.strip("/") for p in config["pip-compile"]["managerFilePatterns"]]
+    for lock in LOCKS:
+        assert any(re.search(p, lock) for p in patterns), lock
+    assert config["ignoreScripts"] is True
+    assert {"helpers:pinGitHubActionDigests", "docker:pinDigests"} <= set(config["extends"])

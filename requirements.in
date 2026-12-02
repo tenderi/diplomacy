@@ -7,7 +7,7 @@
 #   pip-compile --generate-hashes --allow-unsafe --strip-extras -o requirements-bot.txt requirements-bot.in
 #   pip-compile --generate-hashes --allow-unsafe --strip-extras -o requirements.txt requirements.in
 #   pip-compile --generate-hashes --allow-unsafe --strip-extras -o docker/docs-requirements.txt docker/docs-requirements.in
-# Dependabot keeps them current. pip then refuses anything whose hash differs.
+# Renovate keeps them current (pip-compile). pip then refuses anything whose hash differs.
 -r requirements-api.in
 -c requirements-api.txt
 pytest>=9.0.3,<10.0.0    # >=9.0.3 for PYSEC-2026-1845

@@ -1,0 +1,36 @@
+# Every merged PR gets a version tag (CLAUDE.md). Renovate's PRs merge
+# themselves, so this tags them: the next PATCH after the newest tag, on the
+# merge commit. Dependency bumps are always PATCH.
+name: Tag dependency merges
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tag-dependency-merges
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    if: contains(github.event.head_commit.message, '/renovate/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - name: Tag the next patch
+        run: |
+          git fetch --tags --force origin
+          if git tag --points-at "$GITHUB_SHA" | grep -q '^v'; then
+            echo "already tagged"; exit 0
+          fi
+          latest=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
+          IFS=. read -r major minor patch <<< "${latest#v}"
+          next="v$major.$minor.$((patch + 1))"
+          git tag "$next" "$GITHUB_SHA"
+          git push origin "$next"
+          echo "tagged $GITHUB_SHA as $next"
