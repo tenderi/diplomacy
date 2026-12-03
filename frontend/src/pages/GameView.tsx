@@ -323,6 +323,9 @@ export default function GameView() {
   }, [joinError])
   /** One order string per unit (unit id e.g. "A PAR"); used for Movement and Retreat. */
   const [orderByUnit, setOrderByUnit] = useState<Record<string, string>>({})
+  /** The orders the server holds for this phase (as loaded / last accepted); null while
+   * unknown: before the load, after a failed load, and from a phase change until its load. */
+  const [savedOrders, setSavedOrders] = useState<string[] | null>(null)
   /** Build/Adjustment phase: selected build or destroy order per slot. */
   const [buildOrderSlots, setBuildOrderSlots] = useState<string[]>([])
   /** When legal_orders API is unavailable (e.g. game not in memory), fall back to textarea. */
@@ -657,6 +660,7 @@ export default function GameView() {
   // looked "lost" on refresh even though the server still had them.
   useEffect(() => {
     if (!gameId || !myPower || !state) return
+    setSavedOrders(null)
     apiJson<{ orders?: string[] }>(`/games/${gameId}/orders/${myPower}`)
       .then((d) => {
         const orders = d.orders || []
@@ -666,6 +670,7 @@ export default function GameView() {
           if (unitId) byUnit[unitId] = order
         }
         setOrderByUnit(byUnit)
+        setSavedOrders(orders)
         setOrdersFallbackText(orders.join('\n'))
         setBuildOrderSlots(state.phase_type === 'ADJUSTMENT' ? orders : [])
       })
@@ -724,6 +729,11 @@ export default function GameView() {
   const iAmOut = !!myPower && players.find((p) => p.power === myPower)?.out === true
   const iHaveSubmitted = !!(myPower && ordersStatus?.submitted.includes(myPower))
   const iHaveNothingToDo = !!(myPower && ordersStatus?.nothing_to_do?.includes(myPower))
+  /** The Orders panel is shown (the power has something to order this phase): on a
+   * phone it goes above the map. Not tied to "not yet submitted", so it stays put on Submit. */
+  const hasOrdersPanel = !!(
+    myPower && !iAmOut && !iHaveNothingToDo && state?.status === 'ACTIVE' && !notStarted
+  )
 
   async function handleJoin() {
     if (!gameId || !(joinPower || state?.random_powers)) return
@@ -811,6 +821,7 @@ export default function GameView() {
       } else if (refused.length === 0) {
         toast.success('Orders submitted')
       }
+      if (refused.length === 0) setSavedOrders(orders)
     } catch (e) {
       setError(describeActionError(e, 'Submit orders failed'))
     } finally {
@@ -1306,7 +1317,7 @@ export default function GameView() {
       </div>
 
       {mapUrl && (
-        <div className="game-map mb-6 max-sm:order-2">
+        <div className={`game-map mb-6 ${hasOrdersPanel ? 'max-sm:order-3' : 'max-sm:order-2'}`}>
           <div className="flex flex-wrap items-center gap-2 mb-2">
             {(Object.entries(MAP_MODE_LABELS) as [MapMode, string][])
               .filter(([mode]) => mode !== 'orders' || myPower)
@@ -1341,7 +1352,7 @@ export default function GameView() {
         </div>
       )}
 
-      <div className="game-side max-sm:order-3">
+      <div className="game-side max-sm:contents max-sm:[&>*]:order-3">
       {!myPower && (
         <section className="mb-6">
           <h2 className="text-lg font-medium mb-2">Join game</h2>
@@ -1415,7 +1426,7 @@ export default function GameView() {
         <>
           <p className="font-medium mb-4">Your power: {myPower}</p>
           {state.status === 'ACTIVE' && !notStarted && !iHaveNothingToDo && (
-          <section id="orders-panel" className="mb-6 scroll-mt-4">
+          <section id="orders-panel" className="mb-6 scroll-mt-4 max-sm:!order-2">
             <h2 id="orders-heading" tabIndex={-1} className="text-lg font-medium mb-2 outline-none">
               Orders
             </h2>
@@ -1467,6 +1478,7 @@ export default function GameView() {
                 submitting={submitting}
                 provinceNames={provinceNames}
                 phaseCode={state?.phase}
+                savedOrders={savedOrders ?? undefined}
                 onIncompleteChange={setIncompleteUnits}
                 unitOwners={Object.fromEntries(
                   Object.entries(state?.units_by_power ?? {}).flatMap(([pw, us]) =>

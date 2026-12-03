@@ -74,7 +74,9 @@ function Harness({
   names = {},
   phaseCode,
   onIncompleteChange,
+  saved,
 }: {
+  saved?: string[]
   names?: Record<string, string>
   phaseCode?: string
   onIncompleteChange?: (units: string[]) => void
@@ -94,6 +96,7 @@ function Harness({
       provinceNames={names}
       phaseCode={phaseCode}
       onIncompleteChange={onIncompleteChange}
+      savedOrders={saved}
     />
   )
 }
@@ -121,6 +124,41 @@ describe('UnitOrdersSection', () => {
     expect(screen.getByRole('combobox', { name: 'Order type for F EDI' }).textContent).toBe(
       'No order (holds)'
     )
+  })
+
+  it('says nothing is submitted yet when the server holds no orders', () => {
+    render(<Harness saved={[]} />)
+    expect(screen.getByText('No orders submitted yet')).toBeTruthy()
+    expect(screen.queryByText('All orders saved')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Submit orders' })).toBeTruthy()
+  })
+
+  it('marks unsaved changes, and "All orders saved" only when the saved set is what a submit sends', async () => {
+    // F EDI is saved as moving; the form (empty) would send the default hold: unsaved.
+    render(<Harness saved={['F EDI - CLY']} />)
+    expect(screen.getByRole('button', { name: 'Submit orders (unsaved changes)' })).toBeTruthy()
+    expect(screen.queryByText('All orders saved')).toBeNull()
+    cleanup()
+    // Saved hold equals the default hold a blank row submits.
+    render(<Harness saved={['F EDI H']} />)
+    expect(screen.getByText('All orders saved')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Submit orders' })).toBeTruthy()
+    // Choosing another order makes it dirty.
+    open('Order type for F EDI')
+    fireEvent.click(await screen.findByRole('option', { name: 'Move' }))
+    open('Target for F EDI order')
+    fireEvent.click(await screen.findByRole('option', { name: 'CLY' }))
+    expect(screen.getByRole('button', { name: 'Submit orders (unsaved changes)' })).toBeTruthy()
+  })
+
+  it('compares order strings ignoring case and spacing', () => {
+    render(<Harness saved={['  f edi   h ']} />)
+    expect(screen.getByText('All orders saved')).toBeTruthy()
+  })
+
+  it('shows no saved/unsaved cue where there is no saved baseline', () => {
+    render(<Harness />)
+    expect(screen.queryByText('All orders saved')).toBeNull()
   })
 
   it('leaves the target empty after choosing Move and blocks Submit with a reason', async () => {
@@ -236,6 +274,14 @@ describe('retreat phase', () => {
     expect(screen.getByText(/One row per unit/).textContent).toBe(
       'One row per unit. Choose order type, then target. A dislodged unit with no order is disbanded.'
     )
+  })
+
+  it('warns on the row that no retreat means disbanding, until one is chosen', async () => {
+    render(<RetreatHarness />)
+    expect(screen.getByText('Will be disbanded unless you choose a retreat')).toBeTruthy()
+    open('Order type for A MUN')
+    fireEvent.click(await screen.findByRole('option', { name: 'Retreat' }))
+    expect(screen.queryByText('Will be disbanded unless you choose a retreat')).toBeNull()
   })
 
   it.each([[RETREAT_ORDERS], [['D A MUN']]])('offers Disband and submits the legal string', async (orders) => {

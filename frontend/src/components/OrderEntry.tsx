@@ -180,6 +180,7 @@ export function UnitOrdersSection({
   unitOwners = {},
   phaseCode,
   onIncompleteChange,
+  savedOrders,
 }: {
   phase: string
   myUnits: UnitOut[]
@@ -199,6 +200,9 @@ export function UnitOrdersSection({
   /** Called with the units whose order type has no target yet, so the order helper can
    * call them incomplete instead of saying they hold (DW3). */
   onIncompleteChange?: (units: string[]) => void
+  /** The orders the server holds (as loaded, or as last accepted), or undefined while
+   * unknown. When given, the form says whether what a submit would now send differs. */
+  savedOrders?: string[]
 }) {
   // An order type chosen but with no target yet. It is not an order, so it lives here
   // and never reaches `orderByUnit` (BQ1).
@@ -220,6 +224,19 @@ export function UnitOrdersSection({
     // the last half-filled units behind in the parent.
     return () => onIncompleteChange?.([])
   }, [incompleteKey, onIncompleteChange])
+  // What a submit would send: the chosen orders, plus the default for each unit left blank.
+  const retreatPhase = phase === 'Retreat'
+  const normalise = (o: string) => o.trim().replace(/\s+/g, ' ').toUpperCase()
+  const effective = [
+    ...Object.values(orderByUnit).filter(Boolean),
+    ...unitsToShow
+      .filter((u) => !orderByUnit[unitKey(u)])
+      .map((u) => (retreatPhase ? `D ${unitKey(u)}` : `${unitKey(u)} H`)),
+  ].map(normalise).sort().join('\n')
+  const nothingSubmitted = savedOrders !== undefined && savedOrders.length === 0
+  const dirty =
+    savedOrders !== undefined && !nothingSubmitted && effective !== savedOrders.map(normalise).sort().join('\n')
+  const allSaved = savedOrders !== undefined && !nothingSubmitted && !dirty
   return (
     <>
       <p className="text-sm text-muted-foreground mb-2">
@@ -305,6 +322,11 @@ export function UnitOrdersSection({
               {selectedOrderType === 'destroy' && phase === 'Retreat' && (
                 <span className="text-muted-foreground text-sm">Disband</span>
               )}
+              {phase === 'Retreat' && !currentOrder && !selectedOrderType && (
+                <p className="text-sm font-medium text-amber-700 dark:text-amber-400 sm:col-span-3" role="status">
+                  Will be disbanded unless you choose a retreat
+                </p>
+              )}
             </li>
           )
         })}
@@ -316,9 +338,21 @@ export function UnitOrdersSection({
               Choose a target for {incomplete.map(unitKey).join(', ')} before submitting.
             </p>
           )}
-          <Button onClick={onSubmit} disabled={submitting || incomplete.length > 0}>
-            {submitting ? 'Submitting...' : 'Submit orders'}
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              onClick={onSubmit}
+              disabled={submitting || incomplete.length > 0}
+              variant={allSaved ? 'outline' : 'default'}
+            >
+              {submitting ? 'Submitting...' : dirty ? 'Submit orders (unsaved changes)' : 'Submit orders'}
+            </Button>
+            {allSaved && !submitting && (
+              <span className="text-sm text-muted-foreground">All orders saved</span>
+            )}
+            {nothingSubmitted && !submitting && (
+              <span className="text-sm text-muted-foreground">No orders submitted yet</span>
+            )}
+          </div>
         </>
       )}
     </>
