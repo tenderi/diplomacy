@@ -521,7 +521,12 @@ def create_database_schema(database_url: str):
 
 
 def get_session_factory(database_url: str):
-    """Get a session factory for database operations"""
-    engine = create_engine(database_url)
+    """Get a session factory for database operations.
+
+    ``pool_pre_ping`` tests a pooled connection before handing it out, so one that
+    Postgres closed (a Postgres restart while the API keeps running) is replaced
+    instead of failing the request with ``server closed the connection unexpectedly``.
+    """
+    engine = create_engine(database_url, pool_pre_ping=True)
     return sessionmaker(bind=engine)
 

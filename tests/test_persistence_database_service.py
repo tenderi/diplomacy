@@ -203,3 +203,26 @@ class TestPlayerTelegramFanOutOrder:
 
         assert db_service.get_player_telegram_ids(numeric_id) == tgs
         assert list(db_service.get_player_powers_by_telegram_id(numeric_id)) == tgs
+
+
+class TestStaleConnection:
+    def test_a_connection_postgres_closed_is_replaced_not_raised(
+        self, db_service: DatabaseService
+    ) -> None:
+        """A pooled connection whose backend Postgres terminated (what a Postgres
+        restart under a running API leaves behind) must not fail the next request."""
+        from sqlalchemy import text
+
+        factory = db_service.session_factory
+        with factory() as session:
+            pid = session.execute(text("SELECT pg_backend_pid()")).scalar_one()
+        # The connection is back in the pool; kill its backend from another one.
+        killer = DatabaseService(_get_db_url()).session_factory
+        with killer() as other:
+            terminated = other.execute(
+                text("SELECT pg_terminate_backend(:pid)"), {"pid": pid}
+            ).scalar_one()
+        assert terminated is True
+        with factory() as session:
+            new_pid = session.execute(text("SELECT pg_backend_pid()")).scalar_one()
+        assert new_pid != pid
