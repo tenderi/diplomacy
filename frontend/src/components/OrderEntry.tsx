@@ -167,6 +167,50 @@ function needsTarget(t: OrderType | ''): boolean {
   return t !== '' && t !== 'hold'
 }
 
+export type OrderSaveState = 'unknown' | 'none' | 'saved' | 'unsaved'
+
+const normaliseOrder = (o: string) => o.trim().replace(/\s+/g, ' ').toUpperCase()
+
+/** Compares what a submit would send with what the server holds. Case and spacing are
+ * ignored; `saved` is undefined while the server's orders are unknown. */
+export function orderSaveState(effective: string[], saved?: string[]): OrderSaveState {
+  if (saved === undefined) return 'unknown'
+  if (saved.length === 0) return 'none'
+  const key = (os: string[]) => os.map(normaliseOrder).sort().join('\n')
+  return key(effective) === key(saved) ? 'saved' : 'unsaved'
+}
+
+/** The Submit button with the saved/unsaved cue beside it. */
+function SubmitOrdersButton({
+  onSubmit,
+  disabled,
+  submitting,
+  saveState,
+}: {
+  onSubmit: () => void
+  disabled?: boolean
+  submitting?: boolean
+  saveState: OrderSaveState
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Button
+        onClick={onSubmit}
+        disabled={submitting || disabled}
+        variant={saveState === 'saved' ? 'outline' : 'default'}
+      >
+        {submitting ? 'Submitting...' : saveState === 'unsaved' ? 'Submit orders (unsaved changes)' : 'Submit orders'}
+      </Button>
+      {saveState === 'saved' && !submitting && (
+        <span className="text-sm text-muted-foreground">All orders saved</span>
+      )}
+      {saveState === 'none' && !submitting && (
+        <span className="text-sm text-muted-foreground">No orders submitted yet</span>
+      )}
+    </div>
+  )
+}
+
 export function UnitOrdersSection({
   phase,
   myUnits,
@@ -226,17 +270,13 @@ export function UnitOrdersSection({
   }, [incompleteKey, onIncompleteChange])
   // What a submit would send: the chosen orders, plus the default for each unit left blank.
   const retreatPhase = phase === 'Retreat'
-  const normalise = (o: string) => o.trim().replace(/\s+/g, ' ').toUpperCase()
   const effective = [
     ...Object.values(orderByUnit).filter(Boolean),
     ...unitsToShow
       .filter((u) => !orderByUnit[unitKey(u)])
       .map((u) => (retreatPhase ? `D ${unitKey(u)}` : `${unitKey(u)} H`)),
-  ].map(normalise).sort().join('\n')
-  const nothingSubmitted = savedOrders !== undefined && savedOrders.length === 0
-  const dirty =
-    savedOrders !== undefined && !nothingSubmitted && effective !== savedOrders.map(normalise).sort().join('\n')
-  const allSaved = savedOrders !== undefined && !nothingSubmitted && !dirty
+  ]
+  const saveState = orderSaveState(effective, savedOrders)
   return (
     <>
       <p className="text-sm text-muted-foreground mb-2">
@@ -338,21 +378,12 @@ export function UnitOrdersSection({
               Choose a target for {incomplete.map(unitKey).join(', ')} before submitting.
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              onClick={onSubmit}
-              disabled={submitting || incomplete.length > 0}
-              variant={allSaved ? 'outline' : 'default'}
-            >
-              {submitting ? 'Submitting...' : dirty ? 'Submit orders (unsaved changes)' : 'Submit orders'}
-            </Button>
-            {allSaved && !submitting && (
-              <span className="text-sm text-muted-foreground">All orders saved</span>
-            )}
-            {nothingSubmitted && !submitting && (
-              <span className="text-sm text-muted-foreground">No orders submitted yet</span>
-            )}
-          </div>
+          <SubmitOrdersButton
+            onSubmit={onSubmit}
+            disabled={incomplete.length > 0}
+            submitting={submitting}
+            saveState={saveState}
+          />
         </>
       )}
     </>
@@ -368,6 +399,7 @@ export function BuildOrdersSection({
   loading,
   onSubmit,
   submitting,
+  savedOrders,
 }: {
   adjustment?: AdjustmentInfo
   orders: string[]
@@ -377,6 +409,9 @@ export function BuildOrdersSection({
   loading: boolean
   onSubmit?: () => void
   submitting?: boolean
+  /** The orders the server holds, or undefined while unknown (no cue then). A submit
+   * sends exactly the filled slots: unused slots send nothing. */
+  savedOrders?: string[]
 }) {
   const grouped = groupLegalOrdersByType(orders)
   const options: ParsedLegalOrder[] = [...grouped.build, ...grouped.destroy, ...grouped.waive]
@@ -456,15 +491,14 @@ export function BuildOrdersSection({
         </p>
       )}
       {onSubmit && slots.length > 0 && (
-        <Button
-          onClick={() => {
+        <SubmitOrdersButton
+          onSubmit={() => {
             setAttempted(true)
             onSubmit()
           }}
-          disabled={submitting}
-        >
-          {submitting ? 'Submitting...' : 'Submit orders'}
-        </Button>
+          submitting={submitting}
+          saveState={orderSaveState(buildOrderSlots.filter(Boolean), savedOrders)}
+        />
       )}
     </>
   )

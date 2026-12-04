@@ -1465,6 +1465,7 @@ export default function GameView() {
                 loading={legalOrdersLoading}
                 onSubmit={handleSubmitOrders}
                 submitting={submitting}
+                savedOrders={savedOrders ?? undefined}
               />
             ) : (
               <UnitOrdersSection

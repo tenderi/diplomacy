@@ -1111,6 +1111,9 @@ describe('GameView — Adjustment build slots restored from the server', () => {
     })
     expect(within(container).getByText('Waive (build nothing)')).toBeInTheDocument()
     expect(within(container).queryAllByText('Build / Destroy')).toHaveLength(0)
+    // What a reload restored is what a submit would send: nothing is unsaved.
+    expect(within(container).getByText('All orders saved')).toBeInTheDocument()
+    expect(within(container).queryByText('Submit orders (unsaved changes)')).toBeNull()
   })
 })
 

@@ -296,6 +296,43 @@ describe('retreat phase', () => {
 })
 
 describe('BuildOrdersSection', () => {
+  describe('saved / unsaved cue', () => {
+    const props = {
+      adjustment: { action: 'build', delta: 2, slots: 2 } as never,
+      orders: ['BUILD A MOS', 'BUILD F STP/SC', 'WAIVE'],
+      setBuildOrderSlots: () => {},
+      loading: false,
+      onSubmit: () => {},
+    }
+    it('says nothing is submitted yet when the server holds none', () => {
+      render(<BuildOrdersSection {...props} buildOrderSlots={['BUILD A MOS', '']} savedOrders={[]} />)
+      expect(screen.getByText('No orders submitted yet')).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Submit orders' })).toBeTruthy()
+    })
+    it('marks unsaved changes when the slots differ from the server', () => {
+      render(<BuildOrdersSection {...props} buildOrderSlots={['BUILD A MOS', 'WAIVE']} savedOrders={['BUILD A MOS']} />)
+      expect(screen.getByRole('button', { name: 'Submit orders (unsaved changes)' })).toBeTruthy()
+      expect(screen.queryByText('All orders saved')).toBeNull()
+    })
+    it('says all saved when the filled slots equal the stored orders, ignoring order, case and spacing', () => {
+      render(
+        <BuildOrdersSection
+          {...props}
+          buildOrderSlots={['BUILD F STP/SC', 'waive', '']}
+          savedOrders={['WAIVE', 'build  f stp/sc']}
+        />
+      )
+      expect(screen.getByText('All orders saved')).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Submit orders' })).toBeTruthy()
+    })
+    it('shows no cue while the server baseline is unknown', () => {
+      render(<BuildOrdersSection {...props} buildOrderSlots={['BUILD A MOS', '']} />)
+      expect(screen.queryByText('All orders saved')).toBeNull()
+      expect(screen.queryByText('No orders submitted yet')).toBeNull()
+      expect(screen.getByRole('button', { name: 'Submit orders' })).toBeTruthy()
+    })
+  })
+
   it('warns that unfilled build slots are waived, and not when all are filled', () => {
     const props = {
       adjustment: { action: 'build', delta: 2, slots: 2 } as never,
