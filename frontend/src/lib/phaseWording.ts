@@ -17,9 +17,17 @@ export function unorderedConsequence(phaseType: string, perPower = false): strin
     : 'Any unit without a submitted order will hold.'
 }
 
+/** What the server's auto-process waits for (`_orders_complete`): every unit in movement,
+ * every dislodged unit that can retreat, every owed build/waive or disband in Winter. */
+export function autoProcessCondition(phaseType: string): string {
+  if (phaseType === 'RETREAT') return 'every dislodged unit that can retreat has an order'
+  if (phaseType === 'ADJUSTMENT') return 'every power has chosen its builds or disbands'
+  return 'every unit has an order'
+}
+
 /** The tail of "FRANCE still has …" for a power that submitted only part of its orders. */
 export function incompleteWhat(phaseType: string): string {
   if (phaseType === 'RETREAT') return 'dislodged units without a retreat order'
-  if (phaseType === 'ADJUSTMENT') return 'builds or disbands still to choose'
+  if (phaseType === 'ADJUSTMENT') return 'builds or disbands left to choose'
   return 'units without an order'
 }

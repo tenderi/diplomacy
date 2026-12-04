@@ -30,7 +30,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { cn } from '@/lib/utils'
 import { formatDeadline } from '@/lib/deadline'
-import { incompleteWhat, unorderedConsequence } from '@/lib/phaseWording'
+import { autoProcessCondition, incompleteWhat, unorderedConsequence } from '@/lib/phaseWording'
 import { DeadlineCard, type DeadlineProposal } from '@/components/DeadlineCard'
 import {
   formatMessageTime,
@@ -1275,7 +1275,7 @@ export default function GameView() {
             )}
             {ordersStatus?.auto_process && (
               <p className="text-sm text-muted-foreground">
-                The turn is processed automatically once every unit has an order
+                The turn is processed automatically once {autoProcessCondition(state.phase_type)}
                 {ordersStatus.waiting && ordersStatus.waiting.length > 0
                   ? ` — ${ordersStatus.waiting.join(', ')} asked to wait.`
                   : '.'}

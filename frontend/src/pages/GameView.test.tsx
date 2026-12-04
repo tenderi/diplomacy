@@ -1875,18 +1875,19 @@ describe('GameView — player actions', () => {
   })
 
   it.each([
-    ['W1901A', 'ADJUSTMENT', 'FRANCE still has builds or disbands still to choose.', /Unused builds are waived/],
-    ['S1901R', 'RETREAT', 'FRANCE still has dislodged units without a retreat order.', /will be disbanded/],
-  ])('words the process-turn box and turn status for %s, not as "hold"', async (phase, phaseType, status, consequence) => {
+    ['W1901A', 'ADJUSTMENT', 'FRANCE still has builds or disbands left to choose.', /Unused builds are waived/, 'every power has chosen its builds or disbands'],
+    ['S1901R', 'RETREAT', 'FRANCE still has dislodged units without a retreat order.', /will be disbanded/, 'every dislodged unit that can retreat has an order'],
+  ])('words the process-turn box and turn status for %s, not as "hold"', async (phase, phaseType, status, consequence, auto) => {
     const state = { ...activeMovementState, phase, phase_type: phaseType, created_by_user_id: 1 }
     const ordersStatus = {
       phase, active_powers: ['FRANCE'], submitted: ['FRANCE'], missing: [],
-      incomplete: ['FRANCE'], auto_process: false, waiting: [],
+      incomplete: ['FRANCE'], auto_process: true, waiting: [],
     }
     vi.stubGlobal('fetch', stubFetchActive(state, francePlayers, { ordersStatus }))
     const { container } = renderGame10()
     expect(await within(container).findByText(new RegExp(status.replace('.', '\\.')))).toBeInTheDocument()
     expect(within(container).getByText(consequence)).toBeInTheDocument()
+    expect(within(container).getByText('The turn is processed automatically once ' + auto + '.')).toBeInTheDocument()
     expect(container.textContent).not.toMatch(/will hold|units hold|units without an order/)
   })
 
