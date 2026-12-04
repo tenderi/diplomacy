@@ -166,7 +166,7 @@ async def _present_order_choices(
         await send(f"{header}\n\n(no options available)")
         return
     keyboard = order_buttons(context, game_id, order_strings)
-    keyboard.append([InlineKeyboardButton("❌ Cancel", callback_data=f"cancelunit|{game_id}")])
+    keyboard.append([_submenu_exit(context, game_id)])
     await send(header, reply_markup=InlineKeyboardMarkup(keyboard))
 
 
@@ -1110,6 +1110,14 @@ def _unit_order_keyboard(
 _WALK = "order_walk"
 
 
+def _submenu_exit(context: ContextTypes.DEFAULT_TYPE, game_id: str) -> InlineKeyboardButton:
+    """A support/convoy submenu's way out: inside an order walk, Back to the
+    unit's step (earlier choices intact); in the one-unit flow, Cancel."""
+    if active_walk(context, game_id) is not None:
+        return InlineKeyboardButton("⬅️ Back", callback_data=f"wlk|{game_id}|step")
+    return InlineKeyboardButton("❌ Cancel", callback_data=f"cancelunit|{game_id}")
+
+
 def active_walk(context: ContextTypes.DEFAULT_TYPE, game_id: str) -> Optional[dict[str, Any]]:
     return context.user_data.get(_WALK, {}).get(str(game_id))
 
@@ -1181,12 +1189,15 @@ async def start_order_walk(
             return
         noun = "Build" if adjustment.get("action") == "build" else "Disband"
         existing: list[str] = []
-        if not replace:
-            try:
-                existing = list(api_get(f"/games/{game_id}/orders/{power}", telegram_id=user_id).get("orders", []))
-            except requests.RequestException as e:
+        stored: list[str] = []
+        try:
+            stored = list(api_get(f"/games/{game_id}/orders/{power}", telegram_id=user_id).get("orders", []))
+        except requests.RequestException as e:
+            if not replace:
                 await send(f"❌ Could not retrieve your orders for game {game_id}: {escape_markdown(str(e))}")
                 return
+        if not replace:
+            existing = stored
         if len(existing) >= slots:
             await send(
                 f"✅ {power} has already ordered all {slots} {noun.lower()}{'s' if slots != 1 else ''} "
@@ -1201,6 +1212,7 @@ async def start_order_walk(
         steps = [f"{noun} {n} of {slots}" for n in range(len(existing) + 1, slots + 1)]
     else:
         existing = []
+        stored = []
         steps = [f"{u['kind']} {u['location']}" for u in orderable_units(data)]
         if not steps:
             auto = forced_disband_note(data)
@@ -1212,7 +1224,8 @@ async def start_order_walk(
         "phase": data.get("phase"),
         "adjust": phase_type == "ADJUSTMENT",
         "action": (data.get("adjustment") or {}).get("action"),
-        "duty": adjustment_duty(data) if phase_type == "ADJUSTMENT" else "",
+        "adj_data": {"adjustment": data.get("adjustment"), "orders": list(data.get("orders", []))},
+        "prior": stored,
         "steps": steps,
         "flat": list(data.get("orders", [])),
         "i": 0,
@@ -1246,7 +1259,12 @@ async def show_walk_step(send: Sender, context: ContextTypes.DEFAULT_TYPE, game_
         taken |= {_adjustment_site(o) for o in walk.get("existing", []) if o != "WAIVE"}
         options = [o for o in walk["flat"] if o == "WAIVE" or _adjustment_site(o) not in taken]
         keyboard = order_buttons(context, game_id, options)
-        title = f"{'✂️' if walk.get('action') == 'disband' else '🏗️'} *{step}*\n{walk.get('duty', '')}"
+        # The duty line follows the walk: sites already chosen are no longer free.
+        given = [o for s, o in walk["chosen"].items() if s != step and o != "WAIVE"] + [
+            o for o in walk.get("existing", []) if o != "WAIVE"
+        ]
+        duty = adjustment_duty(walk["adj_data"], given)
+        title = f"{'✂️' if walk.get('action') == 'disband' else '🏗️'} *{step}*\n{duty}"
     else:
         try:
             data = api_get(f"/games/{game_id}/legal_orders/{walk['power']}")
@@ -1306,7 +1324,8 @@ async def _show_walk_summary(send: Sender, context: ContextTypes.DEFAULT_TYPE, g
     elif skipped:
         fate = "it is disbanded" if str(walk["phase"]).endswith("R") else "it holds"
         note = f"\n\nSkipped: {skipped}. A skipped unit keeps any order you sent earlier; with none, {fate}."
-    if walk.get("replace"):
+    clears = bool(walk.get("replace") and walk.get("prior") and not walk["chosen"])
+    if walk.get("replace") and walk.get("prior"):
         # A "Change them" walk is sent with merge=false: nothing ordered
         # earlier survives, a skipped slot included.
         note += "\n\nSubmitting replaces the builds or disbands you ordered earlier"
@@ -1318,6 +1337,10 @@ async def _show_walk_summary(send: Sender, context: ContextTypes.DEFAULT_TYPE, g
     keyboard = []
     if count:
         keyboard.append([InlineKeyboardButton(f"✅ Submit {count} order{'s' if count != 1 else ''}", callback_data=f"wlk|{game_id}|submit")])
+    elif clears:
+        noun = "builds" if walk.get("action") == "build" else "disbands"
+        note += f"\n\nSubmitting with no {noun} clears the ones you ordered earlier."
+        keyboard.append([InlineKeyboardButton(f"✅ Submit with no {noun} (clears earlier orders)", callback_data=f"wlk|{game_id}|submit")])
     keyboard.append([InlineKeyboardButton("🔄 Start over", callback_data=f"wlk|{game_id}|restart")])
     keyboard.append([InlineKeyboardButton("❌ Cancel", callback_data=f"wlk|{game_id}|cancel")])
     await send(
@@ -1329,7 +1352,8 @@ async def _show_walk_summary(send: Sender, context: ContextTypes.DEFAULT_TYPE, g
 async def submit_order_walk(send: Sender, context: ContextTypes.DEFAULT_TYPE, chat_id: int, user_id: str, game_id: str) -> None:
     """Submit every order chosen in the walk, in one request."""
     walk = active_walk(context, game_id)
-    if walk is None or not walk["chosen"]:
+    clearing = bool(walk and not walk["chosen"] and walk.get("replace") and walk.get("prior"))
+    if walk is None or (not walk["chosen"] and not clearing):
         await send("⚠️ Nothing to submit. Start again with /orderall.")
         return
     try:
@@ -1345,6 +1369,24 @@ async def submit_order_walk(send: Sender, context: ContextTypes.DEFAULT_TYPE, ch
         return
     order_list = [walk["chosen"][s] for s in walk["steps"] if s in walk["chosen"]]
     power = walk["power"]
+    if clearing:
+        _end_walk(context, game_id)
+        cleared = api_post_reliable(
+            f"/games/{game_id}/orders/{power}/clear",
+            {"telegram_id": user_id},
+            chat_id=chat_id,
+            description=f"clearing orders for game {game_id} ({power})",
+        )
+        if cleared.status == "queued":
+            await send(queued_reply(cleared))
+        elif cleared.status == "rejected":
+            await send(f"❌ Error clearing orders: {cleared.error}")
+        else:
+            await send(
+                "✅ Your earlier builds or disbands are cleared; nothing is ordered for this phase.",
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game menu", callback_data=f"g|{game_id}|hub")]]),
+            )
+        return
     # A "Change them" walk sends the whole new set, replacing the stored one;
     # every other walk adds to what is stored.
     merge = not bool(walk.get("replace"))
@@ -1390,6 +1432,8 @@ async def handle_walk_action(query: Any, context: ContextTypes.DEFAULT_TYPE, gam
     if action == "cancel":
         _end_walk(context, game_id)
         await send(f"❌ Order entry cancelled for game {game_id}. Nothing was submitted.")
+    elif action == "step":
+        await show_walk_step(send, context, game_id)
     elif action == "back":
         walk["i"] = max(0, walk["i"] - 1)
         await show_walk_step(send, context, game_id)
@@ -1493,7 +1537,7 @@ async def show_support_options(
         )]
         for target in targets
     ]
-    keyboard.append([InlineKeyboardButton("❌ Cancel", callback_data=f"cancelunit|{game_id}")])
+    keyboard.append([_submenu_exit(context, game_id)])
 
     emoji = "🛡️" if unit_key.startswith("A ") else "🚢"
     await send(
@@ -1547,7 +1591,7 @@ async def show_support_choices(
     target_orders.sort(key=lambda o: (len(o.split()) > 6, o.split()[6:]))
 
     keyboard = order_buttons(context, game_id, target_orders, label=_support_label)
-    keyboard.append([InlineKeyboardButton("❌ Cancel", callback_data=f"cancelunit|{game_id}")])
+    keyboard.append([_submenu_exit(context, game_id)])
 
     await send(
         f"🤝 *{unit_key} supports {target}*\n\n📊 Game: {game_id}\n\nChoose what to support:",
@@ -1601,7 +1645,7 @@ async def show_convoy_options(
         )]
         for origin in origins
     ]
-    keyboard.append([InlineKeyboardButton("❌ Cancel", callback_data=f"cancelunit|{game_id}")])
+    keyboard.append([_submenu_exit(context, game_id)])
 
     await send(
         f"🚢 *Convoy via {unit_key}: choose the army to move*\n\n📊 Game: {game_id}",
@@ -1668,6 +1712,19 @@ async def submit_interactive_order(query: Any, game_id: str, order_text: str) ->
         await query.edit_message_text(f"❌ Could not resolve your power in game {game_id}: {e}")
         return
 
+    # A build or disband at a site already ordered replaces it without the server
+    # saying so (the count is not exceeded); say it here.
+    replaced_here = ""
+    if order_text.startswith(("BUILD ", "D ")):
+        try:
+            stored = api_get(f"/games/{game_id}/orders/{power}", telegram_id=user_id).get("orders", [])
+        except requests.RequestException:
+            stored = []
+        site = _adjustment_site(order_text)
+        for old in stored:
+            if old != order_text and old != "WAIVE" and old.startswith(("BUILD ", "D ")) and _adjustment_site(old) == site:
+                replaced_here = f"replaced {old}"
+                break
     outcome = api_post_reliable(
         "/games/set_orders",
         {"game_id": game_id, "power": power, "orders": [order_text], "telegram_id": user_id, "merge": True},
@@ -1689,9 +1746,10 @@ async def submit_interactive_order(query: Any, game_id: str, order_text: str) ->
     ])
     if results and results[0]["success"]:
         extra = ""
-        if results[0].get("note"):
-            # A build or disband past the count pushed an older one out.
-            extra += f"\n↩️ This {escape_markdown(results[0]['note'])}"
+        note = results[0].get("note") or replaced_here
+        if note:
+            # A build or disband past the count (or at the same site) pushed an older one out.
+            extra += f"\n↩️ This {escape_markdown(note)}"
         extra += "".join(f"\n💡 {escape_markdown(t)}" for t in helper_note_texts(results[0]))
         if (outcome.response or {}).get("auto_processed"):
             extra += "\n\n⚡ That completed the turn -- it has been processed."

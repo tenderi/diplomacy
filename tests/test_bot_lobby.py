@@ -81,7 +81,7 @@ def test_order_buttons_in_a_lobby_say_the_game_has_not_started(api) -> None:  # 
 def test_first_build_step_has_no_empty_keyboard_row() -> None:
     context = Mock()
     context.user_data = {orders._WALK: {"2": {
-        "power": "TURKEY", "phase": "W1901A", "adjust": True, "action": "build", "duty": "",
+        "power": "TURKEY", "phase": "W1901A", "adjust": True, "action": "build", "adj_data": {"adjustment": {"action": "build", "slots": 1}, "orders": ["BUILD A CON"]},
         "steps": ["Build 1"], "flat": ["BUILD A CON", "WAIVE"], "i": 0, "chosen": {}, "existing": [],
         "replace": False,
     }}}
