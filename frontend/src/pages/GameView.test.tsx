@@ -1389,8 +1389,66 @@ describe('GameView — results panel (E4)', () => {
     expect(within(container).getByText(/PIC, GAS/)).toBeInTheDocument()
   })
 
-  it('puts the map right after the status card, then the order form, at phone width (DZ1)', async () => {
-    vi.stubGlobal('fetch', stubFetchActive(activeMovementState, francePlayers))
+  const renderActive = (opts?: Parameters<typeof stubFetchActive>[2]) => {
+    vi.stubGlobal('fetch', stubFetchActive(activeMovementState, francePlayers, opts))
+    return render(
+      <MemoryRouter initialEntries={['/games/10']}>
+        <AuthContext.Provider value={mockAuth}>
+          <Routes>
+            <Route path="/games/:gameId" element={<GameView />} />
+          </Routes>
+        </AuthContext.Provider>
+      </MemoryRouter>
+    )
+  }
+  const phoneOrder = (container: HTMLElement) => {
+    const cols = container.querySelector('[data-testid="game-columns"]') as HTMLElement
+    expect(cols.className).toContain('max-sm:flex-col')
+    const orderOf = (sel: string) =>
+      (cols.querySelector(sel) as HTMLElement | null)?.className.match(/max-sm:!?order-(\d)/)?.[1]
+    return {
+      cols,
+      order: [orderOf('.game-status'), orderOf('.game-results'), orderOf('.game-map'), orderOf('#orders-panel')],
+    }
+  }
+
+  it('puts only the Orders panel before the map at phone width, and keeps it there after Submit (DZ1)', async () => {
+    for (const submitted of [[], ['FRANCE']]) {
+      cleanup()
+      const { container } = renderActive({
+        ordersStatus: { phase: 'S1901M', active_powers: [], submitted, missing: [] },
+      })
+      await waitFor(() => expect(container.querySelector('#orders-panel')).not.toBeNull())
+      const { cols, order } = phoneOrder(container)
+      expect(order).toEqual(['1', '4', '3', '2'])
+      // The rest of the side column stays below the map, as one flex-item group.
+      const side = cols.querySelector('.game-side') as HTMLElement
+      expect(side.className).toContain('max-sm:contents')
+      expect(side.className).toContain('max-sm:[&>*]:order-3')
+      expect(side.querySelector('#orders-panel')).not.toBeNull()
+    }
+  })
+
+  it('keeps the map right after the status card when there is no Orders panel', async () => {
+    const { container } = renderActive({
+      ordersStatus: { phase: 'S1901M', active_powers: [], submitted: [], missing: [], nothing_to_do: ['FRANCE'] },
+    })
+    await waitFor(() => expect(within(container).getByText(/nothing to order/)).toBeInTheDocument())
+    expect(container.querySelector('#orders-panel')).toBeNull()
+    expect(phoneOrder(container).order.slice(0, 3)).toEqual(['1', '4', '2'])
+  })
+
+  it('does not call orders saved when the server holds none, and not when the fetch fails', async () => {
+    const { container } = renderActive()
+    await waitFor(() => expect(within(container).getByText('No orders submitted yet')).toBeInTheDocument())
+    expect(within(container).queryByText('All orders saved')).toBeNull()
+  })
+
+  it('shows neither saved cue when the orders fetch fails', async () => {
+    const base = stubFetchActive(activeMovementState, francePlayers)
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) =>
+      url.includes('/orders/FRANCE') ? Promise.reject(new Error('down')) : base(url, init)
+    ))
     const { container } = render(
       <MemoryRouter initialEntries={['/games/10']}>
         <AuthContext.Provider value={mockAuth}>
@@ -1401,14 +1459,9 @@ describe('GameView — results panel (E4)', () => {
       </MemoryRouter>
     )
     await waitFor(() => expect(container.querySelector('#orders-panel')).not.toBeNull())
-    const cols = container.querySelector('[data-testid="game-columns"]') as HTMLElement
-    expect(cols.className).toContain('max-sm:flex-col')
-    const orderOf = (sel: string) =>
-      (cols.querySelector(sel) as HTMLElement).className.match(/max-sm:order-(\d)/)?.[1]
-    expect([orderOf('.game-status'), orderOf('.game-side'), orderOf('.game-results'), orderOf('.game-map')]).toEqual(
-      ['1', '3', '4', '2']
-    )
-    expect(cols.querySelector('.game-side')?.querySelector('#orders-panel')).not.toBeNull()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(within(container).queryByText('All orders saved')).toBeNull()
+    expect(within(container).queryByText('No orders submitted yet')).toBeNull()
   })
 
   it('lets the viewer switch the board image between board / own pending orders / last resolution', async () => {
@@ -1717,9 +1770,11 @@ describe('GameView — player actions', () => {
     await within(container).findByText('F BRE')
     // The stored move has reached the panel (its target shows) before Submit.
     await within(container).findByText(/BUR/)
-    fireEvent.click(within(container).getByRole('button', { name: 'Submit orders' }))
+    // Only A PAR is on the server; F BRE would get the default hold, so it is not "saved".
+    fireEvent.click(within(container).getByRole('button', { name: 'Submit orders (unsaved changes)' }))
     await waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0].body.orders).toEqual(['A PAR - BUR', 'F BRE H'])
+    await within(container).findByText('All orders saved')
   })
 
   it('sends a disband for a dislodged unit left without a retreat order', async () => {
