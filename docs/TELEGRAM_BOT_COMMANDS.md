@@ -205,7 +205,7 @@ without saying who did it. Only players of the game see either.
 | Command | Description |
 |---|---|
 | `/channel_info <game_id>` | The linked group or channel and its settings (you must play in the game). |
-| `/channel_settings <game_id> <setting> <value>` | Change a setting (you must play in the game): `auto_post_maps`, `auto_post_broadcasts`, `auto_post_notifications` (`true`/`false`, default `true`) or `notification_level` (`all`/`important`/`none`). |
+| `/channel_settings <game_id> <setting> <value>` | Change a setting (you must play in the game): `auto_post_maps`, `auto_post_broadcasts`, `auto_post_notifications` (`true`/`false`, also `yes`/`no`, `on`/`off`, `1`/`0`; anything else is refused; default `true`) or `notification_level` (`all`/`important`/`none`). |
 | `/link_channel [game_id]` | The old name of `/linkgroup`; works only in the group being linked (in a private chat it says so). It takes no chat id, so nobody can link their game to a group they are not in. |
 | `/unlink_channel <game_id>` | Detach a game's group or channel from a private chat (you must play in the game). |
 
