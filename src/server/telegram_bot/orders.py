@@ -922,6 +922,11 @@ async def show_unit_picker(
         await reply_or_edit(lobby)
         return
 
+    # Opening the one-unit flow abandons an unfinished /orderall walk: left
+    # alive it would turn this flow's Cancel into a Back to the old walk and
+    # record its order choices into the walk instead of submitting them.
+    _end_walk(context, game_id)
+
     try:
         data = api_get(f"/games/{game_id}/legal_orders/{power}")
     except requests.RequestException as e:

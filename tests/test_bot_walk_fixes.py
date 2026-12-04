@@ -75,6 +75,23 @@ def test_submenu_outside_a_walk_still_cancels(api) -> None:  # noqa: F811
     assert chat.text == "❌ Selection cancelled for game 1."
 
 
+def test_abandoned_walk_does_not_leak_into_selectunit(api) -> None:  # noqa: F811
+    api.get.side_effect = _board("S1901M", FLEET)
+    chat = Chat()
+    chat.command([])  # /orderall, then abandoned
+    update = Mock()
+    update.effective_user = Mock(id=555)
+    update.message = Mock()
+    update.message.reply_text = AsyncMock(side_effect=chat._capture)
+    chat.context.args = []
+    asyncio.run(bot_orders.selectunit(update, chat.context))
+    chat.press("F KIE")
+    chat.press("Convoy")
+    assert not any("Back" in t for t, _ in chat.buttons)
+    chat.press("Cancel")
+    assert chat.text == "❌ Selection cancelled for game 1."
+
+
 def test_build_duty_line_follows_the_walk(api) -> None:  # noqa: F811
     api.get.side_effect = _board("W1901A", RUSSIA_BUILDS)
     chat = Chat()
