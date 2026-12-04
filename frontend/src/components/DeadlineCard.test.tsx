@@ -130,6 +130,12 @@ describe('DeadlineCard', () => {
     expect(last().body).toEqual({ power: 'FRANCE' })
   })
 
+  it('shows the date on a vote close that is not within the week', () => {
+    const far = new Date(Date.now() + 40 * 86400_000).toISOString()
+    setup({ proposal: { ...PROPOSAL, vote_deadline: far } })
+    expect(screen.getByTestId('deadline-proposal').textContent).toMatch(/Vote closes \w{3} \d{1,2} \w{3} \d{2}:\d{2}\./)
+  })
+
   it('does not offer Withdraw to another player, and a clearing proposal reads as such', () => {
     setup({ proposal: { ...PROPOSAL, value_hours: null } })
     expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull()

@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { apiJson } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { formatDeadlineAt } from '@/lib/deadline'
 import { parseUtc } from '@/lib/messageMeta'
 
 /** `pending_proposal` of `GET /games/{id}/deadline`: a majority vote to change the deadline. */
@@ -39,7 +40,7 @@ function parseHours(text: string): number | null {
 }
 
 function localTime(iso: string): string {
-  return parseUtc(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+  return formatDeadlineAt(parseUtc(iso).getTime(), Date.now())
 }
 
 /**
