@@ -850,6 +850,7 @@ class TestOlderChannelCommands:
     @pytest.mark.parametrize(("args", "sent"), [
         ("auto_post_maps off", {"auto_post_maps": False}),
         ("auto_post_broadcasts yes", {"auto_post_broadcasts": True}),
+        ("auto_post_notifications 0", {"auto_post_notifications": False}),
         ("notification_level Important", {"notification_level": "important"}),
     ])
     def test_channel_settings_sends_a_typed_value(self, args: str, sent: dict) -> None:
@@ -859,6 +860,17 @@ class TestOlderChannelCommands:
             asyncio.run(channel_commands.channel_settings(update, context))
         # The API checks the seat of the Telegram user the bot names.
         post.assert_called_once_with("/games/7/channel/settings?telegram_id=555", sent)
+
+    def test_channel_settings_refuses_a_value_that_is_not_a_boolean(self) -> None:
+        # A typo used to be read as False and silently switch the setting off.
+        update, context = _message_update("/channel_settings 7 auto_post_maps ture", chat_type="private")
+        with patch.object(channel_commands, "fetch_user_games", return_value=[{"game_id": "7", "power": "FRANCE"}]), \
+             patch.object(channel_commands, "api_post") as post:
+            asyncio.run(channel_commands.channel_settings(update, context))
+        post.assert_not_called()
+        assert update.message.reply_text.call_args[0][0] == (
+            "auto_post_maps must be true or false (also yes/no, on/off, 1/0)."
+        )
 
     def test_channel_settings_of_a_game_the_user_does_not_play_sends_nothing(self) -> None:
         update, context = _message_update("/channel_settings 7 notification_level none", chat_type="private")

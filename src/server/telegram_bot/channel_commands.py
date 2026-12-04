@@ -174,7 +174,16 @@ async def channel_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         
         # Convert string to appropriate type
         if setting in ["auto_post_maps", "auto_post_broadcasts", "auto_post_notifications"]:
-            value = value_str.lower() in ["true", "1", "yes", "on"]
+            lowered = value_str.lower()
+            if lowered in ("true", "1", "yes", "on"):
+                value = True
+            elif lowered in ("false", "0", "no", "off"):
+                value = False
+            else:
+                await update.message.reply_text(
+                    f"{setting} must be true or false (also yes/no, on/off, 1/0)."
+                )
+                return
         elif setting == "notification_level":
             if value_str.lower() not in ["all", "important", "none"]:
                 await update.message.reply_text(
