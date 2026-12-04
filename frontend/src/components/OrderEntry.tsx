@@ -490,6 +490,11 @@ export function BuildOrdersSection({
             : `${unused} build${unused === 1 ? '' : 's'} left unused \u2014 ${unused === 1 ? 'it' : 'they'} will be waived at a deadline; until then the turn waits (choose Waive to skip).`}
         </p>
       )}
+      {slots.some((i) => !!buildOrderSlots[i]) && (
+        <Button type="button" variant="ghost" size="sm" className="mb-2" onClick={() => setBuildOrderSlots([])}>
+          Clear all slots
+        </Button>
+      )}
       {onSubmit && slots.length > 0 && (
         <SubmitOrdersButton
           onSubmit={() => {

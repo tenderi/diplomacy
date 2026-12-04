@@ -785,10 +785,22 @@ export default function GameView() {
           }
           return withDefaultOrders(Object.values(orderByUnit).filter(Boolean))
         })()
-    if (orders.length === 0) return
+    // Every slot cleared while the server still holds orders: submitting clears them there.
+    const clearing = orders.length === 0 && !useOrdersFallback && !!savedOrders?.length
+    if (orders.length === 0 && !clearing) return
     setSubmitting(true)
     setError('')
     try {
+      if (clearing) {
+        await apiJson(`/games/${gameId}/orders/${myPower}/clear`, { method: 'POST', body: JSON.stringify({}) })
+        setSavedOrders([])
+        toast.success('Orders cleared')
+        load()
+        void apiJson<OrdersStatus>(`/games/${gameId}/orders_status`)
+          .then(setOrdersStatus)
+          .catch(() => undefined)
+        return
+      }
       const r = await apiJson<{ results?: SetOrderResult[] }>('/games/set_orders', {
         method: 'POST',
         body: JSON.stringify({ game_id: gameId, power: myPower, orders }),

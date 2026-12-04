@@ -1117,6 +1117,53 @@ describe('GameView — Adjustment build slots restored from the server', () => {
   })
 })
 
+describe('GameView — clearing every adjustment slot', () => {
+  it('Submit clears the stored orders on the server and the cue then reads "No orders submitted yet"', async () => {
+    const adjustmentState = {
+      ...activeMovementState,
+      game_id: '12',
+      phase: 'W1901A',
+      season: 'WINTER',
+      phase_type: 'ADJUSTMENT',
+      ownership: { PAR: 'FRANCE', MAR: 'FRANCE', BRE: 'FRANCE' },
+      supply_centers: { PAR: 'FRANCE', MAR: 'FRANCE', BRE: 'FRANCE' },
+    }
+    const legalOrders = {
+      phase: 'W1901A',
+      phase_type: 'ADJUSTMENT',
+      power: 'FRANCE',
+      units: [{ kind: 'A', location: 'PAR', province: 'PAR', coast: null }],
+      orders_by_unit: { 'A MAR': ['BUILD A MAR'] },
+      orders: ['BUILD A MAR', 'WAIVE'],
+      adjustment: { delta: 1, action: 'build', slots: 1 },
+    }
+    const base = stubFetchActive(adjustmentState, francePlayers, { legalOrders, savedOrders: ['BUILD A MAR'] })
+    const clears: string[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/orders/FRANCE/clear') && init?.method === 'POST') {
+        clears.push(url)
+        return Promise.resolve(jsonResponse({ status: 'ok' }))
+      }
+      return base(url, init)
+    }))
+    const { container } = render(
+      <MemoryRouter initialEntries={['/games/12']}>
+        <AuthContext.Provider value={mockAuth}>
+          <Routes>
+            <Route path="/games/:gameId" element={<GameView />} />
+          </Routes>
+        </AuthContext.Provider>
+      </MemoryRouter>
+    )
+    await within(container).findByText('All orders saved')
+    // Empty the slots: the form has nothing to send but the server still holds a build.
+    fireEvent.click(within(container).getByRole('button', { name: 'Clear all slots' }))
+    fireEvent.click(await within(container).findByRole('button', { name: 'Submit orders (unsaved changes)' }))
+    await within(container).findByText('No orders submitted yet')
+    expect(clears).toEqual(['/api/games/12/orders/FRANCE/clear'])
+  })
+})
+
 describe('GameView — 409 conflict handling', () => {
   it('shows a human message instead of the raw StaleGameError text and reloads state', async () => {
     const rawStaleMessage =
