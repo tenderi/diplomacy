@@ -1875,6 +1875,22 @@ describe('GameView — player actions', () => {
   })
 
   it.each([
+    ['W1901A', 'ADJUSTMENT', 'FRANCE still has builds or disbands still to choose.', /Unused builds are waived/],
+    ['S1901R', 'RETREAT', 'FRANCE still has dislodged units without a retreat order.', /will be disbanded/],
+  ])('words the process-turn box and turn status for %s, not as "hold"', async (phase, phaseType, status, consequence) => {
+    const state = { ...activeMovementState, phase, phase_type: phaseType, created_by_user_id: 1 }
+    const ordersStatus = {
+      phase, active_powers: ['FRANCE'], submitted: ['FRANCE'], missing: [],
+      incomplete: ['FRANCE'], auto_process: false, waiting: [],
+    }
+    vi.stubGlobal('fetch', stubFetchActive(state, francePlayers, { ordersStatus }))
+    const { container } = renderGame10()
+    expect(await within(container).findByText(new RegExp(status.replace('.', '\\.')))).toBeInTheDocument()
+    expect(within(container).getByText(consequence)).toBeInTheDocument()
+    expect(container.textContent).not.toMatch(/will hold|units hold|units without an order/)
+  })
+
+  it.each([
     ['Quit (step away)', /^quit$/i, '/games/10/quit'],
     ['Concede', /^concede$/i, '/games/10/concede'],
   ])('%s asks first, then acts only for your own power', async (opener, confirm, endpoint) => {

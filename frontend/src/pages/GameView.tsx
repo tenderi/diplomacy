@@ -30,6 +30,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { cn } from '@/lib/utils'
 import { formatDeadline } from '@/lib/deadline'
+import { incompleteWhat, unorderedConsequence } from '@/lib/phaseWording'
 import { DeadlineCard, type DeadlineProposal } from '@/components/DeadlineCard'
 import {
   formatMessageTime,
@@ -1269,7 +1270,7 @@ export default function GameView() {
                 {(ordersStatus.incomplete ?? []).length > 0 &&
                   ` ${(ordersStatus.incomplete ?? []).join(', ')} still ${
                     (ordersStatus.incomplete ?? []).length === 1 ? 'has' : 'have'
-                  } units without an order.`}
+                  } ${incompleteWhat(state.phase_type)}.`}
               </p>
             )}
             {ordersStatus?.auto_process && (
@@ -1766,8 +1767,8 @@ export default function GameView() {
           <h2 className="text-lg font-medium mb-2">Process turn</h2>
           <p className="text-sm text-muted-foreground mb-2">
             You created this game, so you can resolve every power&apos;s orders for{' '}
-            {state.phase} right now and advance it. Any unit without a submitted order will
-            hold. This affects all seven powers and cannot be undone.
+            {state.phase} right now and advance it. {unorderedConsequence(state.phase_type)}{' '}
+            This affects all seven powers and cannot be undone.
           </p>
           <AlertDialog>
             <AlertDialogTrigger asChild>
@@ -1780,7 +1781,7 @@ export default function GameView() {
                 <AlertDialogTitle>Resolve {state.phase} for all powers?</AlertDialogTitle>
                 <AlertDialogDescription>
                   This adjudicates every power&apos;s orders for this phase right now, not just
-                  yours. Any power that hasn&apos;t submitted orders will have its units hold.
+                  yours. {unorderedConsequence(state.phase_type, true)}{' '}
                   This cannot be undone.
                 </AlertDialogDescription>
               </AlertDialogHeader>

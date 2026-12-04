@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { formatDeadline } from './deadline'
+import { formatDeadline, formatDeadlineAt } from './deadline'
 
 // Helsinki is UTC+2/+3: a naive deadline read as local time comes out 2-3 h short. CI runs
 // in UTC, where that mistake is invisible, so force a non-UTC zone for these tests.
@@ -26,6 +26,12 @@ describe('formatDeadline', () => {
   it('reads an aware UTC deadline', () => {
     expect(formatDeadline('2026-10-27T18:30:00+00:00', now, 'UTC')).toBe('2h 30m left — Tue 18:30')
     expect(formatDeadline('2026-10-28T18:30:00Z', now, 'UTC')).toBe('1d 2h 30m left — Wed 18:30')
+  })
+
+  it('adds the date once the deadline is a week or more away', () => {
+    expect(formatDeadline('2026-12-06T13:15:00Z', now, 'UTC')).toBe('39d 21h 15m left — Sun 6 Dec 13:15')
+    expect(formatDeadline('2026-11-03T13:15:00Z', now, 'UTC')).toBe('6d 21h 15m left — Tue 13:15')
+    expect(formatDeadlineAt(Date.UTC(2027, 0, 13, 13, 15), now, 'UTC')).toBe('Wed 13 Jan 13:15')
   })
 
   it('says when there is none or it has passed', () => {
