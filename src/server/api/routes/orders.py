@@ -130,6 +130,9 @@ def set_orders(
     if not any(o.strip() for o in req.orders):
         raise HTTPException(status_code=400, detail="No orders given: send at least one order.")
     api_shared.require_started(str(req.game_id))
+    # A conceded (or wiped-out) power has no unit to order: a 409 like its
+    # other actions, not a 200 listing "no unit at ..." per order.
+    api_shared.require_not_eliminated(str(req.game_id), req.power, "it can no longer submit orders")
     _refuse_if_stale(str(req.game_id), req.client_timestamp)
     try:
         raw = game_service.submit_orders(str(req.game_id), req.power, req.orders, merge=req.merge)

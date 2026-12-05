@@ -298,4 +298,6 @@ def test_two_wait_flags_raised_at_once_both_hold(client: TestClient) -> None:
     other.commit()
     other.close()
     thread.join(timeout=10)
-    assert game_service.wait_flags(game_id) == frozenset({"FRANCE", "GERMANY"})
+    # The stored flags: GERMANY is a dummy in this game, whose flag the live
+    # view ignores; what is checked here is that the write kept it.
+    assert repo.get_meta(game_id)["wait_flags"] == ["FRANCE", "GERMANY"]
