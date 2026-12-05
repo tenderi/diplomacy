@@ -1834,6 +1834,31 @@ def withdraw_deadline_proposal(game_id: str, power: str) -> Dict[str, Any]:
     return _modify_proposal(game_id, withdraw).result
 
 
+def release_deadline_proposal(game_id: str, power: str) -> Optional[str]:
+    """``power``'s seat was vacated or made a dummy: withdraw the pending
+    deadline proposal if it made it, else drop its vote on it. Returns
+    ``"withdrawn"``, ``"vote_cleared"``, or ``None`` when it had no part in one.
+
+    Dropping a vote never decides the proposal: acceptance counts only yes
+    votes, so losing one cannot pass it, and a proposal that was not yet
+    rejected is not rejected by losing a no."""
+    power = power.upper()
+
+    def release(current: Optional[Dict[str, Any]]) -> DeadlineProposalChange:
+        if current is None:
+            return DeadlineProposalChange(None, {"status": None})
+        if current.get("proposed_by") == power:
+            return DeadlineProposalChange(None, {"status": "withdrawn"})
+        votes = current.get("votes") or {}
+        if power not in votes:
+            return DeadlineProposalChange(current, {"status": None})
+        kept = {p: v for p, v in votes.items() if p != power}
+        return DeadlineProposalChange({**current, "votes": kept}, {"status": "vote_cleared"})
+
+    status: Optional[str] = _modify_proposal(game_id, release).result["status"]
+    return status
+
+
 def expire_deadline_proposals(now: datetime) -> None:
     """Clear any pending deadline proposal whose own vote window has passed
     without reaching majority.

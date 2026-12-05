@@ -418,12 +418,12 @@ place the full picture exists.
 | Weekly deadline schedule set or removed | all players except the setter | the same text, prefixed "⏰ " | next poll | `routes/games.py` `set_deadline_schedule` |
 | Player joined (also the creator's own seat, taken by `POST /games/create`) | nobody by DM while the table is being seated (seven joins would send 21), but every seated player except the joiner by DM when a vacated seat is taken over mid-game; the joiner's own "You have joined" confirmation, and a group post "X has joined game N as POWER." (a nickname in a public game, "A new player" in an anonymous one) when the game has a group | — | next poll | `routes/games.py` join |
 | Game started (the last seat filled by a join, or the last unseated power made a dummy; DF3) | each seated human, one DM: "Game N has started! You play ITALY. It is Spring 1901 movement: orders are due." plus " First deadline: …" when one is set or a weekly schedule just armed it, with the game's buttons (📝 Enter orders first); dummies get none. Once per game: `games.start_announced_at` is claimed by one conditional UPDATE (`claim_game_start_announcement`), so concurrent last-seat requests cannot both announce and a later join, replace or dummy toggle never does. Two paths claim it without sending this DM: a waiting-list fill (its own "Game N created! You've been assigned …" and "now full" messages are that game's announcement) and a saved-game import (a game already under way). Arming a weekly schedule does not wait on the claim: whenever such a write leaves every seat filled and no deadline running (an imported game whose last unlinked seat is then taken), the schedule's next slot is armed whether or not the start is announced | "🎮 Game N is full -- the game has begun! …" | next poll | `api.shared.announce_game_started`, from `routes/games.py` join and `set_dummy_power` |
-| Player quit | the quitter: "You have quit game N." (instead of the general notice); all other players: "POWER has left game N. …" (the vacant-seat hint and "Until then its draw vote is still needed."), or, for an eliminated power, only "POWER (eliminated) has left game N." | — | next poll | `routes/games.py` quit |
+| Player quit | the quitter: "You have quit game N." (instead of the general notice); all other players: "POWER has left game N. …" (the vacant-seat hint and "Until then its draw vote is still needed." -- true: the quit cleared the power's vote), or, for an eliminated power, only "POWER (eliminated) has left game N."; when the quitter had a deadline proposal pending, then also "POWER's proposal to change the deadline of game N was withdrawn because its player left the game; nothing changed." (players with a power still in the game) | — | next poll | `routes/games.py` quit |
 | Player replaced | all players **except the replacer**: "A new player has taken over Power in game N." (a nickname in a public game) | — | next poll | `routes/games.py` replace |
 | Seat marked inactive (admin) | all players: "{POWER} has been marked inactive by admin and is eligible for replacement." (an eliminated power: "{POWER} (eliminated) has been marked inactive by admin.") | — | next poll | `routes/games.py` `mark_player_inactive` |
 | Game rolled back (admin) | all players: "Game N has been rolled back by an admin to phase …" (pending orders and draw votes cleared) | — | next poll | `routes/games.py` restore |
 | Game deleted (admin) | all players, sent before the rows go: "Game N has been deleted by an admin." | — | — | `routes/admin.py` delete game |
-| Dummy toggled | all players: "POWER in game N is now played by civil disorder." or "… is open again -- /join N to take it." (when the toggle completes a draw quorum the draw rows apply instead) | — | next poll | `routes/games.py` `set_dummy_power` |
+| Dummy toggled | all players: "POWER in game N is now played by civil disorder." or "… is open again -- /join N to take it." (when the toggle completes a draw quorum the draw rows apply instead); when the new dummy's seat still had a deadline proposal pending, then also "POWER's proposal to change the deadline of game N was withdrawn because POWER is now played by civil disorder; nothing changed." (an admin marking a seat inactive: "… because its player was marked inactive …") | — | next poll | `routes/games.py` `set_dummy_power`, `mark_player_inactive` |
 | Game unlinked from its group by another game taking it (`link_or_409`: `/newgame`, `/linkgroup`, an admin; only when the game is not finished) | every seated human, one DM: "Game N is no longer linked to group <title>; its maps and reminders now come only by DM." (plain text, the title unescaped) | — | next poll | `routes/channels.py` `link_or_409` |
 | Auto-process toggled | all players except the caller: "Game N now processes each turn as soon as all orders are in. …" or "… no longer processes turns automatically." | — | next poll | `routes/games.py` auto-process |
 | Wait flag raised or lowered | all players except the caller: "POWER asks game N to wait before the turn is processed." or "POWER is ready in game N." | — | next poll | `routes/games.py` `set_wait_flag` |
@@ -785,7 +785,16 @@ neutral, like the unowned centres at game start), so `Game.eliminated_powers()` 
 once. Ownership otherwise persists until a unit stands there, so a conceded power that kept
 its centres would be owed builds at the next Winter and could walk back in. `/quit` is the
 other path: the seat is vacated for a replacement and the board is untouched. A finished game
-refuses `/quit` (409, "Game N is already over; there is no seat to quit."). A vacant seat's draw
+refuses `/quit` (409, "Game N is already over; there is no seat to quit.").
+**What the player set up this phase leaves with the seat**: vacating it (`/quit`, an admin's
+`mark_inactive`) or making it a dummy clears the power's wait flag and its draw vote
+(`GameService.release_seat`, each through its locked `modify_*`), withdraws a pending deadline
+proposal it made (announced) and drops its vote on anyone else's (`api.shared.release_deadline_proposal`,
+under the row lock). Left in place, nobody could lower the flag (a dummy's stalled
+auto-processing for good) and the next occupant inherited the vote: a draw the leaver had voted
+could end the game with their power among the sharers. Dropping a vote never completes a draw
+or passes a proposal. Its pending orders stay: they stand for the turn, and for whoever takes the
+seat. A vacant seat's draw
 vote stays required, since the seat can be refilled: the quit announcement says "Vacant: Germany.
 Someone can take the seat with /replace N GERMANY, or the game's creator can make it a dummy with
 /dummy N GERMANY. Until then its draw vote is still needed." (with two or more vacant seats the
@@ -795,7 +804,8 @@ the bot's `/draw` reply and the vote announcement repeat.
 
 **An eliminated power has left the game** (it conceded, or lost its last unit and centre;
 `GameService.is_eliminated`, false once the game has ended). While the game goes on it
-cannot concede again (409 `FRANCE has already conceded`, not announced a second time), vote
+cannot concede again (409 `FRANCE has already conceded`, not announced a second time), submit
+orders (409 `... has been eliminated from game N; it can no longer submit orders`), vote
 on a draw (409 `... has been eliminated from game N; it cannot vote on a draw`), send
 private or broadcast press or a channel broadcast (409 `... it can no longer send
 messages`), and nobody can take its seat back through `/join` with that power, `/replace`

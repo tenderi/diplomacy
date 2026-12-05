@@ -522,6 +522,9 @@ def set_dummy_power(
     invalidate_cache(f"games/{game_id}")
     dummies = changed["dummy_powers"]
     power = req.power.upper()
+    # Nobody plays a dummy: no wait flag, draw vote or deadline proposal of the
+    # seat's last player may outlive it (EE1). A game the dummy ended needs none.
+    proposal = _release_seat(game_id, power) if req.dummy and changed["ended"] is None else None
     if changed["ended"] is not None:
         # The new dummy completed the draw quorum (BZ1) or left only dummies
         # in the game (BZ4): the end is the announcement.
@@ -537,6 +540,8 @@ def set_dummy_power(
         if req.dummy
         else f"{power} in game {game_id} is open again -- /join {game_id} to take it.",
     )
+    if proposal == "withdrawn":
+        _announce_proposal_released(game_id, power, f"{power} is now played by civil disorder")
     if req.dummy:
         try:  # the last unseated power made a dummy may complete the table (DF3)
             api_shared.announce_game_started(game_id, int(game_id))
@@ -1191,6 +1196,34 @@ def _join(
             api_shared.process_if_phase_needs_nobody(str(game_id), int(filled.id))
     return {"status": "ok", "player_id": player_id, "power": power}
 
+def _release_seat(game_id: Any, power: str) -> Optional[str]:
+    """Clear what ``power``'s player left behind when the seat is vacated or
+    made a dummy: its wait flag and draw vote (``GameService.release_seat``)
+    and its part in a pending deadline proposal (withdrawn if it proposed it,
+    its vote dropped otherwise). Pending orders stay: they stand for the turn.
+
+    Returns ``"withdrawn"`` when a proposal was withdrawn -- the caller
+    announces it, after its own notice -- else ``None``."""
+    game_service.release_seat(str(game_id), power)
+    try:
+        proposal = api_shared.release_deadline_proposal(str(game_id), power)
+    except api_shared.DeadlineProposalError:  # the game row is gone
+        proposal = None
+    invalidate_cache(f"games/{game_id}")
+    return "withdrawn" if proposal == "withdrawn" else None
+
+
+def _announce_proposal_released(game_id: Any, label: str, because: str) -> None:
+    """Tell the table a deadline proposal ended with its proposer's seat (the
+    earlier "Vote with the buttons below" DM still has live buttons)."""
+    notify_players(
+        int(game_id),
+        f"{label}'s proposal to change the deadline of game {game_id} was withdrawn because "
+        f"{because}; nothing changed.",
+        skip_out=True,
+    )
+
+
 def _hours_text(hours: float) -> str:
     """``48.0`` as ``48h``, ``1.5`` as ``1.5h``."""
     return f"{hours:g}h"
@@ -1218,31 +1251,40 @@ def quit_game(
             raise HTTPException(status_code=404, detail="Player not found in game")
     if (game_service.meta(str(game_id)) or {}).get("status") == "completed":
         raise HTTPException(status_code=409, detail=f"Game {game_id} is already over; there is no seat to quit.")
+    power_name = str(getattr(player, "power_name", None) or getattr(player, "power", None))
     # Vacate the seat: user_id -> NULL, is_active -> False, one commit.
     db_service.assign_player_seat(int(player.id), None, False)
+    # The quitter's wait flag, draw vote and deadline-proposal part leave with
+    # them: left behind, nobody could lower the flag and the vote counted for
+    # whoever took the seat next (EE1/EE2). Their orders stand.
+    proposal = _release_seat(game_id, power_name)
     telegram_id_val = getattr(user, "telegram_id", None)
     if telegram_id_val:
         invalidate_cache(f"users/{telegram_id_val}")
     invalidate_cache(f"games/{game_id}")  # the cached /players list must not show them
     # Notification logic (only if user has telegram_id)
-    telegram_id_val = getattr(user, "telegram_id", None)
     if telegram_id_val:
         notify_user(telegram_id_val, f"You have quit game {game_id}.")
     try:
-        power_name = getattr(player, "power_name", None) or getattr(player, "power", None)
-        label = power_label(game_id, str(power_name), user)
-        if game_service.is_eliminated(str(game_id), str(power_name)):
+        label = power_label(game_id, power_name, user)
+        if game_service.is_eliminated(str(game_id), power_name):
             # Nothing to fill, and no draw vote to wait for: say only who left.
             text = f"{label} (eliminated) has left game {game_id}."
         else:
+            # The vote is cleared with the seat, and a vacant seat stays in the
+            # draw quorum: its vote is needed again from whoever takes it.
             text = (
                 f"{label} has left game {game_id}. "
-                f"{api_shared.vacant_seat_hint(str(game_id), [str(power_name)])} "
+                f"{api_shared.vacant_seat_hint(str(game_id), [power_name])} "
                 "Until then its draw vote is still needed."
             )
         notify_players(game_id, text)
+        if proposal == "withdrawn":
+            _announce_proposal_released(game_id, label, "its player left the game")
     except Exception:  # noqa: BLE001 -- boundary: the write is committed; a notification is a side effect
         scheduler_logger.exception("Failed to notify players of quit event")
+    # The flag just lowered may have been the last thing the turn waited on (W10).
+    api_shared.maybe_auto_process(str(game_id))
     return {"status": "ok"}
 
 def _refuse_if_ended(view: Optional[Dict[str, Any]], game_id: Any) -> None:
@@ -1343,6 +1385,7 @@ def mark_player_inactive(game_id: int, power: str, req: MarkInactiveRequest) -> 
         return {"status": "already_inactive"}
     vacated_user = db_service.get_user_by_id(int(player.user_id)) if player.user_id is not None else None
     db_service.assign_player_seat(int(player.id), None, False)
+    proposal = _release_seat(game_id, power)  # as a quit does
     if vacated_user is not None and vacated_user.telegram_id:
         invalidate_cache(f"users/{vacated_user.telegram_id}")  # the seat left their game list
     invalidate_cache(f"games/{game_id}")
@@ -1350,6 +1393,9 @@ def mark_player_inactive(game_id: int, power: str, req: MarkInactiveRequest) -> 
         notify_players(game_id, f"{power.upper()} (eliminated) has been marked inactive by admin.")
     else:
         notify_players(game_id, f"{power.upper()} has been marked inactive by admin and is eligible for replacement.")
+    if proposal == "withdrawn":
+        _announce_proposal_released(game_id, power.upper(), "its player was marked inactive")
+    api_shared.maybe_auto_process(str(game_id))
     return {"status": "ok", "game_id": game_id, "power": power}
 
 def _refuse_deadline_change_if_over(game: Any) -> None:

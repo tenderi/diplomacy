@@ -640,8 +640,9 @@ class GameService:
             expected_dummy_powers=dummies,
             refuse_if_waiting=honour_wait_flags,
             # A power out of the game cannot hold the table up (DO1); the board
-            # it is out on is the one ``expected_state_json`` pins.
-            wait_flags_ignored=game.eliminated_powers(),
+            # it is out on is the one ``expected_state_json`` pins. Nor can a
+            # dummy (``expected_dummy_powers`` pins the set): nobody can lower it.
+            wait_flags_ignored=game.eliminated_powers() | dummies,
             last_resolution=resolution_dict,
             order_history_entry=history_entry,
             # Same dict as ``last_resolution``, but kept per turn so it survives
@@ -714,11 +715,39 @@ class GameService:
         return self._live_wait_flags(self._repo.get_meta(game_id) or {}, state_from_dict(sj))
 
     def _live_wait_flags(self, meta: dict[str, Any], state: GameState) -> frozenset[str]:
-        """``meta``'s stored flags less those of powers out of the game on ``state``."""
+        """``meta``'s stored flags less those of powers out of the game on
+        ``state`` and of civil-disorder dummies: a dummy has nobody to lower a
+        flag, so one stored for it would hold the table up for good."""
         flags = frozenset(meta.get("wait_flags") or ())
         if state.status is GameStatus.COMPLETED:
             return flags
-        return flags - Game(map=self._map, state=state).eliminated_powers()
+        dummies = frozenset(meta.get("dummy_powers") or ())
+        return flags - Game(map=self._map, state=state).eliminated_powers() - dummies
+
+    def release_seat(self, game_id: str, power: str) -> dict[str, bool]:
+        """Clear what ``power``'s player left behind this phase when their seat
+        is vacated (a quit, an admin marking it inactive) or made a dummy: its
+        wait flag and its draw vote. Each through its locked read-modify-write.
+        The power's pending orders stay: a vacated seat's orders stand for
+        the turn (and for whoever takes the seat). Returns which of the two
+        were set (``{"waiting": ..., "draw_vote": ...}``).
+
+        Removing a yes vote never completes a draw quorum, so nothing here can
+        end the game."""
+        power = power.upper()
+        had: dict[str, bool] = {"waiting": False, "draw_vote": False}
+
+        def unvote(votes: dict[str, str]) -> dict[str, str]:
+            had["draw_vote"] = power in votes
+            return {p: v for p, v in votes.items() if p != power}
+
+        def unwait(flags: set[str]) -> set[str]:
+            had["waiting"] = power in flags
+            return flags - {power}
+
+        self._repo.modify_draw_votes(game_id, unvote)
+        self._repo.modify_wait_flags(game_id, unwait)
+        return had
 
     def set_wait(self, game_id: str, power: str, waiting: bool) -> tuple[list[str], bool]:
         """Raise or lower ``power``'s wait flag. Returns the powers now waiting and
@@ -773,9 +802,9 @@ class GameService:
     def ready_to_auto_process(self, game_id: str) -> bool:
         """W10: auto-process is on, the game is running, every power with
         something to order this phase has submitted (dummies are never waited
-        on, W9), and no one's wait flag is up. A flag from a dummy's seat cannot
-        exist -- only a seated player can raise one -- and one held by a power
-        that has left the game does not count (DO1)."""
+        on, W9), and no one's wait flag is up. A flag held by a power that has
+        left the game (DO1), or by a dummy, does not count: leaving a seat clears
+        its flag (``release_seat``), and one stored before that holds up nothing."""
         meta = self._repo.get_meta(game_id)
         if meta is None or not meta.get("auto_process") or meta.get("status") != "active":
             return False
