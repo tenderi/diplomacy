@@ -10,18 +10,41 @@
 >   silently.
 > - **When a track completes, delete its section.** The commit message and the pull request
 >   carry the write-up (what was wrong, what changed, the evidence); `git log` is the
->   history. Track letters run in sequence; the next free one is **EF**.
+>   history. Track letters run in sequence; the next free one is **EG**.
 > - Other sessions may be working in parallel: fetch and rebase on `origin/main` before
 >   opening a PR, and take the next free version tag and track letter from `origin/main`.
 
 ## Status
 
-- **Last updated:** 2026-12-05.
-- **Open tracks:** F (a human playing the game end to end — the first play-throughs are
+- **Last updated:** 2026-12-06.
+- **Open tracks:** EF (the deadline path: stale-phase orders, a deadline race,
+  notification texts; pick EF1 first), F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
   task's write-up goes in its commit message, not here.
+
+# Track EF — The deadline path
+
+Found by a play-through of deadline-driven processing on 2026-12-06.
+
+- [ ] **EF1 — Orders for the previous phase land in the next one.** `POST /games/set_orders`
+      has no phase pin, only `client_timestamp`, and the web client sends none. A web
+      submit made up to a poll interval after a deadline, or a stale bot one-unit `ord|`
+      button, stores Spring picks as Fall orders. Add an optional `expected_phase_code`,
+      refused with 409 when it doesn't match, and send it from the web client and the bot.
+- [ ] **EF2 — Turn notification texts.**
+      (a) "had not ordered: their units held" is wrong for a power whose unit was
+      dislodged, and a power whose only unit was dislodged is left out of the line
+      (`unordered_held_line` reads the after-turn board).
+      (b) Deadline reminders go out while the table isn't full, so the turn can't process.
+      (c) The group post runs "Next deadline" onto the last news line; the DMs put it on its
+      own line.
+- [ ] **EF3 — A deadline changed while the scheduler processes the turn is lost.** The due
+      check in the deadline tick is a separate read: an extension that lands before
+      `save_state` returns 200, and the turn still processes and wipes it. The failure
+      branch's unconditional `update_game_deadline` has the same race. Re-check on the locked
+      row. A `GameOverError` from a draw landing in that window must not raise an admin alert.
 
 # Track F — Manual acceptance (maintainer)
 
