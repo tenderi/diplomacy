@@ -996,8 +996,7 @@ def notify_turn_processed(
                 + (f"\n{my_vacant_line}" if my_vacant_line else "")
             )
             # A deadline closes a one-line DM; after several lines it gets its own.
-            tail = "\n" + due.removeprefix(" ") if due.startswith(" ") and "\n" in body else due
-            notify_user(telegram_id, body + tail, game_buttons(game_id, orders=bool(mine)))
+            notify_user(telegram_id, _close_with_due(body, due), game_buttons(game_id, orders=bool(mine)))
     except Exception:  # noqa: BLE001 -- boundary: the turn is committed; a notification is not the contract
         scheduler_logger.exception("Failed to notify players for game %s", game_id)
 
@@ -1032,20 +1031,20 @@ def notify_turn_processed(
         folded.turn = carried.turn if carried.started else processed_turn
         folded.phase = carried.phase if carried.started else processed_phase
         folded.last_turn = processed_turn
-        folded.message = "\n".join([channel_text, *folded.group]) + group_due
+        folded.message = _close_with_due("\n".join([channel_text, *folded.group]), group_due)
         return folded
     if game_ended:
         group_lines.append(f"{ending_sentence}.")
     if carried.started:
         _post_turn_to_channel(
             game_id,
-            "\n".join([channel_text, *carried.group, *group_lines]) + group_due,
+            _close_with_due("\n".join([channel_text, *carried.group, *group_lines]), group_due),
             carried.turn,
             carried.phase,
             processed_turn,
         )
     else:
-        _post_turn_to_channel(game_id, "\n".join([channel_text, *group_lines]) + group_due, processed_turn, processed_phase)
+        _post_turn_to_channel(game_id, _close_with_due("\n".join([channel_text, *group_lines]), group_due), processed_turn, processed_phase)
     return folded
 
 
@@ -1363,31 +1362,59 @@ def vacant_held_line(game_id: str, numeric_game_id: int, processed_turn: Optiona
     return f"{_join_names(powers)} have vacant seats: their units held."
 
 
+def _close_with_due(body: str, due: str) -> str:
+    """``body`` closed by the deadline sentence: a one-line text keeps it on the
+    same line, a text of several lines gives it its own."""
+    if due.startswith(" ") and "\n" in body:
+        return body + "\n" + due.removeprefix(" ")
+    return body + due
+
+
 def unordered_held_line(
     game_id: str, numeric_game_id: int, processed_turn: Optional[int] = None, leave_out: Iterable[str] = ()
 ) -> str:
     """For a movement turn processed because its deadline passed, "ITALY had not
-    ordered: its units held." for each seated, non-dummy power with units and no
-    orders in the processed turn's order history (BV3). Vacant seats have their
-    own line (``vacant_held_line``). A player's DM leaves out their own powers
-    (``leave_out``: they are told "No orders, so ... held." already, CL2). ``""`` if none."""
+    ordered: its units held." for each seated, non-dummy power that had units on the
+    turn's starting board and no orders in its order history (BV3). The units come
+    from the turn's own results, which list every unit it started with: the board
+    after the turn has lost a dislodged unit. A unit that was dislodged did not
+    hold, so a power that lost one is told apart ("GERMANY had not ordered: A MUN
+    was dislodged, its other units held."). Vacant seats have their own line
+    (``vacant_held_line``). A player's DM leaves out their own powers (``leave_out``:
+    they are told "No orders, so ... held." already, CL2). ``""`` if none."""
     view = game_service.view(game_id)
     if view is None or processed_turn is None:
         return ""
-    with_units = {str(p).upper() for p, units in (view.get("units_by_power") or {}).items() if units}
+    started: dict[str, list[tuple[str, bool]]] = game_service.starting_units(game_id, processed_turn)
+    if not started:  # nothing adjudicated yet for this turn: the board as it stands
+        started = {str(p).upper(): [("", False)] for p, units in (view.get("units_by_power") or {}).items() if units}
+    dislodged = {p: [u for u, lost in units if lost] for p, units in started.items()}
+    dislodged = {p: units for p, units in dislodged.items() if units}
     dummies = {str(p).upper() for p in game_service.dummy_powers(game_id)}
     submitted = game_service.order_history(game_id).get(str(processed_turn), {})
     ordered = {str(p).upper() for p, orders in submitted.items() if orders}
     seated = {
         str(p.power_name).upper() for p in db_service.get_players_by_game_id(numeric_game_id) if p.user_id is not None
     }
-    powers = sorted((seated & with_units) - dummies - ordered - {str(p).upper() for p in leave_out})
+    skip = {str(p).upper() for p in leave_out}
+    powers = sorted((seated & set(started)) - dummies - ordered - skip)
     if not powers:
         return ""
-    names = [power_label(game_id, p) for p in powers]
-    if len(powers) == 1:
-        return f"{names[0]} had not ordered: its units held."
-    return f"{_join_names(names)} had not ordered: their units held."
+    held = [p for p in powers if p not in dislodged]
+    lines: list[str] = []
+    if len(held) == 1:
+        lines.append(f"{power_label(game_id, held[0])} had not ordered: its units held.")
+    elif held:
+        lines.append(f"{_join_names([power_label(game_id, p) for p in held])} had not ordered: their units held.")
+    for p in powers:
+        if p not in dislodged:
+            continue
+        lost = _join_names(sorted(dislodged[p], key=lambda u: u.split()[-1]))
+        verb = "was" if len(dislodged[p]) == 1 else "were"
+        rest = len(started[p]) - len(dislodged[p])
+        tail = "" if not rest else f", its other {'unit' if rest == 1 else 'units'} held"
+        lines.append(f"{power_label(game_id, p)} had not ordered: {lost} {verb} dislodged{tail}.")
+    return "\n".join(lines)
 
 
 def vacant_seat_hint(game_id: str, powers: Iterable[str]) -> str:
@@ -2381,8 +2408,12 @@ def check_and_send_reminders(now: datetime) -> None:
                     deadline = deadline.replace(tzinfo=pytz.UTC)
                 # Send reminder 10 minutes before deadline
                 if deadline - now <= timedelta(minutes=10) and deadline > now:
+                    gid = getattr(game, "game_id", None) or game_id_val
+                    # The turn cannot process while a seat is empty: no reminder, and
+                    # the claim stays unspent for the seat that fills inside the window.
+                    if unseated_powers(str(gid), int(game_id_val)):
+                        continue
                     if db_service.claim_deadline_reminder(int(game_id_val), deadline):
-                        gid = getattr(game, "game_id", None) or game_id_val
                         _send_deadline_reminder(str(gid), int(game_id_val), deadline - now)
                         scheduler_logger.info(f"Sent 10-minute reminder for game {game_id_val} (deadline: {deadline})")
     except Exception:  # noqa: BLE001 -- boundary: scheduler loop must survive one bad iteration
