@@ -153,6 +153,7 @@ async def _present_order_choices(
     game_id: str,
     header: str,
     order_strings: list[str],
+    phase: Optional[str] = None,
 ) -> None:
     """Cache ``order_strings`` for this game and show one button per order.
 
@@ -165,7 +166,7 @@ async def _present_order_choices(
     if not order_strings:
         await send(f"{header}\n\n(no options available)")
         return
-    keyboard = order_buttons(context, game_id, order_strings)
+    keyboard = order_buttons(context, game_id, order_strings, phase=phase)
     keyboard.append([_submenu_exit(context, game_id)])
     await send(header, reply_markup=InlineKeyboardMarkup(keyboard))
 
@@ -175,9 +176,15 @@ def order_buttons(
     game_id: str,
     order_strings: list[str],
     label: Callable[[str], str] = _order_label,
+    *,
+    phase: Optional[str] = None,
 ) -> list[list[InlineKeyboardButton]]:
     """Cache ``order_strings`` as this game's current order menu and return one
     button row per order, ``ord|{game_id}|{menu}|{idx}``.
+
+    ``phase`` is the phase the menu was built for (``legal_orders``' ``phase``):
+    an order picked from it is submitted pinned to that phase (EF1,
+    ``menu_phase``), so a menu tapped after the turn moved on is refused.
 
     Only the newest menu per game is cached, and ``menu`` names it: a button
     from an older message (another unit's menu, an earlier walk step, a past
@@ -188,10 +195,17 @@ def order_buttons(
     context.user_data["order_menu_seq"] = menu
     context.user_data.setdefault("order_menu", {})[str(game_id)] = menu
     context.user_data.setdefault("pending_orders", {})[str(game_id)] = list(order_strings)
+    context.user_data.setdefault("order_menu_phase", {})[str(game_id)] = phase
     return [
         [InlineKeyboardButton(label(s), callback_data=f"ord|{game_id}|{menu}|{i}")]
         for i, s in enumerate(order_strings)
     ]
+
+
+def menu_phase(context: ContextTypes.DEFAULT_TYPE, game_id: str) -> Optional[str]:
+    """The phase this game's newest order menu was built for, if known."""
+    phase = context.user_data.get("order_menu_phase", {}).get(str(game_id))
+    return str(phase) if phase else None
 
 
 def resolve_pending_order(
@@ -948,7 +962,7 @@ async def show_unit_picker(
             f"🏗️ *Adjustment for {power}* (Game {game_id})\n\n"
             f"{adjustment_duty(data)}\n\nChoose an order:"
         )
-        await _present_order_choices(reply_or_edit, context, game_id, header, flat_orders)
+        await _present_order_choices(reply_or_edit, context, game_id, header, flat_orders, phase=data.get("phase"))
         return
 
     units = orderable_units(data)
@@ -1031,7 +1045,7 @@ async def show_possible_moves(
         await send(f"❌ No legal orders found for {unit_key} in game {game_id}.")
         return
 
-    keyboard = _unit_order_keyboard(context, game_id, unit_key, bucket, _own_locations(data))
+    keyboard = _unit_order_keyboard(context, game_id, unit_key, bucket, _own_locations(data), phase=data.get("phase"))
     keyboard.append([InlineKeyboardButton("❌ Cancel", callback_data=f"cancelunit|{game_id}")])
 
     emoji = "🛡️" if unit_key.startswith("A ") else "🚢"
@@ -1052,6 +1066,7 @@ def _unit_order_keyboard(
     unit_key: str,
     bucket: list[str],
     own_locations: Collection[str] = (),
+    phase: Optional[str] = None,
 ) -> list[list[InlineKeyboardButton]]:
     """One unit's order buttons: hold/moves inline, supports and convoys behind
     sub-menus. Caches the inline orders for the ``ord|`` callback. Shared by
@@ -1071,7 +1086,7 @@ def _unit_order_keyboard(
         (o for o in bucket if _order_verb(o) not in ("C", "S")), key=lambda o: _order_verb(o) == "D"
     )
 
-    keyboard = order_buttons(context, game_id, direct_orders)
+    keyboard = order_buttons(context, game_id, direct_orders, phase=phase)
     own_targets = sorted({
         t for t in (_support_target(o) for o in support_orders)
         if t in own_locations and t != unit_key.partition(" ")[2]
@@ -1263,7 +1278,7 @@ async def show_walk_step(send: Sender, context: ContextTypes.DEFAULT_TYPE, game_
         taken = {_adjustment_site(o) for s, o in walk["chosen"].items() if s != step and o != "WAIVE"}
         taken |= {_adjustment_site(o) for o in walk.get("existing", []) if o != "WAIVE"}
         options = [o for o in walk["flat"] if o == "WAIVE" or _adjustment_site(o) not in taken]
-        keyboard = order_buttons(context, game_id, options)
+        keyboard = order_buttons(context, game_id, options, phase=walk["phase"])
         # The duty line follows the walk: sites already chosen are no longer free.
         given = [o for s, o in walk["chosen"].items() if s != step and o != "WAIVE"] + [
             o for o in walk.get("existing", []) if o != "WAIVE"
@@ -1277,7 +1292,7 @@ async def show_walk_step(send: Sender, context: ContextTypes.DEFAULT_TYPE, game_
             await send(f"❌ Could not retrieve legal orders: {escape_markdown(str(e))}")
             return
         bucket = data.get("orders_by_unit", {}).get(step, [])
-        keyboard = _unit_order_keyboard(context, game_id, step, bucket, _own_locations(data))
+        keyboard = _unit_order_keyboard(context, game_id, step, bucket, _own_locations(data), phase=walk["phase"])
         emoji = "🛡️" if step.startswith("A ") else "🚢"
         title = f"🎯 *Unit {progress}: {emoji} {step}*"
         if data.get("phase_type") == "RETREAT":
@@ -1378,7 +1393,7 @@ async def submit_order_walk(send: Sender, context: ContextTypes.DEFAULT_TYPE, ch
         _end_walk(context, game_id)
         cleared = api_post_reliable(
             f"/games/{game_id}/orders/{power}/clear",
-            {"telegram_id": user_id},
+            {"telegram_id": user_id, "expected_phase_code": walk["phase"]},
             chat_id=chat_id,
             description=f"clearing orders for game {game_id} ({power})",
         )
@@ -1398,7 +1413,14 @@ async def submit_order_walk(send: Sender, context: ContextTypes.DEFAULT_TYPE, ch
     _end_walk(context, game_id)
     outcome = api_post_reliable(
         "/games/set_orders",
-        {"game_id": game_id, "power": power, "orders": order_list, "telegram_id": user_id, "merge": merge},
+        {
+            "game_id": game_id,
+            "power": power,
+            "orders": order_list,
+            "telegram_id": user_id,
+            "merge": merge,
+            "expected_phase_code": walk["phase"],
+        },
         chat_id=chat_id,
         description=_orders_description(game_id, power, order_list),
     )
@@ -1595,7 +1617,7 @@ async def show_support_choices(
     # predictably rather than in whatever order legal_orders enumerated it.
     target_orders.sort(key=lambda o: (len(o.split()) > 6, o.split()[6:]))
 
-    keyboard = order_buttons(context, game_id, target_orders, label=_support_label)
+    keyboard = order_buttons(context, game_id, target_orders, label=_support_label, phase=data.get("phase"))
     keyboard.append([_submenu_exit(context, game_id)])
 
     await send(
@@ -1691,11 +1713,12 @@ async def show_convoy_destinations(
         return
 
     await _present_order_choices(
-        send, context, game_id, f"🚢 *Convoy {origin} via {unit_key}*\n\nChoose destination:", dest_orders
+        send, context, game_id, f"🚢 *Convoy {origin} via {unit_key}*\n\nChoose destination:", dest_orders,
+        phase=data.get("phase"),
     )
 
 
-async def submit_interactive_order(query: Any, game_id: str, order_text: str) -> None:
+async def submit_interactive_order(query: Any, game_id: str, order_text: str, phase: Optional[str] = None) -> None:
     """Submit an order string chosen through the interactive selection flow.
 
     ``order_text`` is always a canonical string that came straight from
@@ -1706,6 +1729,10 @@ async def submit_interactive_order(query: Any, game_id: str, order_text: str) ->
     PAR``; that normalizer is gone (v2.7.24) and the server's single order
     grammar (``engine.orders.parser``) now resolves aliases for every order,
     typed or generated, via ``MapData.aliases``.
+
+    ``phase`` is the phase the menu was built for (``menu_phase``); the order
+    is pinned to it, so a menu tapped after the turn moved on is refused (EF1)
+    rather than stored for the next phase.
     """
     try:
         user_id = str(query.from_user.id)
@@ -1730,9 +1757,12 @@ async def submit_interactive_order(query: Any, game_id: str, order_text: str) ->
             if old != order_text and old != "WAIVE" and old.startswith(("BUILD ", "D ")) and _adjustment_site(old) == site:
                 replaced_here = f"replaced {old}"
                 break
+    payload: dict[str, Any] = {"game_id": game_id, "power": power, "orders": [order_text], "telegram_id": user_id, "merge": True}
+    if phase:
+        payload["expected_phase_code"] = phase
     outcome = api_post_reliable(
         "/games/set_orders",
-        {"game_id": game_id, "power": power, "orders": [order_text], "telegram_id": user_id, "merge": True},
+        payload,
         chat_id=query.from_user.id,
         description=_orders_description(game_id, power, [order_text]),
     )

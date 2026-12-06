@@ -1684,7 +1684,12 @@ describe('GameView — player actions', () => {
     await waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0]).toEqual({
       url: '/api/games/set_orders',
-      body: { game_id: '10', power: 'FRANCE', orders: ['A PAR - BUR', 'F BRE H'] },
+      body: {
+        game_id: '10',
+        power: 'FRANCE',
+        orders: ['A PAR - BUR', 'F BRE H'],
+        expected_phase_code: 'S1901M',
+      },
     })
   })
 
@@ -2996,5 +3001,46 @@ describe('GameView — a game that has not started (DM1)', () => {
     fireEvent.click(within(container).getByRole('button', { name: 'Submit orders' }))
     expect(await within(container).findByText(reason)).toBeInTheDocument()
     expect(within(container).queryByText(/Someone else updated this game/)).not.toBeInTheDocument()
+  })
+
+  it('refuses orders for a phase the deadline already processed, says so and reloads the board', async () => {
+    // EF1: the screen still shows Spring; the deadline has moved the game to Fall.
+    const moved =
+      'The game has moved on to Fall 1901 movement; these orders were for Spring 1901 movement ' +
+      'and were not saved. Check the new board and submit again.'
+    let current: Record<string, unknown> = activeMovementState
+    const sent: unknown[] = []
+    const base = stubFetchActive(activeMovementState, francePlayers)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url.includes('/legal_orders/')) return jsonResponse({ detail: 'Not Found' }, 404)
+        if (url.includes('/set_orders') && init?.method === 'POST') {
+          sent.push(JSON.parse(String(init.body)))
+          current = { ...activeMovementState, phase: 'F1901M', season: 'FALL' }
+          return Promise.resolve({
+            ok: false,
+            status: 409,
+            headers: new Headers({ 'X-Error-Code': 'phase_moved' }),
+            text: () => Promise.resolve(JSON.stringify({ detail: moved })),
+          } as Response)
+        }
+        if (url.includes('/state')) return jsonResponse(current)
+        return base(url, init)
+      })
+    )
+    const { container } = renderPage()
+    const box = await within(container).findByPlaceholderText(/A PAR - BUR/)
+    fireEvent.change(box, { target: { value: 'A PAR - BUR' } })
+    fireEvent.click(within(container).getByRole('button', { name: 'Submit orders' }))
+    expect(await within(container).findByText(moved)).toBeInTheDocument()
+    expect(sent).toEqual([
+      { game_id: '10', power: 'FRANCE', orders: ['A PAR - BUR'], expected_phase_code: 'S1901M' },
+    ])
+    expect(within(container).queryByText(/Someone else updated this game/)).not.toBeInTheDocument()
+    // The board is reloaded into Fall and the Spring draft is dropped.
+    await waitFor(() =>
+      expect((within(container).getByPlaceholderText(/A PAR - BUR/) as HTMLTextAreaElement).value).toBe('')
+    )
   })
 })

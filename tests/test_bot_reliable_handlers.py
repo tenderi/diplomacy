@@ -117,7 +117,7 @@ def test_clear_orders_button_is_queued(fresh_outbox):
     update = Mock()
     update.callback_query = query
     with patch.object(game_context, "api_get", return_value={"games": [{"game_id": "3", "power": "GERMANY"}]}), _down():
-        asyncio.run(bot_app.button_callback(update, Mock()))
+        asyncio.run(bot_app.button_callback(update, Mock(user_data={})))
     assert "queued" in query.edit_message_text.call_args[0][0]
     assert fresh_outbox.pending(chat_id=555)[0].endpoint == "/games/3/orders/GERMANY/clear"
 

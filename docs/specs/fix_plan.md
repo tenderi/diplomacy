@@ -17,8 +17,8 @@
 ## Status
 
 - **Last updated:** 2026-12-06.
-- **Open tracks:** EF (the deadline path: stale-phase orders, a deadline race,
-  notification texts; pick EF1 first), F (a human playing the game end to end — the first play-throughs are
+- **Open tracks:** EF (the deadline path: a deadline race and
+  notification texts; EF1 is done, pick EF2 or EF3), F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
@@ -28,7 +28,7 @@
 
 Found by a play-through of deadline-driven processing on 2026-12-06.
 
-- [ ] **EF1 — Orders for the previous phase land in the next one.** `POST /games/set_orders`
+- [x] **EF1 — Orders for the previous phase land in the next one.** `POST /games/set_orders`
       has no phase pin, only `client_timestamp`, and the web client sends none. A web
       submit made up to a poll interval after a deadline, or a stale bot one-unit `ord|`
       button, stores Spring picks as Fall orders. Add an optional `expected_phase_code`,

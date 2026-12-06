@@ -33,6 +33,45 @@ class SetOrdersRequest(BaseModel):
     # instead of replacing them all. The bot always sends true: it submits
     # orders one at a time. The web client sends the full set and omits it.
     merge: bool = False
+    # The phase these orders were composed for (``"S1901M"``). When the game is
+    # in another phase -- or moves on before the orders are written -- the
+    # request is refused with 409 (``X-Error-Code: phase_moved``) and nothing
+    # is stored. Absent: the orders are for whatever phase is current.
+    expected_phase_code: Optional[str] = None
+
+
+def _phase_moved_detail(seen: str, now: Optional[str], *, clearing: bool = False) -> str:
+    """The player-facing 409 for orders composed for a phase that has passed (EF1)."""
+    where = f"has moved on to {api_shared.phase_label(now)}" if now else "has moved on"
+    if clearing:
+        return f"The game {where}; nothing was cleared. Check the new board."
+    return (
+        f"The game {where}; these orders were for {api_shared.phase_label(seen)} "
+        f"and were not saved. Check the new board and submit again."
+    )
+
+
+def _phase_moved(game_id: str, seen: str, *, clearing: bool = False) -> HTTPException:
+    view = game_service.view(game_id)
+    now = str(view["phase"]) if view else None
+    return HTTPException(
+        status_code=409,
+        detail=_phase_moved_detail(seen, now, clearing=clearing),
+        headers={"X-Error-Code": "phase_moved"},
+    )
+
+
+def _refuse_if_phase_moved(game_id: str, expected_phase_code: Optional[str], *, clearing: bool = False) -> None:
+    """Refuse early, on a plain read, a write pinned to a phase that has passed.
+
+    Only the fast path: the write itself is pinned on the locked row
+    (``GameService.submit_orders`` / ``clear_orders``), which is what catches a
+    turn processed after this read."""
+    if expected_phase_code is None:
+        return
+    game = game_service.load(game_id)
+    if game is not None and game.state.phase_name != expected_phase_code:
+        raise _phase_moved(game_id, expected_phase_code, clearing=clearing)
 
 
 def _refuse_if_stale(game_id: str, client_timestamp: Optional[datetime]) -> None:
@@ -130,15 +169,20 @@ def set_orders(
     if not any(o.strip() for o in req.orders):
         raise HTTPException(status_code=400, detail="No orders given: send at least one order.")
     api_shared.require_started(str(req.game_id))
+    _refuse_if_phase_moved(str(req.game_id), req.expected_phase_code)
     # A conceded (or wiped-out) power has no unit to order: a 409 like its
     # other actions, not a 200 listing "no unit at ..." per order.
     api_shared.require_not_eliminated(str(req.game_id), req.power, "it can no longer submit orders")
     _refuse_if_stale(str(req.game_id), req.client_timestamp)
     try:
-        raw = game_service.submit_orders(str(req.game_id), req.power, req.orders, merge=req.merge)
+        raw = game_service.submit_orders(
+            str(req.game_id), req.power, req.orders, merge=req.merge, expected_phase_code=req.expected_phase_code
+        )
     except GameOverError as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     except StaleGameError as e:
+        if req.expected_phase_code is not None:
+            raise _phase_moved(str(req.game_id), req.expected_phase_code) from e
         # The turn was processed while these orders were being checked: they
         # were validated against a board that is gone, so none were stored.
         raise HTTPException(
@@ -287,6 +331,8 @@ def get_orders_for_power(
 class ClearOrdersRequest(BaseModel):
     telegram_id: Optional[str] = None
     client_timestamp: Optional[datetime] = None
+    # The phase whose orders to clear; as ``SetOrdersRequest.expected_phase_code``.
+    expected_phase_code: Optional[str] = None
 
 
 @router.post("/games/{game_id}/orders/{power}/clear")
@@ -303,12 +349,15 @@ def clear_orders_for_power(
     # the player entered for the *new* phase (e.g. from the browser).
     # Read the phase before the staleness check and clear only within it: a turn
     # processed in between must not lose the new phase's orders.
+    _refuse_if_phase_moved(str(game_id), req.expected_phase_code, clearing=True)
     game = game_service.load(str(game_id))
-    phase = game.state.phase_name if game is not None else None
+    phase = req.expected_phase_code or (game.state.phase_name if game is not None else None)
     _refuse_if_stale(str(game_id), req.client_timestamp)
     try:
         game_service.clear_orders(str(game_id), power, expected_phase_code=phase)
     except StaleGameError as e:
+        if req.expected_phase_code is not None:
+            raise _phase_moved(str(game_id), req.expected_phase_code, clearing=True) from e
         raise HTTPException(
             status_code=409,
             detail="The turn was processed while your orders were being cleared; none were cleared. "

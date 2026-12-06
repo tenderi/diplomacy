@@ -32,6 +32,25 @@ creator's `POST /games/{id}/process_turn` pins the same way: it passes the phase
 has moved on is a 409 with `X-Error-Code: phase_moved` ("Phase S1901M has already been
 processed: the game is now in F1901M. …"), and nothing is processed.
 
+Order writes pin the same way. `POST /games/set_orders` and
+`POST /games/{id}/orders/{power}/clear` take an optional `expected_phase_code`, the phase the
+orders were composed for. If the game is in another phase the answer is 409 with
+`X-Error-Code: phase_moved` ("The game has moved on to Fall 1901 movement; these orders were
+for Spring 1901 movement and were not saved. Check the new board and submit again.";
+for a clear, "…; nothing was cleared. Check the new board."), and nothing is stored. The
+route refuses early on a plain read, but the guarantee is the locked write:
+`GameService.submit_orders` validates against the phase it loaded, which must equal the pin,
+and writes through `GameRepo.modify_pending_orders` pinned to that phase on the row taken
+`FOR UPDATE`, so a turn processed after the check is still refused. The web client sends the
+phase on screen with every submit and clear, and on the 409 shows the detail and reloads
+the board (the phase change drops the old picks). The bot sends the phase the player saw:
+a one-unit menu stores the `legal_orders` phase it was built from with the menu
+(`orders.menu_phase`), the `/orderall` walk its own phase, and the game menu's "clear" the
+phase it asked about. A queued write replayed after the turn gets the 409 and is
+`rejected`, and the player is DM'd the detail. Without the field (DAIDE, typed `/order` and
+`/clearorders`, older clients) the write is for whatever phase is current; the queued bot
+write is still covered by `client_timestamp`.
+
 ## Package boundaries
 
 ```

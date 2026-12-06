@@ -37,7 +37,7 @@ from server.telegram_bot.orders import (
     order, orders, myorders, clearorders, clear, orderhistory, processturn, viewmap, selectunit,
     show_possible_moves, show_convoy_options, show_convoy_destinations,
     show_support_options, show_support_choices, submit_interactive_order,
-    resolve_pending_order, run_process_turn,
+    resolve_pending_order, menu_phase, run_process_turn,
     orderall, active_walk, record_walk_choice, show_walk_step, handle_walk_action
 )
 from server.telegram_bot.messages import message, broadcast, messages, rumour
@@ -492,7 +492,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
             await show_walk_step(send_step, context, game_id)
         else:
-            await submit_interactive_order(query, game_id, order_text)
+            await submit_interactive_order(query, game_id, order_text, phase=menu_phase(context, game_id))
 
     elif data.startswith("wlk|"):
         _, game_id, action = data.split("|", 2)

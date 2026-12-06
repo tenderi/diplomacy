@@ -32,7 +32,7 @@ def test_change_then_skip_every_slot_offers_a_submit_that_clears(api) -> None:  
     api.post.assert_called_once()
     path, body = api.post.call_args[0][:2]
     assert path == "/games/1/orders/GERMANY/clear"
-    assert body == {"telegram_id": "555"}
+    assert body == {"telegram_id": "555", "expected_phase_code": "W1901A"}
     assert "cleared" in chat.text
 
 
