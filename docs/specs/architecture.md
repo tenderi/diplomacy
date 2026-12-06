@@ -25,7 +25,15 @@ A tick reads every active game once and then works through them, each taking sec
 before processing a due game it re-reads it and skips it unless it is still in the phase it
 saw with a deadline still due; it passes that phase to `GameService.process_turn` as
 `expected_phase_code`, which raises `StaleGameError` if the stored phase has moved on. A
-game another path processed meanwhile is never adjudicated again with no orders. The
+game another path processed meanwhile is never adjudicated again with no orders. That
+re-read is not a lock, so it also passes the deadline it saw due as `expected_deadline`:
+`GameRepo.save_state` compares it on the `games` row it takes `FOR UPDATE` (the deadline
+lives on that row, which `POST /games/{id}/deadline` writes too) and raises
+`DeadlineChangedError`, a `StaleGameError`, on a mismatch. A deadline extended or cleared
+after the due check is kept and the turn is left alone, as is a game a draw or concession
+ended in that window (`GameOverError`, logged at INFO: no admin alert). When processing
+fails, the scheduler spends the deadline with the same compare-and-set as for empty seats
+(`replace_game_deadline_if_unchanged`), so one set meanwhile stays. The
 creator's `POST /games/{id}/process_turn` pins the same way: it passes the phase it read as
 `expected_phase_code`, and a client may send the phase it saw in the body
 (`{"expected_phase_code": "S1901M"}`; the web and the bot's confirm button do). A phase that

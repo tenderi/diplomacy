@@ -147,14 +147,14 @@ def test_one_failing_game_does_not_stop_the_deadline_sweep(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     past = datetime(2020, 1, 1)
-    games = [Mock(game_id=f"g{i}", id=i, deadline=past) for i in (1, 2)]
+    games = [Mock(game_id=f"g{i}", id=i, deadline=past, phase_code="S1901M") for i in (1, 2)]
     monkeypatch.setattr(shared.db_service, "get_games_with_deadlines_and_active_status", Mock(return_value=games))
     monkeypatch.setattr(shared, "unseated_powers", Mock(return_value=[]))
     monkeypatch.setattr(shared, "scheduled_deadline", Mock(return_value=None))
     monkeypatch.setattr(shared, "_deadline_still_due", Mock(return_value=True))
     monkeypatch.setattr(shared.game_service, "view", Mock(return_value={"phase": "S1901M"}))
-    update = Mock()
-    monkeypatch.setattr(shared.db_service, "update_game_deadline", update)
+    update = Mock(return_value=True)
+    monkeypatch.setattr(shared.db_service, "replace_game_deadline_if_unchanged", update)
 
     def process(game_id: str, **_: object) -> None:
         raise RuntimeError(f"boom {game_id}")
@@ -164,7 +164,9 @@ def test_one_failing_game_does_not_stop_the_deadline_sweep(
         shared.process_due_deadlines(datetime(2030, 1, 1, tzinfo=shared.pytz.UTC))
     failures = _traceback_records(caplog, "Failed to process turn for game")
     assert [r.exc_info[1].args[0] for r in failures] == ["boom g1", "boom g2"]
-    assert [c.args[0] for c in update.call_args_list] == [1, 2]  # each spent deadline cleared
+    # Each spent deadline cleared, only if it is still the one that fell due (EF3).
+    due = past.replace(tzinfo=shared.pytz.UTC)
+    assert [c.args for c in update.call_args_list] == [(1, due, "S1901M", None), (2, due, "S1901M", None)]
 
 
 def test_a_reminder_failure_is_logged_with_a_traceback_not_raised(

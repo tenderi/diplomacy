@@ -11,6 +11,7 @@ read here for convenience.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any, Callable, Optional
 
 from persistence.database import GameModel, MapSnapshotModel, PlayerModel, upsert_map_snapshot, utcnow_naive
@@ -63,6 +64,19 @@ class PhaseInputsChangedError(StaleGameError):
     used, and one changed before the write: an order arrived, or a power
     conceded, mid-adjudication. The phase has not moved, so the caller should
     adjudicate again rather than drop the change."""
+
+
+class DeadlineChangedError(StaleGameError):
+    """``save_state(expected_deadline=...)`` found another deadline on the
+    locked row: someone set or cleared it after the deadline scheduler saw it
+    fall due (EF3). Nothing was written; the turn waits for the new deadline."""
+
+
+def _naive_utc(value: Optional[datetime]) -> Optional[datetime]:
+    """``games.deadline`` is naive UTC; compare like with like."""
+    if value is not None and value.tzinfo is not None:
+        return value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value
 
 
 class WaitFlagRaisedError(StaleGameError):
@@ -385,6 +399,7 @@ class GameRepo:
         refuse_if_waiting: bool = False,
         wait_flags_ignored: frozenset[str] = frozenset(),
         board: Optional[dict[str, Any]] = None,
+        expected_deadline: Optional[datetime] = None,
     ) -> bool:
         """Persist the next ``GameState`` and bump the phase counter. When given, the
         adjudication ``last_resolution`` is stored for later resolution-map rendering,
@@ -429,7 +444,14 @@ class GameRepo:
         ``map_snapshots`` row of the turn number this write produces (the board
         that turn begins on). Written later, in a transaction of its own and
         under a re-read ``current_turn``, a restore landing in between gave a
-        turn a second row (DE4)."""
+        turn a second row (DE4).
+
+        ``expected_deadline``, when given, must equal the row's ``deadline`` or
+        ``DeadlineChangedError`` is raised: the deadline scheduler passes the
+        deadline it saw fall due, so an extension (or a clear) committed after
+        its due check holds the turn instead of being wiped with the phase
+        (EF3). ``POST /games/{id}/deadline`` writes the same row, so the lock
+        taken here orders the two."""
         guarded = (
             refuse_completed
             or expected_phase_code is not None
@@ -437,6 +459,7 @@ class GameRepo:
             or expected_state_json is not None
             or expected_dummy_powers is not None
             or refuse_if_waiting
+            or expected_deadline is not None
         )
         with self._session_factory() as session:
             row = self._row(session, game_id, lock=guarded)
@@ -458,6 +481,11 @@ class GameRepo:
             if expected_dummy_powers is not None and _dummies(row) != expected_dummy_powers:
                 raise PhaseInputsChangedError(
                     f"game {game_id}: the civil-disorder powers changed while the turn was being adjudicated"
+                )
+            if expected_deadline is not None and _naive_utc(row.deadline) != _naive_utc(expected_deadline):
+                raise DeadlineChangedError(
+                    f"game {game_id}: the deadline changed after it fell due "
+                    f"(expected {expected_deadline!r}, stored {row.deadline!r})"
                 )
             if refuse_if_waiting and any(on and p not in wait_flags_ignored for p, on in (row.wait_flags or {}).items()):
                 raise WaitFlagRaisedError(f"game {game_id}: a wait flag was raised while the turn was being adjudicated")
