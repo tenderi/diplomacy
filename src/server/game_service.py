@@ -192,8 +192,15 @@ class GameService:
         *,
         merge: bool = False,
         keep_stored: bool = False,
+        expected_phase_code: Optional[str] = None,
     ) -> list[dict[str, Any]]:
         """Validate and store ``power``'s orders for the current phase.
+
+        ``expected_phase_code`` is the phase the caller composed these orders
+        for (EF1). If the game is in another phase, or moves on before the
+        orders are written, ``StaleGameError`` is raised and nothing is stored:
+        the write is pinned on the locked row, not on this load. Without it the
+        orders are for whatever phase is current.
 
         ``merge=False`` (the web client, which always sends the full set)
         replaces the power's orders. ``merge=True`` (every bot path) adds these
@@ -219,6 +226,10 @@ class GameService:
         _require_active(game, game_id, "no further orders are accepted")
         power = power.upper()
         state = game.state
+        if expected_phase_code is not None and state.phase_name != expected_phase_code:
+            raise StaleGameError(
+                f"game {game_id}: expected phase {expected_phase_code!r}, the game is in {state.phase_name!r}"
+            )
         results, accepted, accepted_keys = self._check_orders(state, power, order_strings)
         adjusting = state.phase_type is PhaseType.ADJUSTMENT
         slots = adjustments_owed(self._map, state, power) if adjusting else 0

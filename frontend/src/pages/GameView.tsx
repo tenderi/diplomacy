@@ -180,8 +180,9 @@ type DeadlineInfo = {
  * display; translate it and any other action error into something a player can act on. */
 function describeActionError(e: unknown, fallback: string): string {
   // The table is not full yet: the server's message names the open powers, and the
-  // stale-write text below would misdescribe it.
-  if (e instanceof ApiError && e.code === 'seats_unfilled') return e.message
+  // stale-write text below would misdescribe it. Likewise orders composed for a phase
+  // that has since been processed (`phase_moved`): the server names both phases.
+  if (e instanceof ApiError && (e.code === 'seats_unfilled' || e.code === 'phase_moved')) return e.message
   if (e instanceof ApiError && e.status === 409) {
     return 'Someone else updated this game a moment ago. The latest state has been reloaded — please check before trying again.'
   }
@@ -793,7 +794,10 @@ export default function GameView() {
     setError('')
     try {
       if (clearing) {
-        await apiJson(`/games/${gameId}/orders/${myPower}/clear`, { method: 'POST', body: JSON.stringify({}) })
+        await apiJson(`/games/${gameId}/orders/${myPower}/clear`, {
+          method: 'POST',
+          body: JSON.stringify({ expected_phase_code: state?.phase }),
+        })
         setSavedOrders([])
         toast.success('Orders cleared')
         load()
@@ -804,7 +808,10 @@ export default function GameView() {
       }
       const r = await apiJson<{ results?: SetOrderResult[] }>('/games/set_orders', {
         method: 'POST',
-        body: JSON.stringify({ game_id: gameId, power: myPower, orders }),
+        // EF1: pinned to the phase on screen. If the deadline processed it before the
+        // next poll, the server refuses (409 phase_moved) instead of storing these
+        // picks as the next phase's orders.
+        body: JSON.stringify({ game_id: gameId, power: myPower, orders, expected_phase_code: state?.phase }),
       })
       // The request succeeds even when orders in it are refused (each is
       // validated on its own); saying "submitted" for those hid the refusal.
@@ -836,6 +843,9 @@ export default function GameView() {
       }
       if (refused.length === 0) setSavedOrders(orders)
     } catch (e) {
+      // A 409 means the board moved under this screen: reload it (the phase change
+      // resets the picks) before the message is set, since `load()` clears `error`.
+      if (e instanceof ApiError && e.status === 409) load()
       setError(describeActionError(e, 'Submit orders failed'))
     } finally {
       setSubmitting(false)
