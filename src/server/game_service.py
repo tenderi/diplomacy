@@ -1627,6 +1627,17 @@ class GameService:
                 out.setdefault(power, []).append(f"{unit} had no valid retreat order and was disbanded.")
         return out
 
+    def starting_units(self, game_id: str, turn: int) -> dict[str, list[tuple[str, bool]]]:
+        """Per power, ``("A MUN", dislodged)`` for each unit ``turn`` started with: its
+        results list every unit that took part, so a unit the turn dislodged (and
+        disbanded, if it had nowhere to go) is still here, unlike on the board
+        after it. Empty for a turn not in ``resolution_history``."""
+        out: dict[str, list[tuple[str, bool]]] = {}
+        for r in self.resolution_history(game_id).get(str(turn), {}).get("results", []):
+            unit = " ".join(_order_str(r).split()[:2])  # "A MUN" from "A MUN - BUR"
+            out.setdefault(str(r["order"]["power"]).upper(), []).append((unit, bool(r.get("dislodged"))))
+        return out
+
     def turn_outcomes(self, game_id: str, turn: int) -> dict[str, list[str]]:
         """What ``turn`` did to each power's own units (BW1), one sentence per order,
         then the power's centre changes, for the turn-processed DM::
