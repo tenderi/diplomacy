@@ -16,7 +16,7 @@ import requests
 from server.telegram_bot import api_client, notifications
 from server.telegram_bot.outbox import REJECTED, reset_outbox_for_tests
 from tests.test_order_all_flow import MOVEMENT, Chat, _board, _delivered, api  # noqa: F401
-from tests.test_telegram_hub import _hub_api_get, _press, two_games  # noqa: F401
+from tests.test_telegram_hub import _buttons, _hub_api_get, _press, two_games  # noqa: F401
 
 pytestmark = pytest.mark.unit
 
@@ -71,14 +71,18 @@ def test_the_walk_submit_is_pinned_to_its_phase(api) -> None:  # noqa: F811
 
 def test_the_menu_clear_is_pinned_to_the_phase_it_asked_about(two_games) -> None:  # noqa: F811
     with patch("server.telegram_bot.hub.api_get", side_effect=_hub_api_get):
-        query, context = _press("g|3|clr")
+        query, _ = _press("g|3|clr")
     assert query.edit_message_text.call_args[0][0] == "Clear all your orders in game 3 for Spring 1901 movement?"
+    assert ("🗑 Yes, clear them", "g|3|clrok|S1901M") in _buttons(query.edit_message_text.call_args[1]["reply_markup"])
     done = SimpleNamespace(status="delivered", response={}, error=None)
-    with patch("server.telegram_bot.hub.api_post_reliable", return_value=done) as post:
-        _press("g|3|clrok", context=context)
-    assert post.call_args[0] == (
-        "/games/3/orders/GERMANY/clear", {"telegram_id": "555", "expected_phase_code": "S1901M"}
-    )
+    # Both taps on the same confirmation, each in a fresh context (as after a
+    # bot restart), stay pinned to the phase it asked about.
+    for _ in range(2):
+        with patch("server.telegram_bot.hub.api_post_reliable", return_value=done) as post:
+            _press("g|3|clrok|S1901M")
+        assert post.call_args[0] == (
+            "/games/3/orders/GERMANY/clear", {"telegram_id": "555", "expected_phase_code": "S1901M"}
+        )
 
 
 def test_a_queued_write_replayed_after_the_turn_is_rejected_not_requeued(fresh_outbox) -> None:
