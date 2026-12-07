@@ -2439,23 +2439,39 @@ def check_and_send_reminders(now: datetime) -> None:
 
 def _send_deadline_reminder(game_id: str, numeric_game_id: int, left: timedelta) -> None:
     """The deadline reminder (BS4): to the players of powers still owing orders
-    only, naming the phase and the minutes really left (rounded, at least 1). When
-    nobody owes orders there is nothing to remind anyone of."""
+    only, naming the phase and the minutes really left (rounded, at least 1). A
+    power that ordered only part of what it must (``incomplete``: a unit left
+    without an order holds, a retreat left out disbands, a build left out is
+    waived) is reminded too, in words that say so. When every power has ordered
+    in full there is nothing to remind anyone of."""
     status = game_service.orders_status(game_id)
-    if status is None or not status["missing"]:
+    if status is None or not (status["missing"] or status["incomplete"]):
         return
     missing = set(status["missing"])
+    incomplete = set(status["incomplete"])
     label = phase_label(status["phase"])
     minutes = max(1, round(left.total_seconds() / 60))
     unit = "minute" if minutes == 1 else "minutes"
     text = f"Reminder: orders for {label} in game {game_id} are due in {minutes} {unit}."
+    partial_text = text + " Your orders are not complete yet: a unit left without an order holds."
+    if status["phase"].endswith("R"):
+        partial_text = text + " Your orders are not complete yet: a retreat left out disbands the unit."
+    elif status["phase"].endswith("A"):
+        partial_text = text + " Your orders are not complete yet: an adjustment left out is decided for you."
     for telegram_id, powers in db_service.get_player_powers_by_telegram_id(numeric_game_id).items():
         if missing & set(powers):
             notify_user(telegram_id, text, game_buttons(game_id))
+        elif incomplete & set(powers):
+            notify_user(telegram_id, partial_text, game_buttons(game_id))
+    waiting: list[str] = []
+    if missing:
+        waiting.append(f"still to come: {', '.join(power_label(game_id, p) for p in sorted(missing))}")
+    if incomplete:
+        waiting.append(f"partly ordered: {', '.join(power_label(game_id, p) for p in sorted(incomplete))}")
     post_to_game_group(
         game_id,
         f"⏰ Game {game_id}: orders for {label} are due in {minutes} {unit}"
-        f" (still to come: {', '.join(power_label(game_id, p) for p in sorted(missing))}). Orders go to me in private.",
+        f" ({'; '.join(waiting)}). Orders go to me in private.",
         GroupPost.ROUTINE,
         dm_start=f"orders_{game_id}",
     )

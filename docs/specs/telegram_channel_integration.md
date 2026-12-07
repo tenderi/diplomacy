@@ -55,7 +55,8 @@ Commands: `/linkgroup`, `/unlinkgroup`, `/unlink_channel`, `/channel_info`, `/ch
 
 Individual orders and private diplomatic messages. The channel sees the public board, not
 anyone's intentions. The deadline reminder does name the powers still to come ("still to
-come: ..."), but not what anyone ordered.
+come: ...") and those that ordered only part of what they must ("partly ordered: ..."),
+but not what anyone ordered.
 
 ## Settings
 
