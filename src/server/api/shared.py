@@ -20,7 +20,7 @@ from typing import Callable, Coroutine, Dict, Any, Iterable, Optional, TYPE_CHEC
 from ..db_config import SQLALCHEMY_DATABASE_URL
 from persistence.database import utcnow_naive
 from persistence.database_service import DatabaseService, DeadlineProposalChange
-from persistence.game_repo import GameRepo, StaleGameError
+from persistence.game_repo import DeadlineChangedError, GameRepo, StaleGameError
 from sqlalchemy.exc import SQLAlchemyError
 from ..server import Server
 from ..nickname import sender_label
@@ -2335,18 +2335,27 @@ def process_due_deadlines(now: datetime) -> None:
                         )
                         continue
                     scheduler_logger.warning(f"Missed or due deadline detected for game {game_id_val} (deadline was {deadline}, now {now}). Processing turn immediately.")
-                    # Process the turn. Double-processing within this worker is
-                    # prevented by GameRepo.save_state's expected_phase_code check
-                    # (raises StaleGameError, caught below) -- an asyncio.Lock here
-                    # would only guard this one process anyway, not a second uvicorn
-                    # worker racing to process the same missed deadline, so it isn't
-                    # a real guard and has been removed rather than kept for show.
+                    # Process the turn. GameRepo.save_state re-checks, on the
+                    # row it locks, both the phase (another worker or a manual
+                    # process got there first) and the deadline seen due above
+                    # (EF3: a player extended or cleared it since). Either
+                    # mismatch raises StaleGameError and nothing is written. The
+                    # check above is a separate read, so only that locked check
+                    # is a guard; an asyncio.Lock would not reach a second worker.
                     prev_view = game_service.view(game_id_str)
                     prev_phase_code = prev_view["phase"] if prev_view else None
                     try:
                         # The phase whose deadline fell due, not whatever phase
                         # is stored by the time process_turn loads it.
-                        result = game_service.process_turn(game_id_str, expected_phase_code=seen_phase)
+                        result = game_service.process_turn(
+                            game_id_str, expected_phase_code=seen_phase, expected_deadline=deadline
+                        )
+                    except DeadlineChangedError:
+                        scheduler_logger.info(
+                            "Game %s's deadline changed while the scheduler processed it; leaving the turn.",
+                            game_id_str,
+                        )
+                        continue
                     except StaleGameError:
                         scheduler_logger.warning(
                             "PROCESS_TURN for game %s already processed concurrently, skipping.",
@@ -2355,6 +2364,11 @@ def process_due_deadlines(now: datetime) -> None:
                         # The other path owns the new phase and has already
                         # armed (or cleared) its deadline; writing one here
                         # would overwrite it.
+                        continue
+                    except GameOverError:
+                        # A draw (or concession) ended the game after the due
+                        # check; that path has settled it. Expected, not an error.
+                        scheduler_logger.info("Game %s ended while the scheduler processed it; skipping.", game_id_str)
                         continue
                     except Exception:  # noqa: BLE001 -- boundary: one failing game must not stop the others' deadlines
                         scheduler_logger.exception("Failed to process turn for game %s", game_id_str)
@@ -2374,8 +2388,11 @@ def process_due_deadlines(now: datetime) -> None:
                         continue
                     # Processing failed: the deadline is still spent (Track N),
                     # so the scheduler does not retry it every tick; a weekly
-                    # schedule tries again at its next slot.
-                    db_service.update_game_deadline(game_id_val, scheduled_deadline(game_id_str))
+                    # schedule tries again at its next slot. Only the deadline
+                    # that fell due is spent: one a player set meanwhile stays.
+                    db_service.replace_game_deadline_if_unchanged(
+                        int(game_id_val), deadline, seen_phase, scheduled_deadline(game_id_str)
+                    )
     except Exception:  # noqa: BLE001 -- boundary: scheduler loop must survive one bad iteration
         scheduler_logger.exception("Error processing deadlines")
 

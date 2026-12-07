@@ -14,6 +14,7 @@ from __future__ import annotations
 import random
 from collections import Counter
 from dataclasses import replace
+from datetime import datetime
 from typing import Any, Optional
 
 from persistence.game_repo import PhaseInputsChangedError, StaleGameError
@@ -535,7 +536,12 @@ class GameService:
     # -- turn processing --------------------------------------------------
 
     def process_turn(
-        self, game_id: str, expected_phase_code: Optional[str] = None, *, honour_wait_flags: bool = False
+        self,
+        game_id: str,
+        expected_phase_code: Optional[str] = None,
+        *,
+        honour_wait_flags: bool = False,
+        expected_deadline: Optional[datetime] = None,
     ) -> dict[str, Any]:
         """Adjudicate all pending orders, advance the phase, persist, clear orders.
 
@@ -555,10 +561,15 @@ class GameService:
         ``WaitFlagRaisedError``, a ``StaleGameError``, if a wait flag is up on
         the locked row: one raised after the caller's readiness check (DH4).
         Nothing is written. A deadline and the manual process ignore flags.
+
+        ``expected_deadline`` (the deadline scheduler only) is the deadline the
+        caller saw fall due; if the locked row holds another one, someone moved
+        or cleared it meanwhile and the write is refused with
+        ``DeadlineChangedError``, a ``StaleGameError`` (EF3). Nothing is written.
         """
         for attempt in range(_ADJUDICATION_ATTEMPTS):
             try:
-                return self._process_turn_once(game_id, expected_phase_code, honour_wait_flags)
+                return self._process_turn_once(game_id, expected_phase_code, honour_wait_flags, expected_deadline)
             except PhaseInputsChangedError:
                 # An order or a concession landed mid-adjudication; the phase is
                 # still ours to process, so adjudicate it again with them.
@@ -567,7 +578,11 @@ class GameService:
         raise AssertionError("unreachable")  # pragma: no cover
 
     def _process_turn_once(
-        self, game_id: str, expected_phase_code: Optional[str] = None, honour_wait_flags: bool = False
+        self,
+        game_id: str,
+        expected_phase_code: Optional[str] = None,
+        honour_wait_flags: bool = False,
+        expected_deadline: Optional[datetime] = None,
     ) -> dict[str, Any]:
         sj = self._repo.get_state_json(game_id)
         if sj is None:
@@ -650,6 +665,7 @@ class GameService:
             # turn; its own end check ran on the board before it (CB1).
             expected_dummy_powers=dummies,
             refuse_if_waiting=honour_wait_flags,
+            expected_deadline=expected_deadline,
             # A power out of the game cannot hold the table up (DO1); the board
             # it is out on is the one ``expected_state_json`` pins. Nor can a
             # dummy (``expected_dummy_powers`` pins the set): nobody can lower it.

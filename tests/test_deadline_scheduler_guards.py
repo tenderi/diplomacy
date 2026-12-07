@@ -11,11 +11,16 @@ the shared test database holds other tests' games, which may be due too.
   skipped, and the games after it are still processed.
 - A game whose processing raises has its deadline spent, and the next due game
   is still processed; a failure to list the games is logged, not raised.
+- A deadline changed after the due check (a player's ``POST /deadline`` landing
+  while the turn is adjudicated, or while a failed turn's deadline is spent)
+  is kept and the turn waits (EF3); a game ended by a draw in that window is
+  skipped quietly, with no ERROR log and so no admin alert.
 - ``maybe_auto_process`` stops when the game is deleted between processing a
   phase and finishing it.
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 from unittest.mock import Mock, patch
@@ -26,10 +31,12 @@ from fastapi.testclient import TestClient
 from tests.bot_client import BotTestClient
 
 from server._api_module import app
+from server.telegram_bot.alerting import AdminAlertHandler
 from server.api import shared as api_shared
 from server.api.shared import db_service, game_service
 from tests.conftest import _get_db_url
-from tests.test_auto_process import _table
+from tests.test_auto_process import BOT, _table
+from tests.test_quit_and_replace import _as
 
 pytestmark = [pytest.mark.unit, pytest.mark.skipif(not _get_db_url(), reason="Database URL not configured")]
 
@@ -83,7 +90,10 @@ class TestDue:
         game_id = _due_game(client)
         spy = _tick(now, _rows(game_id))
         assert [c.args[0] for c in spy.call_args_list] == [game_id]
-        assert spy.call_args.kwargs == {"expected_phase_code": "S1901M"}
+        assert spy.call_args.kwargs == {
+            "expected_phase_code": "S1901M",
+            "expected_deadline": DEADLINE.replace(tzinfo=timezone.utc),
+        }
         assert _phase(game_id) == "F1901M"
         assert _deadline(game_id) is None  # spent; nothing re-arms it
 
@@ -156,6 +166,81 @@ class TestFailures:
         assert listing.call_count == 1
         assert [r.getMessage() for r in caplog.records if r.name == api_shared.scheduler_logger.name] == [
             "Error processing deadlines"
+        ]
+
+
+class TestDeadlineChangedInTheWindow:
+    """EF3: between the tick's due check and its locked save, the game is
+    another request's to change."""
+
+    def _extend(self, client: TestClient, game_id: str, tg: str) -> datetime:
+        # A real +24h: the route refuses a deadline in the past.
+        later = (datetime.now(timezone.utc) + timedelta(hours=24)).replace(microsecond=0, tzinfo=None)
+        r = client.post(
+            f"/games/{game_id}/deadline",
+            json={"deadline": later.replace(tzinfo=timezone.utc).isoformat(), "telegram_id": tg},
+            headers=BOT,
+        )
+        assert r.status_code == 200, r.text
+        return later
+
+    def test_an_extension_committed_before_the_save_holds_the_turn(self, client: TestClient) -> None:
+        game_id, e, _f = _table(client, auto=False)
+        db_service.update_game_deadline(int(game_id), DEADLINE)
+        repo = game_service._repo
+        real_save = repo.save_state
+        extended: list[datetime] = []
+
+        def save_after_an_extension(*args: Any, **kwargs: Any) -> Any:
+            # The turn is adjudicated; a player's +24h lands before the write.
+            extended.append(self._extend(client, game_id, e))
+            return real_save(*args, **kwargs)
+
+        with patch.object(repo, "save_state", side_effect=save_after_an_extension) as save:
+            _tick(DEADLINE + timedelta(minutes=1), _rows(game_id))
+        assert save.call_count == 1
+        assert (_phase(game_id), _deadline(game_id)) == ("S1901M", extended[0])
+
+    def test_a_failed_turn_keeps_a_deadline_set_meanwhile(self, client: TestClient) -> None:
+        game_id, e, _f = _table(client, auto=False)
+        db_service.update_game_deadline(int(game_id), DEADLINE)
+        extended: list[datetime] = []
+
+        def extend_then_fail(gid: str, **kwargs: Any) -> Any:
+            extended.append(self._extend(client, gid, e))
+            raise RuntimeError("adjudicator exploded")
+
+        _tick(DEADLINE + timedelta(minutes=1), _rows(game_id), extend_then_fail)
+        assert (_phase(game_id), _deadline(game_id)) == ("S1901M", extended[0])
+
+    def test_a_draw_in_the_window_is_skipped_without_an_error(
+        self, client: TestClient, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        game_id, e, f = _table(client, auto=False)
+        db_service.update_game_deadline(int(game_id), DEADLINE)
+        real = game_service.process_turn
+
+        def draw_then_process(gid: str, **kwargs: Any) -> Any:
+            for tg, power in ((e, "ENGLAND"), (f, "FRANCE")):
+                r = client.post(f"/games/{gid}/draw_vote", json=_as(tg, power=power, vote=True))
+                assert r.status_code == 200, r.text
+            return real(gid, **kwargs)
+
+        alerts = Mock()
+        handler = AdminAlertHandler(alerts, source="test")
+        root = logging.getLogger()
+        root.addHandler(handler)
+        try:
+            spy = _tick(DEADLINE + timedelta(minutes=1), _rows(game_id), draw_then_process)
+        finally:
+            root.removeHandler(handler)
+        assert spy.call_count == 1
+        row = db_service.get_game_by_game_id(game_id)
+        assert (row.status, row.phase_code) == ("completed", "S1901M")
+        assert [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR] == []
+        assert alerts.call_count == 0
+        assert f"Game {game_id} ended while the scheduler processed it; skipping." in [
+            r.getMessage() for r in caplog.records
         ]
 
 

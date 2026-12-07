@@ -183,11 +183,11 @@ def _fail_second_process(monkeypatch: pytest.MonkeyPatch, fail_games: set[str] |
     real = game_service.process_turn
     failed: list[str] = []
 
-    def flaky(gid: str, expected_phase_code: str | None = None) -> dict[str, Any]:
+    def flaky(gid: str, expected_phase_code: str | None = None, **kwargs: Any) -> dict[str, Any]:
         if expected_phase_code == "S1901R" and (gid in fail_games if fail_games is not None else not failed):
             failed.append(gid)
             raise RuntimeError("boom")
-        return real(gid, expected_phase_code)
+        return real(gid, expected_phase_code, **kwargs)
 
     monkeypatch.setattr(game_service, "process_turn", flaky)
     return failed
