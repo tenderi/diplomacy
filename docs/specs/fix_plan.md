@@ -10,15 +10,16 @@
 >   silently.
 > - **When a track completes, delete its section.** The commit message and the pull request
 >   carry the write-up (what was wrong, what changed, the evidence); `git log` is the
->   history. Track letters run in sequence; the next free one is **EG**.
+>   history. Track letters run in sequence; the next free one is **EH**.
 > - Other sessions may be working in parallel: fetch and rebase on `origin/main` before
 >   opening a PR, and take the next free version tag and track letter from `origin/main`.
 
 ## Status
 
-- **Last updated:** 2026-12-06.
-- **Open tracks:** F (a human playing the game end to end — the first play-throughs are
-  under way — which is the maintainer's). Finished tracks are removed;
+- **Last updated:** 2026-12-07.
+- **Open tracks:** EG (phone-width board labels: a phone-oriented render is next), F (a
+  human playing the game end to end — the first play-throughs are under way — which is the
+  maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
   task's write-up goes in its commit message, not here.
@@ -54,6 +55,19 @@ coherent* to use.
       that it is good.
 - [ ] **Done when:** the maintainer's opinion is recorded here. Complaints become tasks;
       "it's fine" is a valid outcome.
+
+## EG — Phone-width board labels
+
+Diagnosis (v5.25.1): the labels are not a frontend overlay. They are baked into the PNG
+(`BriefLabelLayer` of `maps/standard.svg`, 1.1-1.4em italic). At 390px the 1835px map shows
+at ~0.2x, so labels in the crowded west (NWY/SWE, CLY/EDI/LVP, BEL/HOL, TUS/ROM/APU) touch
+or blur; at 1:1 they do not overlap. The "Tap to enlarge" badge also covered the north-east.
+
+- [x] Shrink the badge at phone width (frontend only).
+- [ ] A phone-oriented render (e.g. a cropped or label-boosted variant requested by the
+      inline map on narrow screens), compared byte-for-byte before/after per CLAUDE.md, so
+      the inline map is readable without opening the viewer.
+- [ ] **Done when:** the inline map at 390px has no touching province labels.
 
 ---
 

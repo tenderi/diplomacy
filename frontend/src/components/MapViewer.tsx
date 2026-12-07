@@ -86,6 +86,9 @@ export default function MapViewer({ src, alt, className }: MapViewerProps) {
           aria-hidden="true"
           className={cn(
             'pointer-events-none absolute right-2 top-2 rounded bg-black/70 px-2 py-1',
+            // Phone: the map is ~0.2x, so a full-size badge covers a quarter of the
+            // northern labels; shrink it there (desktop unchanged).
+            'max-sm:right-1 max-sm:top-1 max-sm:px-1.5 max-sm:py-0.5 max-sm:text-[10px]',
             // Visible by default: touch devices have no hover, so only hover-capable
             // pointers get the fade-in behaviour.
             'text-xs font-medium text-white opacity-100 transition-opacity',

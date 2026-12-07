@@ -74,6 +74,13 @@ describe('MapViewer', () => {
     expect(badge).not.toHaveClass('bottom-2')
   })
 
+  it('shrinks the enlarge badge on phones so it covers fewer map labels', () => {
+    render(<MapViewer src={SRC} alt="Board — S1901M" />)
+    const badge = screen.getByText('Tap to enlarge')
+    expect(badge).toHaveClass('max-sm:text-[10px]', 'max-sm:px-1.5', 'max-sm:py-0.5')
+    expect(badge).toHaveClass('text-xs', 'px-2', 'py-1')
+  })
+
   it('opens a labelled modal dialog showing the same image', () => {
     open()
     const dialog = screen.getByRole('dialog')
