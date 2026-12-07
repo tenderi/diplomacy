@@ -55,6 +55,19 @@ coherent* to use.
 - [ ] **Done when:** the maintainer's opinion is recorded here. Complaints become tasks;
       "it's fine" is a valid outcome.
 
+## EG — Phone-width board labels
+
+Diagnosis (v5.25.1): the labels are not a frontend overlay. They are baked into the PNG
+(`BriefLabelLayer` of `maps/standard.svg`, 1.1-1.4em italic). At 390px the 1835px map shows
+at ~0.2x, so labels in the crowded west (NWY/SWE, CLY/EDI/LVP, BEL/HOL, TUS/ROM/APU) touch
+or blur; at 1:1 they do not overlap. The "Tap to enlarge" badge also covered the north-east.
+
+- [x] Shrink the badge at phone width (frontend only).
+- [ ] A phone-oriented render (e.g. a cropped or label-boosted variant requested by the
+      inline map on narrow screens), compared byte-for-byte before/after per CLAUDE.md, so
+      the inline map is readable without opening the viewer.
+- [ ] **Done when:** the inline map at 390px has no touching province labels.
+
 ---
 
 ## Out of scope
