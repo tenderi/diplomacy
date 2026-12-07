@@ -156,6 +156,18 @@ def test_a_failed_elimination_read_still_sends_every_turn_dm(monkeypatch: pytest
     }
 
 
+# A hold for every unit on the 1901 board: every power has ordered in full.
+FULL_HOLDS = {
+    "AUSTRIA": ["A VIE H", "A BUD H", "F TRI H"],
+    "ENGLAND": ["F LON H", "F EDI H", "A LVP H"],
+    "FRANCE": ["A PAR H", "A MAR H", "F BRE H"],
+    "GERMANY": ["A BER H", "A MUN H", "F KIE H"],
+    "ITALY": ["A ROM H", "A VEN H", "F NAP H"],
+    "RUSSIA": ["A MOS H", "A WAR H", "F SEV H", "F STP/SC H"],
+    "TURKEY": ["A CON H", "A SMY H", "F ANK H"],
+}
+
+
 def test_the_reminder_goes_to_powers_still_owing_orders_with_the_phase_and_minutes_left() -> None:
     client = TestClient(app)
     game_id, users = _seeded_game(client)
@@ -172,10 +184,43 @@ def test_the_reminder_goes_to_powers_still_owing_orders_with_the_phase_and_minut
 
     text = f"Reminder: orders for Spring 1901 movement in game {game_id} are due in 7 minutes."
     waiting = [p for p in POWERS if p not in ("ENGLAND", "FRANCE")]
-    assert _dms(probe) == {by_power[p]: [text] for p in waiting}
+    # England and France ordered one unit of three: they are reminded that the rest hold.
+    partial = text + " Your orders are not complete yet: a unit left without an order holds."
+    assert _dms(probe) == {
+        **{by_power[p]: [text] for p in waiting},
+        by_power["ENGLAND"]: [partial],
+        by_power["FRANCE"]: [partial],
+    }
     assert [r["message"] for r in probe.rows() if r["kind"] == "channel_text"] == [
         f"⏰ Game {game_id}: orders for Spring 1901 movement are due in 7 minutes"
-        " (still to come: AUSTRIA, GERMANY, ITALY, RUSSIA, TURKEY). Orders go to me in private."
+        " (still to come: AUSTRIA, GERMANY, ITALY, RUSSIA, TURKEY; partly ordered: ENGLAND, FRANCE)."
+        " Orders go to me in private."
+    ]
+
+
+def test_the_reminder_skips_full_orders_and_reaches_a_table_that_only_partly_ordered() -> None:
+    client = TestClient(app)
+    game_id, users = _seeded_game(client)
+    by_power = {power: tg for power, (_h, tg) in zip(POWERS, users)}
+    row_id = int(api_shared.db_service.get_game_by_game_id(game_id).id)
+    api_shared.db_service.link_game_to_channel(game_id, GROUP, any_displacer=True)
+    for power, orders in FULL_HOLDS.items():
+        api_shared.game_service.submit_orders(game_id, power, orders if power != "ITALY" else orders[:1])
+    now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+    api_shared.db_service.update_game_deadline(row_id, now + datetime.timedelta(minutes=7, seconds=20))
+
+    with OutboxProbe() as probe:
+        api_shared.check_and_send_reminders(now)
+
+    assert _dms(probe) == {
+        by_power["ITALY"]: [
+            f"Reminder: orders for Spring 1901 movement in game {game_id} are due in 7 minutes."
+            " Your orders are not complete yet: a unit left without an order holds."
+        ]
+    }
+    assert [r["message"] for r in probe.rows() if r["kind"] == "channel_text"] == [
+        f"⏰ Game {game_id}: orders for Spring 1901 movement are due in 7 minutes"
+        " (partly ordered: ITALY). Orders go to me in private."
     ]
 
 
@@ -187,8 +232,8 @@ def test_the_reminder_group_post_names_missing_powers_with_their_nicknames() -> 
     nick = f"Zed{uuid.uuid4().hex[:8]}"
     seat = api_shared.db_service.get_player_by_game_id_and_power(game_id=game_id, power="ITALY")
     api_shared.db_service.set_nickname(int(seat.user_id), nick)
-    api_shared.game_service.submit_orders(game_id, "ENGLAND", ["F LON H"])
-    api_shared.game_service.submit_orders(game_id, "FRANCE", ["A PAR H"])
+    api_shared.game_service.submit_orders(game_id, "ENGLAND", FULL_HOLDS["ENGLAND"])
+    api_shared.game_service.submit_orders(game_id, "FRANCE", FULL_HOLDS["FRANCE"])
     now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
     api_shared.db_service.update_game_deadline(row_id, now + datetime.timedelta(minutes=7, seconds=20))
 
@@ -212,12 +257,36 @@ def test_the_reminder_never_says_zero_minutes_and_is_silent_when_nobody_owes_ord
         tg: [f"Reminder: orders for Spring 1901 movement in game {game_id} are due in 1 minute."]
         for tg in by_power.values()
     }
-    orders = {
-        "ENGLAND": "F LON H", "FRANCE": "A PAR H", "GERMANY": "A BER H", "ITALY": "A ROM H",
-        "RUSSIA": "A MOS H", "TURKEY": "A CON H", "AUSTRIA": "A VIE H",
-    }
-    for power, order in orders.items():
-        api_shared.game_service.submit_orders(game_id, power, [order])
+    for power, orders in FULL_HOLDS.items():
+        api_shared.game_service.submit_orders(game_id, power, orders)
     with OutboxProbe() as quiet:
         api_shared._send_deadline_reminder(game_id, row_id, datetime.timedelta(minutes=5))
     assert quiet.rows() == []
+
+
+@pytest.mark.parametrize(
+    ("phase", "label", "consequence"),
+    [
+        ("F1901R", "Fall 1901 retreats", "a retreat left out disbands the unit."),
+        ("W1901A", "Winter 1901 adjustments", "an adjustment left out is decided for you."),
+    ],
+)
+def test_the_partial_reminder_says_what_a_missing_order_means_in_the_phase(
+    monkeypatch: pytest.MonkeyPatch, phase: str, label: str, consequence: str
+) -> None:
+    client = TestClient(app)
+    game_id, users = _seeded_game(client)
+    by_power = {power: tg for power, (_h, tg) in zip(POWERS, users)}
+    row_id = int(api_shared.db_service.get_game_by_game_id(game_id).id)
+    monkeypatch.setattr(
+        api_shared.game_service, "orders_status",
+        lambda _gid: {"phase": phase, "missing": [], "incomplete": ["ITALY"]},
+    )
+    with OutboxProbe() as probe:
+        api_shared._send_deadline_reminder(game_id, row_id, datetime.timedelta(minutes=3))
+    assert _dms(probe) == {
+        by_power["ITALY"]: [
+            f"Reminder: orders for {label} in game {game_id} are due in 3 minutes."
+            f" Your orders are not complete yet: {consequence}"
+        ]
+    }
