@@ -272,21 +272,21 @@ async def handle_game_callback(query: Any, context: ContextTypes.DEFAULT_TYPE, d
         )
     elif action == "clr":
         # The confirmation clears the phase asked about here, not whichever is
-        # current when "Yes" is tapped (EF1).
+        # current when "Yes" is tapped (EF1). The phase rides in the button's
+        # callback data, so a second tap on an old confirmation, or one after a
+        # bot restart, is still pinned to it.
         try:
             phase = (api_get(f"/games/{game_id}/state") or {}).get("phase")
         except requests.RequestException:
             phase = None
-        context.user_data.setdefault("clear_phase", {})[str(game_id)] = phase
         when = f"for {phase_label(phase)}" if phase else "for this turn"
         await send(
             f"Clear all your orders in game {game_id} {when}?",
-            reply_markup=InlineKeyboardMarkup([[_btn("🗑 Yes, clear them", game_id, "clrok")], _back(game_id)]),
+            reply_markup=InlineKeyboardMarkup([[_btn("🗑 Yes, clear them", game_id, "clrok", phase)], _back(game_id)]),
             parse_mode=None,
         )
     elif action == "clrok":
-        phase = context.user_data.get("clear_phase", {}).pop(str(game_id), None)
-        await send(_clear_orders(query.from_user.id, user_id, game_id, power, phase), reply_markup=InlineKeyboardMarkup([_back(game_id)]), parse_mode=None)
+        await send(_clear_orders(query.from_user.id, user_id, game_id, power, arg), reply_markup=InlineKeyboardMarkup([_back(game_id)]), parse_mode=None)
     elif action == "hist":
         await send(orderhistory_text(game_id), reply_markup=InlineKeyboardMarkup([_back(game_id)]), parse_mode=None)
     elif action == "map":
