@@ -454,3 +454,21 @@ class TestStatusText:
             "⏳ *Waiting on:* ITALY",
             "💤 *Nothing to order this phase:* ENGLAND, FRANCE",
         ]
+
+
+@pytest.mark.parametrize("label", ["🎮 My games", "🎲 Find a game", "ℹ️ Help", "📋 My Orders", "🎯 Register"])
+def test_a_keyboard_button_is_not_sent_as_the_awaited_message(two_games, label: str) -> None:
+    from server.telegram_bot import ui
+
+    _query, context = _press("g|3|msg|ALL")
+    update = Mock()
+    update.effective_user = Mock(id=555)
+    update.message = Mock(text=label)
+    update.message.reply_text = AsyncMock()
+    with patch("server.telegram_bot.messages.api_post_reliable") as post, \
+            patch.object(ui, "games", new=AsyncMock()) as g, patch.object(ui, "find_game", new=AsyncMock()) as f, \
+            patch.object(ui, "show_help", new=AsyncMock()) as h:
+        asyncio.run(ui.handle_menu_buttons(update, context))
+    assert post.call_count == 0
+    assert AWAITING not in context.user_data
+    assert (g.await_count + f.await_count + h.await_count) == 1

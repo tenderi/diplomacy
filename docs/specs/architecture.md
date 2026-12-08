@@ -676,7 +676,7 @@ text longer than `MAX_MESSAGE_LENGTH` = 3500 UTF-16 code units ("A message can b
 3500 characters long (this one is N)."). Telegram counts its 4096-character limit in UTF-16
 units, so 3500 leaves room for the longest heading a DM or group post puts in front of the
 text; a message that didn't fit would be dropped by the bot as a permanent send error. The
-bot shows the 400's reason to the sender; the web composer has `maxLength` 3500 (a JS
+group broadcast (`/channel/broadcast`) is checked the same way, and its final post (heading plus the Markdown-escaped text, which can grow) must also fit Telegram's 4096 units, else a 400. A reply-keyboard button pressed while the bot awaits a message is never sent as that message: it clears the awaiting state and does its normal action. The bot shows the 400's reason to the sender; the web composer has `maxLength` 3500 (a JS
 string length counts the same units), shows the characters left from 3000 on, and won't
 send blank text. **A finished game takes no messages**: once the game is `COMPLETED`, a
 private message, a broadcast, a rumour and a group broadcast (`/channel/broadcast`) are a
