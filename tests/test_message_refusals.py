@@ -119,3 +119,32 @@ def test_a_group_broadcast_of_a_finished_game_is_refused(client: TestClient) -> 
     _end(game_id)
     r = client.post(f"/games/{game_id}/channel/broadcast", headers=BOT, json=body)
     assert (r.status_code, r.json()["detail"]) == (409, f"Game {game_id} has ended; messages can no longer be sent.")
+
+
+def _broadcast(client: TestClient, message: str) -> tuple[int, dict, int]:
+    from server.api.shared import db_service
+
+    game_id, seats = _game(client, ["FRANCE", "GERMANY"])
+    fill_with_dummies(game_id)
+    db_service.link_game_to_channel(game_id, "-100778", any_displacer=True)
+    before = db_service.max_bot_outbox_id()
+    r = client.post(
+        f"/games/{game_id}/channel/broadcast", headers=BOT, json={"telegram_id": seats["FRANCE"], "message": message}
+    )
+    return r.status_code, r.json(), db_service.max_bot_outbox_id() - before
+
+
+@pytest.mark.parametrize("message,detail", [
+    ("   ", "A message cannot be empty."),
+    ("hi\u0000there", "A message cannot contain a NUL (\\u0000) character."),
+    ("x" * 3501, "A message can be at most 3500 characters long (this one is 3501)."),
+    ("_" * 3500, "A broadcast with this many Markdown characters (_ * ` [) is too long to post; shorten it."),
+])
+def test_a_group_broadcast_is_checked_like_a_message(client: TestClient, message: str, detail: str) -> None:
+    status, body, queued = _broadcast(client, message)
+    assert (status, body["detail"], queued) == (400, detail, 0)
+
+
+def test_a_group_broadcast_at_the_cap_is_queued(client: TestClient) -> None:
+    status, _body, queued = _broadcast(client, "x" * 3500)
+    assert (status, queued) == (200, 1)

@@ -7,7 +7,7 @@ from telegram.ext import ContextTypes
 
 from .games import MENU_FIND_GAME, MENU_HELP, MENU_MY_GAMES, WELCOME_TEXT, main_keyboard
 from .help_text import EXAMPLES_TEXT, HELP_TEXT, RULES_TEXT
-from .hub import find_game, games, handle_awaited_text
+from .hub import AWAITING, find_game, games, handle_awaited_text
 
 
 async def show_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -45,6 +45,11 @@ async def refresh_keyboard(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 # one, so players who haven't pressed /start since still have these.
 _OLD_MY_GAMES = {"🎮 My Games", "📋 My Orders", "🗺️ View Map", "💬 Messages"}
 _OLD_FIND_GAME = {"🎲 Join Game", "⏳ Join Waiting List", "🎯 Register"}
+_OLD_HELP = "ℹ️ Help"
+# Every label a reply-keyboard button can send (the current ones and the old ones).
+_KEYBOARD_LABELS = (
+    {MENU_MY_GAMES, MENU_FIND_GAME, MENU_HELP, _OLD_HELP} | _OLD_MY_GAMES | _OLD_FIND_GAME
+)
 
 
 async def handle_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -52,15 +57,19 @@ async def handle_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
     password), or a press of the reply keyboard."""
     if not update.message or not update.message.text:
         return
-    if await handle_awaited_text(update, context):
-        return
-
     text = update.message.text.strip()
+    if text in _KEYBOARD_LABELS:
+        # A button press, not the answer being waited for: the player has
+        # navigated away, so drop the pending question (as /cancel would)
+        # instead of sending the label to other players as a message.
+        context.user_data.pop(AWAITING, None)
+    elif await handle_awaited_text(update, context):
+        return
     if text == MENU_MY_GAMES or text in _OLD_MY_GAMES:
         await games(update, context)
     elif text == MENU_FIND_GAME or text in _OLD_FIND_GAME:
         await find_game(update, context)
-    elif text in (MENU_HELP, "ℹ️ Help"):
+    elif text in (MENU_HELP, _OLD_HELP):
         await show_help(update, context)
     else:
         await update.message.reply_text(

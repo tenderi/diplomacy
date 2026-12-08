@@ -173,12 +173,22 @@ def test_each_keyboard_key_opens_its_screen(text: str, target: str) -> None:
     handler.assert_awaited_once_with(update, context)
 
 
-def test_an_awaited_answer_is_consumed_before_any_key_matches() -> None:
-    update, context = _typed(bot_games.MENU_MY_GAMES)
-    with patch.object(ui, "handle_awaited_text", new=AsyncMock(return_value=True)), \
+def test_an_awaited_answer_is_consumed_when_it_is_not_a_key() -> None:
+    update, context = _typed("Lepanto?")
+    with patch.object(ui, "handle_awaited_text", new=AsyncMock(return_value=True)) as awaited, \
          patch.object(ui, "games", new=AsyncMock()) as games:
         asyncio.run(ui.handle_menu_buttons(update, context))
+    awaited.assert_awaited_once_with(update, context)
     games.assert_not_awaited()
+
+
+def test_a_key_is_not_an_awaited_answer() -> None:
+    update, context = _typed(bot_games.MENU_MY_GAMES)
+    with patch.object(ui, "handle_awaited_text", new=AsyncMock(return_value=True)) as awaited, \
+         patch.object(ui, "games", new=AsyncMock()) as games:
+        asyncio.run(ui.handle_menu_buttons(update, context))
+    awaited.assert_not_awaited()
+    games.assert_awaited_once_with(update, context)
 
 
 def test_other_text_gets_a_pointer_not_silence() -> None:

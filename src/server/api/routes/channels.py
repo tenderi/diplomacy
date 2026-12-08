@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from persistence.database_service import ChannelTakenError
 
+from .messages import check_message_text, text_length
 from .auth import get_current_user_optional, http_bearer, require_bot_secret
 from ..shared import (
     BOT_USERNAME, db_service, game_service, is_admin_token, is_bot_secret, logger, notify_players, phase_label,
@@ -123,6 +124,10 @@ def require_broadcast_caller(
         return
     if not _is_seated(game_id, get_current_user_optional(credentials)):
         raise HTTPException(status_code=403, detail=GROUP_PLAYERS_ONLY)
+
+
+# Telegram's own limit on one message, in UTF-16 code units.
+TELEGRAM_MAX_LENGTH = 4096
 
 
 # --- Request Models ---
@@ -474,6 +479,7 @@ def post_broadcast_to_channel(
     channel_id = channel_info.get("channel_id")
     power = _broadcast_power(game_id, req, credentials, x_bot_secret, x_admin_token)
     require_game_running(game_id)
+    check_message_text(req.message)
 
     # req.message is free text a caller supplied -- escape it before
     # folding it into a Markdown-formatted post, or an unescaped
@@ -483,6 +489,13 @@ def post_broadcast_to_channel(
         formatted = f"📢 *{power}* → All Powers\n\n{safe_message}"
     else:
         formatted = f"📢 *PUBLIC BROADCAST*\n\n{safe_message}"
+    # Escaping can double the text (every `_` gains a backslash), so the final
+    # post is checked against Telegram's own limit as well.
+    if text_length(formatted) > TELEGRAM_MAX_LENGTH:
+        raise HTTPException(
+            status_code=400,
+            detail="A broadcast with this many Markdown characters (_ * ` [) is too long to post; shorten it.",
+        )
 
     outbox_id = db_service.enqueue_bot_notification(
         channel_id, formatted, kind="channel_text",
