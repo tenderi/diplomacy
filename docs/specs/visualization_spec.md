@@ -54,7 +54,7 @@ attacker's arrow, not on the defender; a dislodgement is marked on the unit disl
   stock 1.4em italic serif names are ~4px tall and touch in the crowded west. The variant
   redraws the name layer upright bold sans-serif at 44 units with a white halo, and nudges
   the labels that would still come within a CSS pixel of another (`phone_labels.NUDGES`;
-  `tests/test_phone_labels.py` rasterizes every label and fails on any touching pair at 390px).
+  `tests/test_phone_labels.py` rasterizes every label and fails on any touching pair at 390px, on a label that leaves its own province, or on one that covers a supply-centre dot).
   Units, arrows and the footer are unchanged, and the default render is byte-identical.
 - **Dislodged unit** (on a retreat board): the same token with a red ring, drawn at its
   province's `DISLODGED_UNIT` position — a spot clear of the province's own unit and of every

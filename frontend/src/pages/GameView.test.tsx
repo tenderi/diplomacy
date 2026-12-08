@@ -1567,6 +1567,23 @@ describe('GameView — results panel (E4)', () => {
       expect((within(screen.getByRole('dialog')).getAllByRole('img')[0] as HTMLImageElement).src).toBe('blob:orders-2')
     })
 
+    it('revokes the blob URL of the pending-orders map when its sibling fetch fails', async () => {
+      const base = stubFetchActive(activeMovementState, francePlayers)
+      vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+        if (String(url).endsWith('/map/orders')) return Promise.resolve(new Response('', { status: 500 }))
+        return base(url, init)
+      }))
+      vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query === '(max-width: 639px)' })))
+      URL.createObjectURL = vi.fn(() => 'blob:half')
+      URL.revokeObjectURL = vi.fn()
+      const { container } = renderGame()
+      await inlineMap(container)
+      fireEvent.click(within(container).getByRole('button', { name: 'My pending orders' }))
+      expect(await within(container).findByRole('alert')).toHaveTextContent('This map could not be loaded')
+      expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:half')
+    })
+
     it('requests the default render on a wide screen', async () => {
       vi.stubGlobal('fetch', stubFetchActive(activeMovementState, francePlayers))
       vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })))

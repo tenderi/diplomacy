@@ -541,34 +541,36 @@ export default function GameView() {
     }
     // Pending orders are secret: the server draws only the caller's own, so the
     // image needs the Bearer token, which a plain <img src> would not send.
-    let objectUrl: string | null = null
-    let fullObjectUrl: string | null = null
+    const made: string[] = []
     let cancelled = false
     const phone = isPhoneWidth()
+    // Every blob URL made is tracked here, so a cancelled effect or a half-failed pair
+    // revokes them all instead of leaking the ones nobody will show.
     const fetchBlob = async (path: string): Promise<string> => {
       const res = await apiFetch(path)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      return URL.createObjectURL(await res.blob())
+      const url = URL.createObjectURL(await res.blob())
+      made.push(url)
+      return url
     }
+    const revokeAll = () => made.splice(0).forEach((u) => URL.revokeObjectURL(u))
     Promise.all([
       fetchBlob(`/games/${gameId}/map/orders${phone ? '?variant=phone' : ''}`),
       phone ? fetchBlob(`/games/${gameId}/map/orders`) : Promise.resolve(null),
     ])
       .then(([inline, full]) => {
-        objectUrl = inline
-        fullObjectUrl = full
-        if (cancelled) return
+        if (cancelled) return revokeAll()
         setMapUrl(inline)
         setMapFullUrl(full)
         setMapUrlMode('orders')
       })
       .catch(() => {
+        revokeAll()
         if (!cancelled) setMapFailed(true)
       })
     return () => {
       cancelled = true
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
-      if (fullObjectUrl) URL.revokeObjectURL(fullObjectUrl)
+      revokeAll()
     }
   }, [gameId, state?.phase, mapMode])
 
@@ -771,8 +773,10 @@ export default function GameView() {
       setJoinPower('')
       setJoinPassword('')
       load()
-      setMapUrl(`${API_BASE}/games/${gameId}/map?t=${Date.now()}`)
-      setMapFullUrl(null)
+      const url = `${API_BASE}/games/${gameId}/map?t=${Date.now()}`
+      const phone = isPhoneWidth()
+      setMapUrl(phone ? `${url}&variant=phone` : url)
+      setMapFullUrl(phone ? url : null)
     } catch (e) {
       setJoinError(describeActionError(e, 'Join failed'))
     } finally {

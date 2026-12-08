@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import itertools
+import re
 import xml.etree.ElementTree as ET
 from io import BytesIO
 from pathlib import Path
@@ -12,12 +13,21 @@ from pathlib import Path
 import cairosvg
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from rendering import board
-from rendering.board import _LABEL_LAYER, MapVariant, label_layer_svg, render_board_png
+from rendering.board import (
+    _LABEL_LAYER,
+    MapVariant,
+    _get_cached_svg_data,
+    _resolve_existing_svg,
+    label_layer_svg,
+    render_board_png,
+    supply_centre_positions,
+)
 from rendering.cache import _map_cache
-from rendering.phone_labels import MAP_WIDTH, PHONE_WIDTH
+from rendering.phone_labels import MAP_WIDTH, NUDGES, PHONE_WIDTH
+from rendering.svg_paths import _SVG_ALIASES, _extract_polygon_points_from_path
 
 pytestmark = pytest.mark.map
 
@@ -108,3 +118,60 @@ def test_default_label_layer_is_untouched() -> None:
     assert label_layer_svg(SVG) == label_layer_svg(SVG, "default")
     assert b"italic" in label_layer_svg(SVG)
     assert b"italic" not in label_layer_svg(SVG, "phone")
+
+
+def _province_masks() -> dict[str, np.ndarray]:
+    """Each province's filled shape (every sub-path of its ``<path>``) as a boolean mask."""
+    root = _get_cached_svg_data(_resolve_existing_svg(SVG))[0].getroot()
+    masks: dict[str, np.ndarray] = {}
+    for path in root.iter("{http://www.w3.org/2000/svg}path"):
+        ident, data = path.get("id"), path.get("d")
+        if not ident or not data:
+            continue
+        name = _SVG_ALIASES.get(ident.lstrip("_").upper(), ident.lstrip("_").upper())
+        if name in masks and not ident.startswith("_"):
+            continue
+        mask = Image.new("L", (MAP_WIDTH, 1360), 0)
+        draw = ImageDraw.Draw(mask)
+        for sub in re.split(r"(?=M)", data):
+            points = _extract_polygon_points_from_path(sub, 195, 170) if sub.strip() else None
+            if points:
+                draw.polygon(points, fill=255)
+        masks[name] = np.array(mask) > 0
+    return masks
+
+
+def _center_in(mask: np.ndarray, box: Box) -> bool:
+    return bool(mask[int((box[1] + box[3]) / 2), int((box[0] + box[2]) / 2)])
+
+
+def test_nudged_labels_stay_on_their_province() -> None:
+    """A label whose province held its centre before the nudge still does after it: WAL
+    must not drift onto Liverpool's side of the border."""
+    masks = _province_masks()
+    moved = _label_boxes("phone")
+    checked = 0
+    for name, (dx, dy) in NUDGES.items():
+        box = moved[name]
+        home = (box[0] - dx, box[1] - dy, box[2] - dx, box[3] - dy)
+        if name in masks and _center_in(masks[name], home):
+            checked += 1
+            assert _center_in(masks[name], box), name
+    assert checked >= 20
+
+
+def test_no_phone_label_covers_a_supply_centre_dot() -> None:
+    boxes = _label_boxes("phone")
+    covered = [
+        (name, province)
+        for name, (x0, y0, x1, y1) in boxes.items()
+        for province, (x, y) in supply_centre_positions(SVG).items()
+        if x0 <= x <= x1 and y0 <= y <= y1
+    ]
+    assert covered == []
+
+
+def test_the_province_check_can_fail() -> None:
+    masks = _province_masks()
+    wal = masks["WAL"]
+    assert _center_in(wal, (0.0, 0.0, 10.0, 10.0)) is False

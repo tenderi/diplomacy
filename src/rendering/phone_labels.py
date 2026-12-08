@@ -21,18 +21,20 @@ HALO_WIDTH = 3
 FONT_FAMILY = "sans-serif"
 
 #: Per-province (dx, dy) in SVG units, found by pushing apart every pair of label boxes
-#: (halo included) that came within one CSS px at PHONE_WIDTH.
+#: (halo included) that came within one CSS px at PHONE_WIDTH, then searched (a coordinate
+#: descent over a +-56 unit grid, restarted from random offsets) so that no label covers a
+#: supply-centre dot and a label whose province held its centre stays on that province.
 NUDGES: dict[str, tuple[float, float]] = {
-    "ADR": (0.0, -12.1), "ALB": (15.6, -1.2), "APU": (-17.0, 4.9), "BAL": (0.0, 1.3),
-    "BEL": (19.7, 6.9), "BER": (0.0, -9.3), "BRE": (0.0, -13.6), "BUL": (1.4, 13.8),
-    "BUR": (0.0, 25.8), "CLY": (-12.8, 0.0), "EDI": (12.8, -6.3), "ENG": (-9.8, 0.7),
-    "GAS": (0.0, 13.5), "GRE": (0.0, 17.4), "HOL": (-4.5, -18.9), "KIE": (7.5, 9.3),
-    "LON": (-3.1, -16.1), "MAR": (0.0, 23.7), "MUN": (0.0, -10.6), "NAP": (9.8, 0.0),
-    "NTH": (0.0, 6.3), "NWY": (-17.8, 0.0), "PAR": (0.0, 5.0), "PIC": (-9.9, 5.5),
-    "PIE": (0.0, 24.6), "ROM": (0.0, 2.8), "RUH": (0.0, -7.5), "SER": (0.0, -22.8),
-    "SKA": (0.0, -1.3), "SWE": (17.8, 0.0), "SWI": (0.0, -17.8), "TRI": (10.8, 0.0),
-    "TUS": (0.0, -2.8), "TYR": (0.0, 14.8), "TYS": (-9.8, 0.0), "VEN": (-10.8, 33.7),
-    "WAL": (0.0, -44.9), "YOR": (0.0, -24.7),
+    "ADR": (-4.0, -18.0), "ALB": (0.0, 36.0), "APU": (0.0, -4.0), "BAL": (2.0, 0.0),
+    "BEL": (10.0, 34.0), "BER": (26.0, -8.0), "BUL": (54.0, 0.0), "EDI": (26.0, 0.0),
+    "ENG": (-10.0, 2.0), "GRE": (28.0, 0.0), "HOL": (0.0, -10.0), "KIE": (14.0, 12.0),
+    "LON": (34.0, -40.0), "MAR": (0.0, 6.0), "MUN": (-18.0, 0.0), "NTH": (0.0, 14.0),
+    "NWY": (-8.0, 0.0), "PAR": (52.0, -22.0), "PIC": (-20.0, 14.0), "PIE": (0.0, 8.0),
+    "POR": (0.0, 24.0), "ROM": (0.0, 12.0), "RUH": (32.0, -2.0), "RUM": (-20.0, 0.0),
+    "SER": (-10.0, 0.0), "SIL": (0.0, 4.0), "SKA": (0.0, -8.0), "SMY": (8.0, 0.0),
+    "SWE": (28.0, 0.0), "SWI": (-8.0, -2.0), "TRI": (22.0, 12.0), "TUS": (0.0, -12.0),
+    "TYR": (28.0, 0.0), "TYS": (-20.0, 0.0), "VEN": (-18.0, 56.0), "VIE": (8.0, 14.0),
+    "WAL": (-16.0, 0.0), "WAR": (0.0, 12.0), "YOR": (0.0, -34.0),
 }
 
 _SVG = "{http://www.w3.org/2000/svg}"
