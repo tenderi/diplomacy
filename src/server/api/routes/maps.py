@@ -19,6 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from ..shared import db_service, game_service, is_bot_secret, resolve_turn
 from .auth import get_current_user_optional, http_bearer, require_bot_or_game_member, require_bot_secret
+from rendering.board import MapVariant
 from rendering.map import Map
 from rendering.order_overlay import orders_by_power_to_viz, resolution_dict_to_viz, standoff_provinces
 from rendering.view_adapter import phase_info, retreat_options_for_render, svg_path_for_map_name, units_for_render
@@ -142,8 +143,9 @@ def get_map_preview_png(map_name: str) -> Response:
 
 
 @router.get("/games/{game_id}/map", response_class=Response)
-def get_game_map_png(game_id: str) -> Response:
-    """Return the current game state as a PNG map."""
+def get_game_map_png(game_id: str, variant: MapVariant = "default") -> Response:
+    """Return the current game state as a PNG map. ``variant=phone`` swaps the province
+    labels for the larger set that stays legible at phone width (``rendering.phone_labels``)."""
     view = game_service.view(game_id)
     if view is None:
         raise HTTPException(status_code=404, detail="Game not found")
@@ -154,6 +156,7 @@ def get_game_map_png(game_id: str) -> Response:
         phase_info=phase_info(view, _turn_of(game_id)),
         supply_center_control=dict(view["ownership"]),
         retreat_options=retreat_options_for_render(view),
+        variant=variant,
     )
     return Response(content=img_bytes, media_type="image/png")
 
@@ -193,6 +196,7 @@ def _own_pending_orders(
 def get_game_orders_map_png(
     game_id: str,
     telegram_id: Optional[str] = None,
+    variant: MapVariant = "default",
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(http_bearer),
     x_bot_secret: Optional[str] = Header(None),
 ) -> Response:
@@ -221,6 +225,7 @@ def get_game_orders_map_png(
         order_viz,
         phase_info=phase_info(view, _turn_of(game_id)),
         supply_center_control=dict(view["ownership"]),
+        variant=variant,
     )
     return Response(content=img_bytes, media_type="image/png")
 
@@ -243,7 +248,7 @@ def _turn_board(game_id: str, row: Any, turn: int) -> Dict[str, Any]:
     raise HTTPException(status_code=404, detail="No board recorded for the start of this turn.")
 
 
-def _render_turn(board: Dict[str, Any], resolution: Dict[str, Any], turn: int) -> bytes:
+def _render_turn(board: Dict[str, Any], resolution: Dict[str, Any], turn: int, variant: MapVariant = "default") -> bytes:
     """A processed turn's orders, each drawn with its outcome, on ``board``."""
     return Map.render_board_png_resolution(
         svg_path_for_map_name(board["map_name"]),
@@ -252,11 +257,12 @@ def _render_turn(board: Dict[str, Any], resolution: Dict[str, Any], turn: int) -
         {"conflicts": [{"province": prov, "result": "standoff"} for prov in standoff_provinces(resolution)]},
         phase_info=phase_info(board, turn),
         supply_center_control=dict(board["ownership"]),
+        variant=variant,
     )
 
 
 @router.get("/games/{game_id}/map/resolution", response_class=Response)
-def get_game_resolution_map_png(game_id: str) -> Response:
+def get_game_resolution_map_png(game_id: str, variant: MapVariant = "default") -> Response:
     """Stream the picture of the last processed turn: its orders, each drawn with its
     outcome, on the board they were given on -- the same picture as
     ``/map/turn/{turn}/orders`` for that turn.
@@ -278,9 +284,12 @@ def get_game_resolution_map_png(game_id: str) -> Response:
             phase_info=phase_info(view, _turn_of(game_id)),
             supply_center_control=dict(view["ownership"]),
             retreat_options=retreat_options_for_render(view),
+            variant=variant,
         )
     else:
-        img_bytes = _render_turn(_turn_board(game_id, row, turn), game_service.resolution_history(game_id)[str(turn)], turn)
+        img_bytes = _render_turn(
+            _turn_board(game_id, row, turn), game_service.resolution_history(game_id)[str(turn)], turn, variant
+        )
     return Response(content=img_bytes, media_type="image/png")
 
 

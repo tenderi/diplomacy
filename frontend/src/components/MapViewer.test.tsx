@@ -81,6 +81,14 @@ describe('MapViewer', () => {
     expect(badge).toHaveClass('text-xs', 'px-2', 'py-1')
   })
 
+  it('opens the viewer on fullSrc, not the inline phone render', () => {
+    const phone = `${SRC}&variant=phone`
+    render(<MapViewer src={phone} fullSrc={SRC} alt="Board — S1901M" />)
+    expect(screen.getByAltText('Board — S1901M')).toHaveAttribute('src', phone)
+    fireEvent.click(screen.getByRole('button', { name: /enlarge map/i }))
+    expect(viewerImage()).toHaveAttribute('src', SRC)
+  })
+
   it('opens a labelled modal dialog showing the same image', () => {
     open()
     const dialog = screen.getByRole('dialog')

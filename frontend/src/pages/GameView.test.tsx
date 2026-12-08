@@ -1514,6 +1514,69 @@ describe('GameView — results panel (E4)', () => {
     expect(within(container).queryByText('No orders submitted yet')).toBeNull()
   })
 
+  describe('phone-width map', () => {
+    afterEach(() => vi.unstubAllGlobals())
+
+    const renderGame = () =>
+      render(
+        <MemoryRouter initialEntries={['/games/10']}>
+          <AuthContext.Provider value={mockAuth}>
+            <Routes>
+              <Route path="/games/:gameId" element={<GameView />} />
+            </Routes>
+          </AuthContext.Provider>
+        </MemoryRouter>
+      )
+    const inlineMap = async (container: HTMLElement) =>
+      waitFor(() => {
+        const el = container.querySelector('[data-testid="map-inline"]') as HTMLImageElement | null
+        expect(el).not.toBeNull()
+        return el as HTMLImageElement
+      })
+
+    it('asks for the phone render inline on a narrow screen, and the default in the viewer', async () => {
+      vi.stubGlobal('fetch', stubFetchActive(activeMovementState, francePlayers))
+      vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query === '(max-width: 639px)' })))
+      const { container } = renderGame()
+      const img = await inlineMap(container)
+      expect(img.src).toContain('/games/10/map?')
+      expect(img.src).toContain('&variant=phone')
+      fireEvent.click(within(container).getByRole('button', { name: /enlarge map/i }))
+      const viewer = within(screen.getByRole('dialog')).getAllByRole('img')[0] as HTMLImageElement
+      expect(viewer.src).toContain('/games/10/map?')
+      expect(viewer.src).not.toContain('variant')
+    })
+
+    it('asks for the phone render of the pending-orders map too, keeping the default for the viewer', async () => {
+      const fetchMock = stubFetchActive(activeMovementState, francePlayers)
+      vi.stubGlobal('fetch', fetchMock)
+      vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query === '(max-width: 639px)' })))
+      let n = 0
+      URL.createObjectURL = vi.fn(() => `blob:orders-${++n}`)
+      URL.revokeObjectURL = vi.fn()
+      const { container } = renderGame()
+      await inlineMap(container)
+      fireEvent.click(within(container).getByRole('button', { name: 'My pending orders' }))
+      await waitFor(() =>
+        expect((container.querySelector('[data-testid="map-inline"]') as HTMLImageElement).src).toBe('blob:orders-1')
+      )
+      const urls = fetchMock.mock.calls.map(([url]) => String(url)).filter((u) => u.includes('/map/orders'))
+      expect(urls.some((u) => u.includes('/map/orders?variant=phone'))).toBe(true)
+      expect(urls.some((u) => u.endsWith('/map/orders'))).toBe(true)
+      fireEvent.click(within(container).getByRole('button', { name: /enlarge map/i }))
+      expect((within(screen.getByRole('dialog')).getAllByRole('img')[0] as HTMLImageElement).src).toBe('blob:orders-2')
+    })
+
+    it('requests the default render on a wide screen', async () => {
+      vi.stubGlobal('fetch', stubFetchActive(activeMovementState, francePlayers))
+      vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })))
+      const { container } = renderGame()
+      const img = await inlineMap(container)
+      expect(img.src).toContain('/games/10/map?')
+      expect(img.src).not.toContain('variant')
+    })
+  })
+
   it('lets the viewer switch the board image between board / own pending orders / last resolution', async () => {
     const fetchMock = stubFetchActive(activeMovementState, francePlayers)
     vi.stubGlobal('fetch', fetchMock)

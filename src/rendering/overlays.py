@@ -53,7 +53,9 @@ from .arrows import (
     trim,
 )
 from .board import (
+    MapVariant,
     _cached,
+    variant_extra,
     draw_units,
     get_dislodged_unit_coordinates,
     get_svg_province_coordinates,
@@ -466,8 +468,9 @@ def _render(
     supply_center_control: dict | None,
     color_only_supply_centers: bool,
     title: str,
+    variant: MapVariant = "default",
 ) -> Image.Image:
-    bg = render_base(svg_path, units, supply_center_control, color_only_supply_centers)
+    bg = render_base(svg_path, units, supply_center_control, color_only_supply_centers, variant)
     scene = build_scene(units, svg_path)
     plan = plan_orders(orders, scene, standoffs)
     with antialiased_overlay(bg) as under:
@@ -493,6 +496,7 @@ def render_board_png_orders(
     output_path: str | None = None,
     supply_center_control: dict | None = None,
     color_only_supply_centers: bool = False,
+    variant: MapVariant = "default",
 ) -> bytes:
     """The board plus every submitted order, before adjudication: every order is
     drawn as given, whatever result its dict carries."""
@@ -505,12 +509,13 @@ def render_board_png_orders(
     cache_key = _map_cache._generate_cache_key(
         svg_path, units, phase_info, orders=pending,
         supply_center_control=supply_center_control, color_only_supply_centers=color_only_supply_centers,
+        extra=variant_extra(variant) or None,
     )
     cached = _cached(cache_key, output_path)
     if cached is not None:
         return cached
     image = _render(svg_path, units, pending, [], phase_info, supply_center_control,
-                    color_only_supply_centers, "Orders")
+                    color_only_supply_centers, "Orders", variant=variant)
     img_bytes = png_bytes(image, output_path)
     _map_cache.put(cache_key, img_bytes)
     return img_bytes
@@ -525,6 +530,7 @@ def render_board_png_resolution(
     output_path: str | None = None,
     supply_center_control: dict | None = None,
     color_only_supply_centers: bool = False,
+    variant: MapVariant = "default",
 ) -> bytes:
     """The orders of a processed turn with their outcomes, drawn on the board they
     were given on (``units`` is that board).
@@ -538,13 +544,13 @@ def render_board_png_resolution(
     cache_key = _map_cache._generate_cache_key(
         svg_path, units, phase_info, orders=orders,
         supply_center_control=supply_center_control, color_only_supply_centers=color_only_supply_centers,
-        extra={"standoffs": standoffs},
+        extra={"standoffs": standoffs, **variant_extra(variant)},
     )
     cached = _cached(cache_key, output_path)
     if cached is not None:
         return cached
     image = _render(svg_path, units, orders, standoffs, phase_info, supply_center_control,
-                    color_only_supply_centers, "Orders and results")
+                    color_only_supply_centers, "Orders and results", variant=variant)
     img_bytes = png_bytes(image, output_path)
     _map_cache.put(cache_key, img_bytes)
     return img_bytes
