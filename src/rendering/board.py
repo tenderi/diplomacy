@@ -27,6 +27,7 @@ import os
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from io import BytesIO
+from typing import Literal
 
 import cairosvg  # type: ignore
 from PIL import Image, ImageDraw, ImageFont
@@ -36,6 +37,7 @@ from engine.types import ProvinceType
 
 from .antialias import SUPERSAMPLE, antialiased_overlay
 from .cache import _map_cache
+from .phone_labels import restyle_label_layer
 from .tokens import font, paste_token, rgb, token_radius
 from .visualization_config import get_config
 
@@ -231,19 +233,41 @@ _LABEL_LAYER = "BriefLabelLayer"
 _SC_LAYER = "SupplyCenterLayer"
 #: An invisible hit-test layer, left out of every raster.
 _MOUSE_LAYER = "MouseLayer"
-_label_cache: dict[str, Image.Image] = {}
+#: ``"phone"`` swaps the province labels for the larger, nudged set of ``phone_labels``.
+MapVariant = Literal["default", "phone"]
+_label_cache: dict[tuple[str, str], Image.Image] = {}
 
 
-def _strip_layers(svg_path: str, drop: frozenset[str], keep_only: str | None = None) -> bytes:
-    """The SVG as bytes without the top-level layers in ``drop`` (or, with
-    ``keep_only``, with that one layer and the shared ``<defs>`` alone)."""
+def variant_extra(variant: MapVariant) -> dict[str, str]:
+    """The cache-key part for a variant: empty for the default, so its keys are unchanged."""
+    return {} if variant == "default" else {"variant": variant}
+
+
+def label_layer_svg(svg_path: str, variant: MapVariant = "default") -> bytes:
+    """The province-label layer alone (plus the shared ``<defs>``) as SVG bytes."""
+    root = _stripped_root(svg_path, frozenset(), keep_only=_LABEL_LAYER)
+    if variant != "default":
+        for child in root:
+            if child.attrib.get("id") == _LABEL_LAYER:
+                restyle_label_layer(child)
+    return ET.tostring(root)
+
+
+def _stripped_root(svg_path: str, drop: frozenset[str], keep_only: str | None = None) -> ET.Element:
+    """The SVG's root without the top-level layers in ``drop`` (or, with ``keep_only``,
+    with that one layer and the shared ``<defs>`` alone)."""
     root = copy.deepcopy(_get_cached_svg_data(svg_path)[0].getroot())
     for child in list(root):
         layer = child.attrib.get("id", "")
         tag = child.tag.rsplit("}", 1)[-1]
         if layer in drop or layer == _MOUSE_LAYER or (keep_only and tag != "defs" and layer != keep_only):
             root.remove(child)
-    return ET.tostring(root)
+    return root
+
+
+def _strip_layers(svg_path: str, drop: frozenset[str], keep_only: str | None = None) -> bytes:
+    """``_stripped_root`` as SVG bytes."""
+    return ET.tostring(_stripped_root(svg_path, drop, keep_only))
 
 
 def _rasterize(data: bytes) -> Image.Image:
@@ -253,11 +277,12 @@ def _rasterize(data: bytes) -> Image.Image:
     return Image.open(BytesIO(png)).convert("RGBA")  # type: ignore
 
 
-def _label_raster(svg_path: str) -> Image.Image:
+def _label_raster(svg_path: str, variant: MapVariant = "default") -> Image.Image:
     """The province names alone on a transparent canvas (constant, so cached)."""
-    if svg_path not in _label_cache:
-        _label_cache[svg_path] = _rasterize(_strip_layers(svg_path, frozenset(), keep_only=_LABEL_LAYER))
-    return _label_cache[svg_path]
+    key = (svg_path, variant)
+    if key not in _label_cache:
+        _label_cache[key] = _rasterize(label_layer_svg(svg_path, variant))
+    return _label_cache[key]
 
 
 def supply_centre_positions(svg_path: str) -> dict[str, tuple[float, float]]:
@@ -306,6 +331,7 @@ def render_base(
     units: dict[str, list[str]],
     supply_center_control: dict | None = None,
     color_only_supply_centers: bool = False,
+    variant: MapVariant = "default",
 ) -> Image.Image:
     """Layer 1: the rasterized map with provinces tinted by owner and occupant,
     then the province names and supply-centre markers drawn over the tint."""
@@ -323,7 +349,7 @@ def render_base(
             bg, units, _get_power_colors_dict(), svg_path, supply_center_control, None,
             color_only_supply_centers, supply_centers_set,
         )
-    bg.alpha_composite(_label_raster(svg_path))
+    bg.alpha_composite(_label_raster(svg_path, variant))
     draw_supply_centres(bg, svg_path, supply_center_control)
     return bg
 
@@ -356,6 +382,7 @@ def render_board_png(
     supply_center_control: dict | None = None,
     color_only_supply_centers: bool = False,
     retreat_options: dict[str, list[str]] | None = None,
+    variant: MapVariant = "default",
 ) -> bytes:
     """The board: provinces, units, dislodged units with their retreat options,
     and the footer (phase and the powers on the board)."""
@@ -366,13 +393,13 @@ def render_board_png(
     cache_key = _map_cache._generate_cache_key(
         svg_path, units, phase_info,
         supply_center_control=supply_center_control, color_only_supply_centers=color_only_supply_centers,
-        extra={"retreat_options": retreat_options},
+        extra={"retreat_options": retreat_options, **variant_extra(variant)},
     )
     cached = _cached(cache_key, output_path)
     if cached is not None:
         return cached
 
-    bg = render_base(svg_path, units, supply_center_control, color_only_supply_centers)
+    bg = render_base(svg_path, units, supply_center_control, color_only_supply_centers, variant)
     placed = place_units(units, svg_path)
     legend_keys: set[str] = set()
     if retreat_options:

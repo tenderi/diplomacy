@@ -357,6 +357,31 @@ class TestGetGameMapPngLive:
         assert resp.content[:8] == _PNG_MAGIC
         assert len(resp.content) > _NONTRIVIAL_PNG_BYTES
 
+    def test_phone_variant_reaches_the_renderer(self, client):
+        game_id = _create_game(client, _register_and_login(client, "phonemap"))
+        default = client.get(f"/games/{game_id}/map")
+        phone = client.get(f"/games/{game_id}/map?variant=phone")
+        assert phone.status_code == 200, phone.text
+        assert phone.content[:8] == _PNG_MAGIC
+        assert phone.content != default.content
+        assert client.get(f"/games/{game_id}/map").content == default.content
+        # The resolution route (no turn processed yet: the live board) takes it too.
+        res = client.get(f"/games/{game_id}/map/resolution")
+        res_phone = client.get(f"/games/{game_id}/map/resolution?variant=phone")
+        assert res_phone.content != res.content
+
+    def test_unknown_variant_is_422(self, client):
+        game_id = _create_game(client, _register_and_login(client, "badvariant"))
+        assert client.get(f"/games/{game_id}/map?variant=huge").status_code == 422
+
+    def test_variant_is_passed_to_the_orders_renderer(self, client):
+        headers = _register_and_login(client, "phoneorders")
+        game_id = _create_game(client, headers)
+        with patch("server.api.routes.maps._own_pending_orders", return_value={}), \
+                patch("server.api.routes.maps.Map.render_board_png_orders", return_value=b"png") as render:
+            client.get(f"/games/{game_id}/map/orders?variant=phone", headers=headers)
+        assert render.call_args.kwargs["variant"] == "phone"
+
     def test_retreat_phase_returns_png_that_differs_from_movement(self, client):
         from engine.serialization import state_to_dict
         from engine.types import GameState, Location, PhaseType, Season, Unit, UnitKind

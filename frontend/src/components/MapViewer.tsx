@@ -57,15 +57,25 @@ function zoomAbout(t: Transform, factor: number, px: number, py: number): Transf
   }
 }
 
+/** True on a phone-width screen (Tailwind's `sm` breakpoint, 640px): the inline map asks
+ * for the phone render there. jsdom has no `matchMedia`, so it reads false in tests. */
+export function isPhoneWidth(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    && window.matchMedia('(max-width: 639px)').matches
+}
+
 export interface MapViewerProps {
   /** Map PNG URL. */
   src: string
+  /** What the full-screen viewer loads, when it should differ from the inline `src`
+   * (the inline map may be a phone-width render with larger labels). Defaults to `src`. */
+  fullSrc?: string
   /** Describes the map for both the inline image and the dialog (e.g. "Board, S1901M"). */
   alt: string
   className?: string
 }
 
-export default function MapViewer({ src, alt, className }: MapViewerProps) {
+export default function MapViewer({ src, fullSrc, alt, className }: MapViewerProps) {
   const [open, setOpen] = useState(false)
 
   return (
@@ -99,7 +109,7 @@ export default function MapViewer({ src, alt, className }: MapViewerProps) {
           Tap to enlarge
         </span>
       </button>
-      {open && <MapLightbox src={src} alt={alt} onClose={() => setOpen(false)} />}
+      {open && <MapLightbox src={fullSrc ?? src} alt={alt} onClose={() => setOpen(false)} />}
     </>
   )
 }

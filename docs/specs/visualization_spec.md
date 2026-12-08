@@ -50,6 +50,12 @@ attacker's arrow, not on the defender; a dislodgement is marked on the unit disl
   token. Liverpool, Naples and Rome are too narrow for that and settle for a token that
   overlaps their coast by a few pixels. A name that a token would cover (Denmark,
   Edinburgh, Albania…) is set in the small label size and moved beside its province.
+- **Phone variant** (`?variant=phone`): the board shown at ~390 CSS px is 0.21x, where the
+  stock 1.4em italic serif names are ~4px tall and touch in the crowded west. The variant
+  redraws the name layer upright bold sans-serif at 44 units with a white halo, and nudges
+  the labels that would still come within a CSS pixel of another (`phone_labels.NUDGES`;
+  `tests/test_phone_labels.py` rasterizes every label and fails on any touching pair at 390px, on a label that leaves its own province, or on one that covers a supply-centre dot).
+  Units, arrows and the footer are unchanged, and the default render is byte-identical.
 - **Dislodged unit** (on a retreat board): the same token with a red ring, drawn at its
   province's `DISLODGED_UNIT` position — a spot clear of the province's own unit and of every
   neighbour's (`maps/place_dislodged_anchors.py` derives them from the rendered map) — and

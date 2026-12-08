@@ -485,6 +485,14 @@ from a browser; both routes are kept for existing server-side callers):
   turn's* orders, coloured by `ResultCode`, plus standoff markers (plain board if no
   turn has been processed yet).
 
+`GET /games/{id}/map`, `.../map/orders` and `.../map/resolution` take an optional
+`variant` query parameter: `default` (the stock render) or `phone`, which swaps the baked-in
+province labels for larger upright bold sans-serif ones with a white halo and a nudge for the
+crowded ones (`src/rendering/phone_labels.py`), chosen so that no two labels touch at 390 CSS
+px; any other value is a 422. The variant is part of the render cache key (the default's key
+is unchanged). The web game page's inline map requests it below 640px and its full-screen
+viewer, like the bot, uses the default.
+
 Both return `image/png` bytes with the same 404-on-missing-game behavior as `GET
 .../map`, and lean on `Map.render_board_png*`'s own disk-backed byte cache rather
 than a second caching layer (see `get_map_preview_png`'s docstring in `maps.py`).

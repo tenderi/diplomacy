@@ -11,7 +11,7 @@ import {
 import { NicknameForm } from '@/components/NicknameForm'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
-import MapViewer from '@/components/MapViewer'
+import MapViewer, { isPhoneWidth } from '@/components/MapViewer'
 import { TelegramGroupCard } from '@/components/TelegramGroupCard'
 import { Textarea } from '@/components/ui/textarea'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -307,6 +307,9 @@ export default function GameView() {
   /** Which map mode `mapUrl` shows: the pending-orders image arrives later than the mode
    * switch, and until then the old mode's image must not sit under the new title. */
   const [mapUrlMode, setMapUrlMode] = useState<MapMode | null>(null)
+  /** The default render of the same map, for the full-screen viewer, when `mapUrl` is the
+   * phone variant (larger labels); null when `mapUrl` already is the default render. */
+  const [mapFullUrl, setMapFullUrl] = useState<string | null>(null)
   /** The pending-orders map could not be fetched. */
   const [mapFailed, setMapFailed] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -529,29 +532,45 @@ export default function GameView() {
     setMapFailed(false)
     if (mapMode !== 'orders') {
       const suffix = mapMode === 'board' ? '' : `/${mapMode}`
-      setMapUrl(`${API_BASE}/games/${gameId}/map${suffix}?t=${Date.now()}`)
+      const url = `${API_BASE}/games/${gameId}/map${suffix}?t=${Date.now()}`
+      const phone = isPhoneWidth()
+      setMapUrl(phone ? `${url}&variant=phone` : url)
+      setMapFullUrl(phone ? url : null)
       setMapUrlMode(mapMode)
       return
     }
     // Pending orders are secret: the server draws only the caller's own, so the
     // image needs the Bearer token, which a plain <img src> would not send.
-    let objectUrl: string | null = null
+    const made: string[] = []
     let cancelled = false
-    apiFetch(`/games/${gameId}/map/orders`)
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const blob = await res.blob()
-        if (cancelled) return
-        objectUrl = URL.createObjectURL(blob)
-        setMapUrl(objectUrl)
+    const phone = isPhoneWidth()
+    // Every blob URL made is tracked here, so a cancelled effect or a half-failed pair
+    // revokes them all instead of leaking the ones nobody will show.
+    const fetchBlob = async (path: string): Promise<string> => {
+      const res = await apiFetch(path)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const url = URL.createObjectURL(await res.blob())
+      made.push(url)
+      return url
+    }
+    const revokeAll = () => made.splice(0).forEach((u) => URL.revokeObjectURL(u))
+    Promise.all([
+      fetchBlob(`/games/${gameId}/map/orders${phone ? '?variant=phone' : ''}`),
+      phone ? fetchBlob(`/games/${gameId}/map/orders`) : Promise.resolve(null),
+    ])
+      .then(([inline, full]) => {
+        if (cancelled) return revokeAll()
+        setMapUrl(inline)
+        setMapFullUrl(full)
         setMapUrlMode('orders')
       })
       .catch(() => {
+        revokeAll()
         if (!cancelled) setMapFailed(true)
       })
     return () => {
       cancelled = true
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
+      revokeAll()
     }
   }, [gameId, state?.phase, mapMode])
 
@@ -754,7 +773,10 @@ export default function GameView() {
       setJoinPower('')
       setJoinPassword('')
       load()
-      setMapUrl(`${API_BASE}/games/${gameId}/map?t=${Date.now()}`)
+      const url = `${API_BASE}/games/${gameId}/map?t=${Date.now()}`
+      const phone = isPhoneWidth()
+      setMapUrl(phone ? `${url}&variant=phone` : url)
+      setMapFullUrl(phone ? url : null)
     } catch (e) {
       setJoinError(describeActionError(e, 'Join failed'))
     } finally {
@@ -1370,7 +1392,7 @@ export default function GameView() {
                 : 'Loading the map…'}
             </p>
           ) : (
-            <MapViewer src={mapUrl} alt={`${MAP_MODE_LABELS[mapMode]} — ${state.phase}`} />
+            <MapViewer src={mapUrl} fullSrc={mapFullUrl ?? undefined} alt={`${MAP_MODE_LABELS[mapMode]} — ${state.phase}`} />
           )}
         </div>
       )}
