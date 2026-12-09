@@ -367,3 +367,13 @@ class TestTheLastPowerStandingWins:
         assert game is not None
         assert (game.state.status, game.state.winners) == (GameStatus.COMPLETED, frozenset())
         assert [u for u in game.state.units if u.power == "GERMANY"] == []
+
+
+def test_conceding_as_a_conquered_power_does_not_say_it_conceded(client: TestClient) -> None:
+    game_id, seats = _game(client, ["FRANCE", "GERMANY", "ITALY"])
+    fill_with_dummies(game_id)
+    r = client.post(f"/games/{game_id}/concede", json=_as(seats["FRANCE"], power="FRANCE"))
+    assert r.status_code == 200, r.text
+    with patch.object(game_service, "resolution_history", return_value={"3": {"eliminated": ["FRANCE"]}}):
+        r = client.post(f"/games/{game_id}/concede", json=_as(seats["FRANCE"], power="FRANCE"))
+    assert (r.status_code, r.json()["detail"]) == (409, "FRANCE has been eliminated; there is nothing to concede.")

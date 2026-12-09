@@ -596,7 +596,7 @@ are refused (`ENGLAND has 1 build; 2 builds/waives submitted`). When orders are 
 (`merge=true`, every bot path) the stored ones are trimmed to make room for the new ones —
 stored waives first, then the oldest — so the stored list never exceeds the count: a
 `WAIVE` sent after `BUILD F KIE` replaces it, as a build sent after a waive does. The
-player is told (`POST /games/set_orders` with no order in it is a 400; `GET /games/{id}/legal_orders/{power}` for a name that is not a power is a 400 naming the powers): each `POST /games/set_orders` result is
+player is told (`POST /games/set_orders` with no order in it is a 400; `GET /games/{id}/legal_orders/{power}` for a name that is not a power is a 400 naming the powers; its response carries `eliminated`, true for a power out of a game still being played, which the bot reads to say "POWER has been eliminated from this game" and to drop its Concede and wait buttons): each `POST /games/set_orders` result is
 `{order, success, error, replaced, note, superseded_by, stored, notes}`, where `stored` is the canonical
 form kept for an accepted order (`F SPA R POR` -> `F SPA/SC R POR`; `null` when refused or superseded) and the
 bot echoes it in place of the typed text, and `replaced` lists the stored orders that

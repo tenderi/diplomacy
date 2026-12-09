@@ -831,7 +831,7 @@ the bot's `/draw` reply and the vote announcement repeat.
 
 **An eliminated power has left the game** (it conceded, or lost its last unit and centre;
 `GameService.is_eliminated`, false once the game has ended). While the game goes on it
-cannot concede again (409 `FRANCE has already conceded`, not announced a second time), submit
+cannot concede again (409 `FRANCE has already conceded`, or `FRANCE has been eliminated; there is nothing to concede.` for a power the adjudicator conquered; not announced a second time), submit
 orders (409 `... has been eliminated from game N; it can no longer submit orders`), vote
 on a draw (409 `... has been eliminated from game N; it cannot vote on a draw`), send
 private or broadcast press or a channel broadcast (409 `... it can no longer send

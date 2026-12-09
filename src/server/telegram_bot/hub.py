@@ -41,7 +41,7 @@ from .games import (
     vote_deadline, withdraw_deadline, _format_proposal,
 )
 from .messages import recent_messages_text, send_diplomatic_message
-from .utils import ending_outcome, game_end_line, game_over_note, lobby_text, phase_label
+from .utils import eliminated_note, ending_outcome, game_end_line, game_over_note, lobby_text, phase_label
 from .orders import (
     unordered_fate,
     orderable_units,
@@ -156,6 +156,7 @@ def _hub_keyboard(
     game_id: str, power: str, state: dict, orders_status: Optional[dict], is_creator: bool,
     legal: Optional[dict] = None, proposal_pending: bool = False,
 ) -> InlineKeyboardMarkup:
+    out = bool((legal or {}).get("eliminated"))
     if str(state.get("status", "")).upper() in _ENDED:
         return InlineKeyboardMarkup([
             [_btn("🗺 Final map", game_id, "map"), _btn("📜 Order history", game_id, "hist")],
@@ -168,14 +169,15 @@ def _hub_keyboard(
         [_btn("📋 My orders", game_id, "view"), _btn("🗺 Map", game_id, "map")],
         [_btn("💬 Messages", game_id, "msgs"), _btn("⏰ Deadline (vote pending)" if proposal_pending else "⏰ Deadline", game_id, "dl")],
     ]
-    if orders_status and orders_status.get("auto_process") and not lobby_text(game_id, orders_status):
+    if not out and orders_status and orders_status.get("auto_process") and not lobby_text(game_id, orders_status):
         if power in (orders_status.get("waiting") or []):
             rows.append([_btn("✅ I'm ready (let the turn run)", game_id, "rd")])
         else:
             rows.append([_btn("✋ Wait for me before processing", game_id, "nr")])
     if is_creator:
         rows.append([_btn("⚙️ Process turn now", game_id, "pt", (orders_status or {}).get("phase") or None)])
-    rows.append([_btn("🏳️ Concede", game_id, "cd")])
+    if not out:
+        rows.append([_btn("🏳️ Concede", game_id, "cd")])
     rows.append([_btn("🔄 Refresh", game_id, "hub"), InlineKeyboardButton("⬅️ All games", callback_data="my_games")])
     return InlineKeyboardMarkup(rows)
 
@@ -205,7 +207,9 @@ async def show_hub(send: Sender, user_id: str, game_id: str) -> None:
             legal = api_get(f"/games/{game_id}/legal_orders/{power}")
         except requests.RequestException:
             legal = None
-        if legal and legal.get("phase_type") == "ADJUSTMENT":
+        if legal and legal.get("eliminated"):
+            text += "\n" + eliminated_note(power)
+        elif legal and legal.get("phase_type") == "ADJUSTMENT":
             try:
                 mine = api_get(f"/games/{game_id}/orders/{power}", telegram_id=user_id) or {}
             except requests.RequestException:
