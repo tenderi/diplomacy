@@ -40,8 +40,10 @@ def _legacy_state_dict(game_id: str) -> Optional[Dict[str, Any]]:
     """
     v = game_service.view(game_id)
     pending = game_service.pending_orders_view(game_id)
-    if v is None or pending is None:
+    status = game_service.orders_status(game_id)
+    if v is None or pending is None or status is None:
         return None
+    out = game_service.eliminated_powers(game_id)
     sc_by_power: Dict[str, list] = {p: [] for p in _ALL_POWERS}
     for prov, owner in v["ownership"].items():
         sc_by_power.setdefault(owner, []).append(prov)
@@ -52,6 +54,15 @@ def _legacy_state_dict(game_id: str) -> Optional[Dict[str, Any]]:
              "is_dislodged": False, "dislodged_by": None}
             for u in us
         ]
+    def order_status(p: str) -> str:
+        """Where ``p`` stands this phase, from ``orders_status`` (submitted / missing /
+        nothing_to_do) plus ``eliminated`` for a power that is out (conceded included)."""
+        if p in out:
+            return "eliminated"
+        if p in status["submitted"]:
+            return "submitted"
+        return "missing" if p in status["missing"] else "nothing_to_do"
+
     return {
         "game_id": game_id,
         "current_year": v["year"],
@@ -62,7 +73,8 @@ def _legacy_state_dict(game_id: str) -> Optional[Dict[str, Any]]:
         "units": units_by_power,
         "powers": {
             p: {
-                "is_eliminated": not units_by_power.get(p) and not sc_by_power.get(p),
+                "is_eliminated": p in out,
+                "order_status": order_status(p),
                 "controlled_supply_centers": sc_by_power.get(p, []),
                 "orders_submitted": bool(pending.get(p)),
                 "is_active": True,
