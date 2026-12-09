@@ -70,6 +70,23 @@ async def test_not_sub_drops_the_cached_state() -> None:
     assert len(_response_cache.cache) == 0
 
 
+async def test_cancelling_one_order_drops_the_cached_state_and_a_rejected_cancel_does_not() -> None:
+    client = TestClient(app)
+    game_id, _users = _seeded_game(client)
+    session = _wired_seat(game_id, "FRANCE")
+    par = _paren(*_paren(t.FRA, t.AMY, t.PAR), t.HLD)
+    await _send(session, t.SUB, *par)
+
+    _warm(client, game_id)
+    mar = _paren(*_paren(t.FRA, t.AMY, t.MAR), t.HLD)
+    await _send(session, t.NOT, *_paren(t.SUB, *mar))  # nothing pending for MAR: REJ
+    assert len(_response_cache.cache) == 1
+
+    await _send(session, t.NOT, *_paren(t.SUB, *par))
+    assert api_shared.game_service.pending_orders_parsed(game_id).get("FRANCE", []) == []
+    assert len(_response_cache.cache) == 0
+
+
 def test_the_api_wires_the_daide_listener_to_the_cache(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DIPLOMACY_DAIDE_PORT", "0")
     with TestClient(app):

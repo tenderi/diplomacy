@@ -397,6 +397,36 @@ class TestSub:
         assert service.pending_orders_view(gid)["AUSTRIA"] == ["A VIE H"]
 
 
+    async def test_not_sub_of_another_powers_order_is_rej_and_leaves_it_pending(self, service: GameService) -> None:
+        session, writer, _server, gid = _identified_session(service)
+        service.submit_orders(gid, "GERMANY", ["A BER H"])
+        ber = _unit_order_clause(t.GER, t.AMY, t.BER, t.HLD)
+
+        frames = await _dispatch(session, writer, t.NOT, t.OPEN_PAREN, t.SUB, *ber, t.CLOSE_PAREN)
+        assert frames == [[t.REJ, t.OPEN_PAREN, t.NOT, t.OPEN_PAREN, t.SUB, *ber, t.CLOSE_PAREN, t.CLOSE_PAREN]]
+        assert service.pending_orders_view(gid)["GERMANY"] == ["A BER H"]
+
+    async def test_not_sub_of_a_waive_removes_exactly_one_of_two(self, service: GameService) -> None:
+        session, writer, _server, gid = _identified_session(service)
+        # Four centres, two units, three vacant home centres: two builds owed.
+        state = GameState(
+            1901, Season.WINTER, PhaseType.ADJUSTMENT,
+            units=frozenset({
+                Unit(UnitKind.ARMY, "AUSTRIA", Location("SER")),
+                Unit(UnitKind.ARMY, "AUSTRIA", Location("GAL")),
+            }),
+            ownership={"BUD": "AUSTRIA", "VIE": "AUSTRIA", "TRI": "AUSTRIA", "SER": "AUSTRIA"},
+        )
+        service.restore_snapshot(gid, state_to_dict(state), phase_code=state.phase_name)
+        wve = [t.OPEN_PAREN, t.AUS, t.WVE, t.CLOSE_PAREN]
+        await _dispatch(session, writer, t.SUB, *wve, *wve)
+        assert service.pending_orders_view(gid)["AUSTRIA"] == ["WAIVE", "WAIVE"]
+
+        frames = await _dispatch(session, writer, t.NOT, t.OPEN_PAREN, t.SUB, *wve, t.CLOSE_PAREN)
+        assert frames == [[t.YES, t.OPEN_PAREN, t.NOT, t.OPEN_PAREN, t.SUB, *wve, t.CLOSE_PAREN, t.CLOSE_PAREN]]
+        assert service.pending_orders_view(gid)["AUSTRIA"] == ["WAIVE"]
+
+
 # ---------------------------------------------------------------------------
 # DRW / NOT(DRW)
 # ---------------------------------------------------------------------------
