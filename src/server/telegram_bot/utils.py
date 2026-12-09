@@ -73,6 +73,11 @@ def ending_outcome(how: Optional[str], winners: List[str]) -> str:
     return "no power is left, so nobody wins"
 
 
+def eliminated_note(power: object) -> str:
+    """The sentence for a power that is out of the game, conceded or conquered."""
+    return f"{power} has been eliminated from this game"
+
+
 def game_end_line(view: dict) -> Optional[str]:
     """``"Game ended: won by France"`` for a finished game's state view, else ``None``."""
     if str(view.get("status", "")).upper() != "COMPLETED":

@@ -21,6 +21,7 @@ from engine.orders.validation import validate
 from engine.types import (
     DislodgedUnit,
     GameState,
+    GameStatus,
     Location,
     PhaseType,
     ProvinceType,
@@ -788,3 +789,17 @@ class TestFleetSupportOfItsOwnConvoy:
             state, "A LON - HOL VIA", "F HEL S A LON - HOL", "F NTH C A LON - HOL"
         )
         assert code is ResultCode.OK
+
+
+def test_eliminated_flag_marks_a_power_with_no_units_and_no_centres() -> None:
+    state = _initial_movement_state()
+    assert legal_orders_for_power(_MAP, state, "TURKEY")["eliminated"] is False
+    gone = replace(
+        state,
+        units=frozenset(u for u in state.units if u.power != "TURKEY"),
+        ownership={p: o for p, o in state.ownership.items() if o != "TURKEY"},
+    )
+    assert legal_orders_for_power(_MAP, gone, "TURKEY")["eliminated"] is True
+    assert legal_orders_for_power(_MAP, gone, "FRANCE")["eliminated"] is False
+    ended = replace(gone, status=GameStatus.COMPLETED)
+    assert legal_orders_for_power(_MAP, ended, "TURKEY")["eliminated"] is False

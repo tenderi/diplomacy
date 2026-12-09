@@ -404,26 +404,6 @@ class TestProcessTurnSummary:
         assert "BUR" in text
         assert "F1901M" in text
 
-    def test_run_process_turn_reports_game_complete_with_winners(self):
-        send = AsyncMock()
-
-        def api_get_side(endpoint, *a, **kw):
-            return {
-                "phase": "F1910M",
-                "status": "COMPLETED",
-                "winners": ["FRANCE", "ENGLAND"],
-                "dislodged": [],
-                "contested": [],
-            }
-
-        with patch("server.telegram_bot.orders.api_post", return_value={"status": "ok"}), \
-             patch("server.telegram_bot.orders.api_get", side_effect=api_get_side):
-            asyncio.run(run_process_turn(send, "1"))
-
-        text = send.call_args[0][0]
-        assert "Game Complete" in text
-        assert "FRANCE" in text and "ENGLAND" in text
-
 
 # ---------------------------------------------------------------------------
 # E3e -- /processturn confirmation gate
@@ -695,3 +675,20 @@ def test_seat_lines_mark_a_power_that_is_out() -> None:
     lines = seat_lines([{"power": "FRANCE", "seated": True, "is_active": True, "out": True, "nickname": "Al"}], [])
     assert "🏳️ *FRANCE* - out (conceded or eliminated)" in lines
     assert "✅ *FRANCE* - Al" not in lines
+
+
+@pytest.mark.parametrize(
+    ("winners", "line"),
+    [
+        (["FRANCE", "ENGLAND"], "Game ended in a draw shared by France, England"),
+        (["FRANCE"], "Game ended: won by France"),
+        ([], "Game ended with no winner"),
+    ],
+)
+def test_process_turn_game_end_wording_matches_the_outcome(winners: list[str], line: str) -> None:
+    send = AsyncMock()
+    state = {"phase": "F1910M", "status": "COMPLETED", "winners": winners, "dislodged": [], "contested": []}
+    with patch("server.telegram_bot.orders.api_post", return_value={"status": "ok"}), \
+         patch("server.telegram_bot.orders.api_get", return_value=state):
+        asyncio.run(run_process_turn(send, "1"))
+    assert f"\n🏁 *Game Complete!*\n{line}\n" in send.call_args[0][0]

@@ -21,7 +21,7 @@ from telegram.ext import ContextTypes
 
 from .api_client import ApiError, api_get, api_post, api_post_reliable, queued_reply
 from .game_context import GameContextError, group_read_game, in_group, resolve_game_and_power
-from .utils import escape_markdown, game_end_line, game_over_note, lobby_text, phase_label, phase_text
+from .utils import eliminated_note, escape_markdown, game_end_line, game_over_note, lobby_text, phase_label, phase_text
 
 logger = logging.getLogger("diplomacy.telegram_bot.orders")
 
@@ -830,9 +830,7 @@ async def run_process_turn(
         lines.append("\n⚔️ *Standoffs:* " + ", ".join(contested))
 
     if status_value == "COMPLETED":
-        winners = game_state.get("winners") or []
-        winners_text = ", ".join(winners) if winners else "no one"
-        lines.append(f"\n🏁 *Game Complete!* Winners: {winners_text}")
+        lines.append(f"\n🏁 *Game Complete!*\n{escape_markdown(game_end_line(game_state) or '')}")
         lines.append("\nView the final map from the game menu.")
         buttons = [
             [InlineKeyboardButton("🗺 Final map", callback_data=f"g|{game_id}|map|n")],
@@ -945,6 +943,10 @@ async def show_unit_picker(
         data = api_get(f"/games/{game_id}/legal_orders/{power}")
     except requests.RequestException as e:
         await reply_or_edit(f"❌ Could not retrieve legal orders for game {game_id}: {escape_markdown(str(e))}")
+        return
+
+    if data.get("eliminated"):
+        await reply_or_edit(f"❌ {eliminated_note(power)}.")
         return
 
     phase_type = data.get("phase_type", "MOVEMENT")
@@ -1198,6 +1200,9 @@ async def start_order_walk(
         ended = None
     if ended:
         await send(f"{game_over_note(game_id)} {ended}.")
+        return
+    if data.get("eliminated"):
+        await send(f"✅ {eliminated_note(power)}.")
         return
 
     phase_type = data.get("phase_type", "MOVEMENT")
@@ -1789,16 +1794,16 @@ async def submit_interactive_order(query: Any, game_id: str, order_text: str, ph
         if (outcome.response or {}).get("auto_processed"):
             extra += "\n\n⚡ That completed the turn -- it has been processed."
         await query.edit_message_text(
-            f"✅ *Order submitted:* `{results[0].get('stored') or order_text}`\n🎮 Game {game_id} · {power}{extra}",
+            f"✅ *Order submitted:* `{display_order(results[0].get('stored') or order_text)}`\n🎮 Game {game_id} · {power}{extra}",
             reply_markup=next_steps,
             parse_mode='Markdown'
         )
     else:
-        error_msg = results[0]["error"] if results else "Unknown error"
+        error_msg = player_error(results[0].get("error")) if results else "Unknown error"
         await query.edit_message_text(
             f"❌ *Order Failed*\n\n"
-            f"📋 Order: `{order_text}`\n"
-            f"❌ Error: {error_msg}"
+            f"📋 Order: `{display_order(order_text)}`\n"
+            f"❌ Error: {escape_markdown(error_msg)}"
             + "".join(f"\n💡 {escape_markdown(t)}" for t in (helper_note_texts(results[0]) if results else [])),
             reply_markup=next_steps,
             parse_mode='Markdown'

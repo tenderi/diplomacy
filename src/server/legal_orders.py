@@ -41,6 +41,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from engine.game import Game
 from engine.adjudicator.movement import convoy_route_possible
 from engine.map_loader import MapData
 from engine.orders.parser import format_order
@@ -75,6 +76,7 @@ def legal_orders_for_power(map: MapData, state: GameState, power: str) -> dict[s
           "phase": "W1901A",
           "phase_type": "ADJUSTMENT",
           "power": "FRANCE",
+          "eliminated": false,
           "units": [{"kind": "F", "location": "STP/SC", "province": "STP", "coast": "SC"}],
           "orders_by_unit": {"F STP/SC": ["F STP/SC H", "F STP/SC - BOT", ...]},
           "orders": [...],                       # flat, deduplicated, sorted
@@ -92,6 +94,10 @@ def legal_orders_for_power(map: MapData, state: GameState, power: str) -> dict[s
         "phase": state.phase_name,
         "phase_type": state.phase_type.value,
         "power": power,
+        # Out of the game (conceded or conquered): the clients say so instead of
+        # "nothing to order". Never true once the game has ended.
+        "eliminated": state.status is not GameStatus.COMPLETED
+        and power in Game(map=map, state=state).eliminated_powers(),
     }
 
     flat: list[str]

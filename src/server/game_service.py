@@ -1101,15 +1101,22 @@ class GameService:
             raise OrderError(f"game {game_id} not found")
         _require_active(game, game_id, "a power can no longer concede")
         power = power.upper()
-        already = f"{power} has already conceded"
+        def refusal() -> str:
+            # Conquered is not conceded: a power the adjudicator eliminated has
+            # nothing to give up, and "already conceded" would be a lie.
+            conquered = any(power in rec.get("eliminated", []) for rec in self.resolution_history(game_id).values())
+            if conquered:
+                return f"{power} has been eliminated; there is nothing to concede."
+            return f"{power} has already conceded"
+
         if power in game.eliminated_powers():
-            raise PowerEliminatedError(already)
+            raise PowerEliminatedError(refusal())
 
         def without_power(current: dict[str, Any]) -> dict[str, Any]:
             state = state_from_dict(current)
             if power in Game(map=self._map, state=state).eliminated_powers():
                 # The same power conceding twice at once: the first left already.
-                raise PowerEliminatedError(already)
+                raise PowerEliminatedError(refusal())
             return state_to_dict(
                 replace(
                     state,

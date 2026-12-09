@@ -297,3 +297,17 @@ def test_interactive_success_echoes_the_stored_order() -> None:
                return_value=delivered({"results": [{"success": True, "order": "F MAO - SPA", "stored": "F MAO - SPA/SC"}]})):
         asyncio.run(submit_interactive_order(query, "1", "F MAO - SPA"))
     assert "`F MAO - SPA/SC`" in query.edit_message_text.call_args[0][0]
+
+
+def test_one_button_failure_is_escaped_and_reads_like_the_typed_path() -> None:
+    query = Mock()
+    query.from_user = Mock(id=555)
+    query.edit_message_text = AsyncMock()
+    failure = {"results": [{"success": False, "error": "unit_a is not *yours*"}]}
+    with patch("server.telegram_bot.orders.api_post_reliable", return_value=delivered(failure)), \
+         patch("server.telegram_bot.game_context.api_get", return_value={"games": [{"game_id": "1", "power": "ENGLAND"}]}):
+        asyncio.run(submit_interactive_order(query, "1", "A LVP - NWY VIA"))
+    text = query.edit_message_text.call_args[0][0]
+    assert text.startswith(
+        "❌ *Order Failed*\n\n📋 Order: `A LVP - NWY VIA CONVOY`\n❌ Error: unit\\_a is not \\*yours\\*"
+    )
