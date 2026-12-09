@@ -464,8 +464,13 @@ def decode_order(clause: Sequence[Token], *, phase_type: PhaseType, map: MapData
                 raise ClauseDecodeError(
                     f"expected MTO in a support-move clause, got {tail[0].text!r}"
                 )
+            # DAIDE grammar: `(unit) SUP (unit) MTO prov_no_coast` -- support
+            # is for the province, never a coast, so a bare split-coast
+            # province is fine even when the supported unit is a fleet. A
+            # coast group from a lenient client is still accepted.
+            dest_names_coast = len(tail) > 1 and tail[1] == t.OPEN_PAREN
             dest, n2 = location_from_clause(
-                tail[1:], map=map, fleet=sub_unit.kind is UnitKind.FLEET
+                tail[1:], map=map, fleet=dest_names_coast and sub_unit.kind is UnitKind.FLEET
             )
             _require_exhausted(tail[1 + n2 :])
             text = f"{unit_text} S {sub_text} - {dest}"
@@ -585,7 +590,8 @@ def encode_order(
             + location_to_clause(order.origin)
             + (t.CLOSE_PAREN,)
         )
-        dest_tokens = location_to_clause(order.dest)
+        # `MTO prov_no_coast`: the grammar names the province only.
+        dest_tokens = (t.daide_province_token(order.dest.province),)
         body = unit_tokens + (t.SUP,) + origin_unit_tokens + (t.MTO,) + dest_tokens
 
     elif isinstance(order, Convoy):

@@ -320,7 +320,7 @@ class TestDeadPeer:
         live = await _connect(server)
         await _nme(live)
         await server.notify_game_processed(server.game_id)
-        assert (await _recv_tokens(live[0]))[0] == t.NOW
+        assert (await _recv_tokens(live[0]))[0] == t.SCO  # the turn push opens with SCO, then NOW
         assert list(server.sessions_for(server.game_id)) == ["ENGLAND"]
         live[1].close()
 
@@ -414,8 +414,8 @@ class TestPeerThatNeverReads:
             conns.append(later := await _connect(server))
             await _nme(later)  # FRANCE
             await asyncio.wait_for(server.notify_game_processed(server.game_id), timeout=5)
-            assert (await _recv_tokens(sender[0]))[0] == t.NOW
-            assert (await _recv_tokens(later[0]))[0] == t.NOW
+            assert (await _recv_tokens(sender[0]))[0] == t.SCO
+            assert (await _recv_tokens(later[0]))[0] == t.SCO
         finally:
             for conn in conns:
                 conn[1].close()
@@ -429,7 +429,7 @@ class TestPeerThatNeverReads:
             conns.append(stalled)
             monkeypatch.setattr(session_mod, "MAX_OUTBOUND_BUFFER_BYTES", 0, raising=False)
             await asyncio.wait_for(server.notify_game_processed(server.game_id), timeout=5)
-            assert (await _recv_tokens(live[0]))[0] == t.NOW
+            assert (await _recv_tokens(live[0]))[0] == t.SCO  # the turn push opens with SCO, then NOW
             assert list(server.sessions_for(server.game_id)) == ["AUSTRIA"]
             assert stuck.writer.transport.is_closing()
         finally:

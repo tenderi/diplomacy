@@ -376,7 +376,8 @@ class DaideServer:
     ) -> None:
         """Push post-turn notifications to every session on ``game_id``.
 
-        Always sends `NOW`. Sends `ORD` (one message per adjudicated order)
+        Sends, in this order: the `ORD`s, `SCO`, `NOW`, then any `OUT` and the
+        completion message. Always sends `SCO` and `NOW`. Sends `ORD` (one message per adjudicated order)
         only when ``resolved_phase`` (the phase code -- e.g. ``"S1901M"`` --
         that was *just* adjudicated, captured by the caller before it called
         `GameService.process_turn`) is supplied: `game.state` has already
@@ -432,7 +433,12 @@ class DaideServer:
         # with nobody winning (BL6, or the last powers conceding together).
         no_winner = completed and not already_notified and winner is None
 
-        messages: list[list[Token]] = [now_tokens, *ord_messages]
+        # DAIDE order (and the pre-rewrite engine's `on_processed_notification`):
+        # the resolved turn's ORDs, then SCO, then NOW. Bots such as DumbBot
+        # update centre ownership only from SCO and start planning on NOW, so
+        # SCO must arrive first and NOW last of the turn's board messages.
+        sco_tokens = session_mod.build_sco_tokens(dict(game.state.ownership), self.map)
+        messages: list[list[Token]] = [*ord_messages, sco_tokens, now_tokens]
         for power in newly_eliminated:
             messages.append([t.OUT, t.OPEN_PAREN, t.POWER_TOKEN_BY_ENGINE_NAME[power], t.CLOSE_PAREN])
         if winner is not None:

@@ -350,6 +350,35 @@ class TestSupport:
             == clause
         )
 
+    def test_support_move_to_a_split_coast_province_names_no_coast(self, m: MapData):
+        """DAIDE: `(unit) SUP (unit) MTO prov_no_coast`. A fleet's support into SPA
+        was refused as "a fleet at split-coast province SPA must name a coast"."""
+        clause = toks("(", "(", "FRA", "FLT", "MAO", ")", "SUP", "(", "FRA", "FLT", "GAS", ")", "MTO", "SPA", ")")
+        decoded = c.decode_order(clause, phase_type=PhaseType.MOVEMENT, map=m)
+        assert decoded == parse_order("F MAO S F GAS - SPA", power="FRANCE", map=m)
+        assert decoded.dest == Location("SPA")
+
+    def test_support_move_with_a_coast_group_is_still_accepted(self, m: MapData):
+        clause = toks(
+            "(", "(", "FRA", "FLT", "MAO", ")", "SUP", "(", "FRA", "FLT", "GAS", ")",
+            "MTO", "(", "SPA", "NCS", ")", ")",
+        )
+        decoded = c.decode_order(clause, phase_type=PhaseType.MOVEMENT, map=m)
+        assert decoded.dest == Location("SPA", "NC")
+
+    def test_support_move_to_a_coast_encodes_the_province_only(self, m: MapData):
+        order = parse_order("F MAO S F GAS - SPA/NC", power="FRANCE", map=m)
+        clause = c.encode_order(
+            order,
+            phase_type=PhaseType.MOVEMENT,
+            map=m,
+            kind_by_province={"MAO": "F", "GAS": "F"},
+            power_by_province={"GAS": "FRANCE"},
+        )
+        assert clause == toks(
+            "(", "(", "FRA", "FLT", "MAO", ")", "SUP", "(", "FRA", "FLT", "GAS", ")", "MTO", "SPA", ")"
+        )
+
     def test_support_move_falls_back_to_uno_without_power_lookup(self, m: MapData):
         order = SupportMove(
             "FRANCE", unit=Location("BRE"), origin=Location("PAR"), dest=Location("BUR")

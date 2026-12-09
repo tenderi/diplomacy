@@ -190,7 +190,7 @@ src/server/daide/
   server.py    # DaideServer: owns the listening socket, the game a connection's NME
                #   resolves against (created lazily on first successful NME, not at
                #   listener startup — see its docstring), the power/passcode registry,
-               #   and the notify_game_processed broadcast (NOW/ORD/OUT/SLO) that fires
+               #   and the notify_game_processed broadcast (ORD.../SCO/NOW, then OUT and SLO/DRW) that fires
                #   whenever GameService.process_turn runs for a game with live sessions,
                #   and the on_draw_vote hook (_api_module passes api.shared.after_draw_vote,
                #   so a DRW notifies Telegram without daide/ importing server.api;
@@ -230,7 +230,17 @@ centres (`adjustments_owed`), the same number `SUB` accepts before answering `NM
 power with more centres than build sites reaches zero after its last possible build.
 When nothing is owed, in any phase, or the game has ended, the reply is a bare `MIS`. An `ORD` for a unit that was dislodged carries `RET`: `(BNC RET)` for a
 bounced move, `(RET)` alone for a hold. A `SUB` for a unit of another power gets `THX
-(order) (NYU)` and stores nothing.
+(order) (NYU)` and stores nothing. A support to a split-coast province is
+`MTO prov_no_coast` both ways (`(FRA FLT MAO) SUP (FRA FLT GAS) MTO SPA`): a coast
+group sent by a client is still accepted, the server never sends one. `NOT (SUB
+(order))` removes only that unit's (or build site's) pending order, a `WVE` one waive,
+and answers `YES`, or `REJ` when there is none; a bare `NOT (SUB)` clears every pending
+order of the power.
+
+**After each processed turn** every session on the game gets the turn's `ORD`s (its own
+and everyone else's), then `SCO`, then `NOW`, the order DAIDE and the pre-rewrite engine
+use: a bot updates centre ownership from `SCO` and starts planning on `NOW`. `OUT` for a
+newly eliminated power, and `SLO` or `DRW` when the game ended, follow.
 
 **Syntax level 0 and the remaining THX notes.** `HLO` announces `LVL 0`, so `DRW (powers)`
 (a partial draw, level 10) and `NOT (DRW (powers))` are `HUH (... ERR ...)` and change no

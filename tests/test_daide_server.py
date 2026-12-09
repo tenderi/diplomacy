@@ -222,6 +222,44 @@ class TestNotifyGameProcessed:
             assert any(f[0] == t.NOW for f in frames)
             assert any(f[0] == t.ORD for f in frames)
 
+    async def test_ord_then_sco_then_now_and_sco_shows_the_captured_centre(self, service: GameService) -> None:
+        """DAIDE (and the pre-rewrite engine): the turn's ORDs, then SCO, then NOW.
+        NOW was sent first and SCO never, so a bot planned before seeing its
+        ORDs and never learnt that a centre changed hands."""
+        from engine.types import GameState, Location, Unit, UnitKind
+
+        gid = _new_game(service)
+        state = GameState(
+            1901, Season.FALL, PhaseType.MOVEMENT,
+            units=frozenset({
+                Unit(UnitKind.ARMY, "FRANCE", Location("GAS")),
+                Unit(UnitKind.ARMY, "RUSSIA", Location("MOS")),
+            }),
+            ownership={"PAR": "FRANCE", "MOS": "RUSSIA"},
+        )
+        service.restore_snapshot(gid, state_to_dict(state), phase_code=state.phase_name)
+        server = DaideServer(service, game_id=gid)
+        w_fra = FakeWriter()
+        s_fra = DaideSession(None, w_fra, server)
+        s_fra.power = "FRANCE"
+        server.register(gid, "FRANCE", s_fra)
+
+        service.submit_orders(gid, "FRANCE", ["A GAS - SPA"])
+        service.submit_orders(gid, "RUSSIA", ["A MOS H"])
+        service.process_turn(gid)
+        await server.notify_game_processed(gid, resolved_phase=state.phase_name, resolution=service.last_resolution(gid))
+
+        frames = [_decode_frame(f) for f in w_fra.sent]
+        # The five powers with nothing on the board are reported OUT after NOW.
+        assert [f[0] for f in frames] == [t.ORD, t.ORD, t.SCO, t.NOW, t.OUT, t.OUT, t.OUT, t.OUT, t.OUT]
+        uno = sorted(load_standard_map().supply_centers - {"MOS", "PAR", "SPA"})
+        assert frames[2] == [
+            t.SCO,
+            t.OPEN_PAREN, t.FRA, t.PAR, t.SPA, t.CLOSE_PAREN,
+            t.OPEN_PAREN, t.RUS, t.MOS, t.CLOSE_PAREN,
+            t.OPEN_PAREN, t.UNO, *(t.daide_province_token(p) for p in uno), t.CLOSE_PAREN,
+        ]
+
     async def test_out_is_sent_for_a_newly_eliminated_power(self, service: GameService) -> None:
         gid = _new_game(service)
         server = DaideServer(service, game_id=gid)
@@ -400,20 +438,21 @@ class TestEndToEndOneFullTurnOverOneSocket:
                 service.process_turn(game_id)
                 await server.notify_game_processed(game_id, resolved_phase=prev_phase)
 
-                # -- 9. Read the resulting notification off the SAME socket -------
-                notif_now = await _recv(reader)
-                now2_tokens = _payload_tokens(notif_now.payload)
-                assert now2_tokens[0] == t.NOW  # notify_game_processed sends NOW first
+                # -- 9. Read the resulting notification off the SAME socket:
+                #    the turn's ORDs, then SCO, then NOW. ---------------------------
+                pushed: list[list[Token]] = []
+                while not pushed or pushed[-1][0] != t.NOW:
+                    pushed.append(_payload_tokens((await _recv(reader)).payload))
+                heads = [frame[0] for frame in pushed]
+                assert len(heads) > 2  # one ORD per adjudicated order
+                assert heads == [t.ORD] * (len(heads) - 2) + [t.SCO, t.NOW]
+                now2_tokens = pushed[-1]
 
                 new_season, new_phase_type, new_year = clauses.turn_from_clause(now2_tokens[1:5])
                 view_after = service.view(game_id)
                 assert view_after is not None
                 assert view_after["phase"] != prev_phase  # the phase actually advanced
                 assert (new_season, new_phase_type, new_year) != (season, phase_type, year)
-
-                notif_ord = await _recv(reader)
-                ord_tokens = _payload_tokens(notif_ord.payload)
-                assert ord_tokens[0] == t.ORD  # ORD follows NOW, one per adjudicated order
 
                 await wire.write_message(writer, wire.FinalMessage())
             finally:
