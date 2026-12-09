@@ -374,6 +374,29 @@ class TestSub:
         assert service.pending_orders_parsed(gid).get("AUSTRIA", []) == []
 
 
+    async def test_not_sub_of_one_order_removes_only_that_units_order(self, service: GameService) -> None:
+        """`NOT (SUB (order))` cleared every pending order of the power."""
+        session, writer, _server, gid = _identified_session(service)
+        bud = _unit_order_clause(t.AUS, t.AMY, t.BUD, t.HLD)
+        vie = _unit_order_clause(t.AUS, t.AMY, t.VIE, t.HLD)
+        await _dispatch(session, writer, t.SUB, *bud, *vie)
+        assert service.pending_orders_view(gid)["AUSTRIA"] == ["A BUD H", "A VIE H"]
+
+        frames = await _dispatch(session, writer, t.NOT, t.OPEN_PAREN, t.SUB, *bud, t.CLOSE_PAREN)
+        assert frames == [[t.YES, t.OPEN_PAREN, t.NOT, t.OPEN_PAREN, t.SUB, *bud, t.CLOSE_PAREN, t.CLOSE_PAREN]]
+        assert service.pending_orders_view(gid)["AUSTRIA"] == ["A VIE H"]
+
+    async def test_not_sub_of_an_order_with_none_pending_is_rej(self, service: GameService) -> None:
+        session, writer, _server, gid = _identified_session(service)
+        vie = _unit_order_clause(t.AUS, t.AMY, t.VIE, t.HLD)
+        await _dispatch(session, writer, t.SUB, *vie)
+        bud = _unit_order_clause(t.AUS, t.AMY, t.BUD, t.HLD)
+
+        frames = await _dispatch(session, writer, t.NOT, t.OPEN_PAREN, t.SUB, *bud, t.CLOSE_PAREN)
+        assert frames == [[t.REJ, t.OPEN_PAREN, t.NOT, t.OPEN_PAREN, t.SUB, *bud, t.CLOSE_PAREN, t.CLOSE_PAREN]]
+        assert service.pending_orders_view(gid)["AUSTRIA"] == ["A VIE H"]
+
+
 # ---------------------------------------------------------------------------
 # DRW / NOT(DRW)
 # ---------------------------------------------------------------------------

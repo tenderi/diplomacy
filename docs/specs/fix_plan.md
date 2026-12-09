@@ -10,18 +10,33 @@
 >   silently.
 > - **When a track completes, delete its section.** The commit message and the pull request
 >   carry the write-up (what was wrong, what changed, the evidence); `git log` is the
->   history. Track letters run in sequence; the next free one is **EK**.
+>   history. Track letters run in sequence; the next free one is **EL**.
 > - Other sessions may be working in parallel: fetch and rebase on `origin/main` before
 >   opening a PR, and take the next free version tag and track letter from `origin/main`.
 
 ## Status
 
-- **Last updated:** 2026-12-08.
-- **Open tracks:** F (a human playing the game end to end — the first play-throughs are
-  under way — which is the maintainer's). Finished tracks are removed;
+- **Last updated:** 2026-12-09.
+- **Open tracks:** EK (DAIDE conformance: pick up EK2 next, then EK3) and F (a human
+  playing the game end to end — the first play-throughs are under way — which is the
+  maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
   task's write-up goes in its commit message, not here.
+
+# Track EK — DAIDE conformance
+
+An audit of the DAIDE listener against the protocol (and the pre-rewrite engine,
+`git show v2.7.68:old_implementation/diplomacy/daide/`) found it can not yet host a
+bot-only game from start to finish.
+
+- [x] EK1: end-of-turn push order and SCO; support-move to a split-coast province;
+      `NOT (SUB (order))`.
+- [ ] EK2: a DAIDE game advances without an admin (auto-process when all powers have
+      submitted, or `GOF` as readiness) and ends cleanly (`SMR` + `OFF` on `SLO`/`DRW`,
+      then the listener starts a fresh game on the next `NME`).
+- [ ] EK3: the DAIDE game and its passcodes survive an API restart (reuse the latest
+      active `daide` game on startup; persist passcodes).
 
 # Track F — Manual acceptance (maintainer)
 

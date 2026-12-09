@@ -533,6 +533,41 @@ class GameService:
             expected_phase_code=expected_phase_code,
         )
 
+    def cancel_order(
+        self, game_id: str, power: str, order: Order, expected_phase_code: Optional[str] = None
+    ) -> bool:
+        """Drop ``power``'s one pending order for the unit (or build site) that
+        ``order`` is for; a ``WAIVE`` drops one stored waive. Returns whether
+        an order was removed. One locked read-modify-write, like ``clear_orders``,
+        and ``expected_phase_code`` refuses (``StaleGameError``) a game that has
+        since moved on."""
+        power = power.upper()
+        key = _order_key(order)
+        removed = False
+
+        def change(pending: dict[str, list[str]]) -> dict[str, list[str]]:
+            nonlocal removed
+            removed = False
+            kept: list[str] = []
+            for stored in pending.get(power, []):
+                parsed = self._parse_stored(stored, power)
+                matches = parsed is not None and (
+                    isinstance(parsed, Waive) if isinstance(order, Waive) else _order_key(parsed) == key
+                )
+                if matches and not removed:
+                    removed = True
+                    continue
+                kept.append(stored)
+            if not removed:
+                return pending
+            updated = {p: o for p, o in pending.items() if p != power}
+            if kept:
+                updated[power] = kept
+            return updated
+
+        self._repo.modify_pending_orders(game_id, change, expected_phase_code=expected_phase_code)
+        return removed
+
     # -- turn processing --------------------------------------------------
 
     def process_turn(

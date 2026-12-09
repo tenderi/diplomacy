@@ -65,9 +65,10 @@ in THX's fixed vocabulary (there is no "invalid, unspecified" token).
   historical `SCO`/`NOW` snapshot for that phase is not implemented. A bot
   asking `HST` gets *what was ordered*, not *what happened* or *the board at
   the time*.
-- **`NOT (SUB (order))`** (cancelling one specific order) is not supported;
-  `NOT (SUB)` always clears *all* of the calling power's pending orders for
-  the phase, matching `GameService.clear_orders`'s only granularity.
+- **`NOT (SUB (order))`** removes only the pending order for the named
+  order's unit (or build site; a `WVE` removes one waive): `YES`, or `REJ` when
+  the power has no such pending order. A bare `NOT (SUB)` clears *all* of the
+  calling power's pending orders for the phase.
 - **`GOF`/`NOT (GOF)`** are acknowledged (`YES`) but do nothing -- this
   codebase has no per-power "ready" gate; turn processing is triggered by the
   HTTP route or the deadline scheduler, never by a DAIDE go-flag.
@@ -1158,12 +1159,7 @@ class DaideSession:
             raise SessionProtocolError("NOT needs exactly one wrapped sub-command")
         sub_cmd = groups[0][0]
         if sub_cmd == t.SUB:
-            # Cancelling one specific order isn't supported -- always clears
-            # every pending order this power has submitted this phase (see
-            # the module docstring's scope-limitation note).
-            self.server.game_service.clear_orders(self.game_id, self.power)
-            self.server.orders_changed(self.game_id)
-            await self._send(t.YES, *_echo(raw))
+            await self._not_sub(groups[0][1:], raw)
         elif sub_cmd == t.GOF:
             await self._send(t.YES, *_echo(raw))  # no ready-gate to cancel; ack only
         elif sub_cmd == t.DRW:
@@ -1177,6 +1173,38 @@ class DaideSession:
             # cancel (see the module docstring) -- REJ, matching
             # old_implementation's own unconditional REJ of TME's request shape.
             await self._send(t.REJ, *_echo(raw))
+
+    async def _not_sub(self, order_tokens: list[Token], raw: list[Token]) -> None:
+        """`NOT (SUB)` clears every pending order of this power; `NOT (SUB
+        (order))` removes only the pending order for that order's unit (or build
+        site), and is `REJ` when there is none or the order is not this power's."""
+        if not order_tokens:
+            self.server.game_service.clear_orders(self.game_id, self.power)
+            self.server.orders_changed(self.game_id)
+            await self._send(t.YES, *_echo(raw))
+            return
+        groups = _top_level_groups(order_tokens)
+        if len(groups) != 1:
+            raise SessionProtocolError("NOT (SUB ...) names at most one order")
+        game = self.server.game_service.load(self.game_id)
+        if game is None:
+            await self._send(t.REJ, *_echo(raw))
+            return
+        try:
+            order = clauses.decode_order(
+                [t.OPEN_PAREN, *groups[0], t.CLOSE_PAREN], phase_type=game.state.phase_type, map=self.server.map
+            )
+        except (clauses.ClauseDecodeError, ValueError) as exc:
+            raise SessionProtocolError(str(exc)) from exc
+        if order.power != self.power:
+            await self._send(t.REJ, *_echo(raw))
+            return
+        removed = self.server.game_service.cancel_order(
+            self.game_id, self.power, order, expected_phase_code=game.state.phase_name
+        )
+        if removed:
+            self.server.orders_changed(self.game_id)
+        await self._send(t.YES if removed else t.REJ, *_echo(raw))
 
     async def _cmd_gof(self, args: list[Token], raw: list[Token]) -> None:
         await self._send(t.YES, *_echo(raw))
