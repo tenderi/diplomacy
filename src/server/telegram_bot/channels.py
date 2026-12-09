@@ -166,6 +166,8 @@ def format_player_dashboard(game_state: Dict[str, Any], players_data: Optional[L
     # Build player status lists
     submitted_players = []
     no_orders_players = []
+    idle_players = []
+    eliminated_players = []
     
     # Process each power
     for power_name, power_state in powers.items():
@@ -187,8 +189,16 @@ def format_player_dashboard(game_state: Dict[str, Any], players_data: Optional[L
             
             player_line = f"{emoji} {power_name}{user_info}"
             
-            if is_eliminated:
-                player_line += " - Eliminated"
+            status = power_state.get("order_status")
+            if is_eliminated or status == "eliminated":
+                eliminated_players.append(f"{player_line} - Eliminated")
+            elif status == "nothing_to_do":
+                idle_players.append(f"{player_line} - Nothing to order")
+            elif status == "submitted" or (status is None and (orders_submitted or power_name in submitted_powers)):
+                player_line += " - Submitted"
+                submitted_players.append(player_line)
+            elif status == "missing":
+                player_line += " - No orders"
                 no_orders_players.append(player_line)
             elif orders_submitted or power_name in submitted_powers:
                 player_line += " - Submitted"
@@ -207,6 +217,14 @@ def format_player_dashboard(game_state: Dict[str, Any], players_data: Optional[L
     if no_orders_players:
         dashboard_text += "❌ *No Orders:*\n"
         dashboard_text += "\n".join(no_orders_players) + "\n\n"
+
+    if idle_players:
+        dashboard_text += "💤 *Nothing To Order:*\n"
+        dashboard_text += "\n".join(idle_players) + "\n\n"
+
+    if eliminated_players:
+        dashboard_text += "🏳️ *Out Of The Game:*\n"
+        dashboard_text += "\n".join(eliminated_players) + "\n\n"
     
     return dashboard_text
     

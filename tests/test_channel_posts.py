@@ -72,6 +72,8 @@ class TestPlayerDashboard:
             "",
             "❌ *No Orders:*",
             "🇮🇹 ITALY - No orders",
+            "",
+            "🏳️ *Out Of The Game:*",
             "🇹🇷 TURKEY - Eliminated",
             "",
         ]
@@ -79,6 +81,54 @@ class TestPlayerDashboard:
     def test_an_order_in_the_state_counts_as_submitted(self) -> None:
         powers = {"GERMANY": {"orders_submitted": False, "is_eliminated": False}}
         assert "🇩🇪 GERMANY - Submitted" in format_player_dashboard(self._state(powers, orders={"GERMANY": ["A BER H"]}))
+
+
+class TestDashboardByOrderStatus:
+    """The dashboard reads ``order_status`` (from ``orders_status``), not whether orders are stored."""
+
+    @staticmethod
+    def _dash(phase: str, statuses: dict[str, str]) -> list[str]:
+        powers = {p: {"orders_submitted": False, "is_eliminated": s == "eliminated", "order_status": s}
+                  for p, s in statuses.items()}
+        state = {"game_id": "7", "current_year": 1902, "current_season": "Spring", "current_phase": phase, "powers": powers}
+        return _lines(format_player_dashboard(state))
+
+    def test_retreat_phase_only_the_power_owing_a_retreat_is_waited_on(self) -> None:
+        statuses = {p: "nothing_to_do" for p in ("AUSTRIA", "ENGLAND", "FRANCE", "ITALY", "RUSSIA", "TURKEY")}
+        statuses["GERMANY"] = "missing"
+        assert self._dash("Retreat", statuses) == [
+            "👥 *PLAYER STATUS DASHBOARD - GAME 7*",
+            "📅 Spring 1902 - Retreat Phase",
+            "",
+            "❌ *No Orders:*",
+            "🇩🇪 GERMANY - No orders",
+            "",
+            "💤 *Nothing To Order:*",
+            "🇦🇹 AUSTRIA - Nothing to order",
+            "🇬🇧 ENGLAND - Nothing to order",
+            "🇫🇷 FRANCE - Nothing to order",
+            "🇮🇹 ITALY - Nothing to order",
+            "🇷🇺 RUSSIA - Nothing to order",
+            "🇹🇷 TURKEY - Nothing to order",
+            "",
+        ]
+
+    def test_adjustment_phase_a_power_owing_nothing_is_not_waited_on(self) -> None:
+        out = self._dash("Adjustment", {"FRANCE": "submitted", "GERMANY": "missing", "ITALY": "nothing_to_do"})
+        assert "🇫🇷 FRANCE - Submitted" in out
+        assert "🇩🇪 GERMANY - No orders" in out
+        assert "🇮🇹 ITALY - Nothing to order" in out
+        assert "🇮🇹 ITALY - No orders" not in out
+
+    def test_conceded_power_is_out_of_the_waiting_list(self) -> None:
+        out = self._dash("Movement", {"FRANCE": "missing", "ITALY": "eliminated"})
+        assert out[3:] == ["❌ *No Orders:*", "🇫🇷 FRANCE - No orders", "",
+                           "🏳️ *Out Of The Game:*", "🇮🇹 ITALY - Eliminated", ""]
+
+    def test_movement_phase_unchanged(self) -> None:
+        out = self._dash("Movement", {"FRANCE": "submitted", "ITALY": "missing"})
+        assert out[3:] == ["✅ *Orders Submitted:*", "🇫🇷 FRANCE - Submitted", "",
+                           "❌ *No Orders:*", "🇮🇹 ITALY - No orders", ""]
 
 
 class TestHistoricalTimeline:
@@ -187,7 +237,23 @@ class TestRoutesQueueForTheGroup:
         assert row["kind"] == "channel_text" and row["payload"]["parse_mode"] == "Markdown"
         assert row["message"].startswith(f"👥 *PLAYER STATUS DASHBOARD - GAME {game_id}*\n📅 Spring 1901 - Movement Phase\n")
         assert f"🇫🇷 FRANCE ({self.nickname}) - Submitted" in row["message"]
-        assert "🇩🇪 GERMANY - No orders" in row["message"]
+        assert "🇩🇪 GERMANY - Nothing to order" in row["message"]  # a dummy: the engine plays it
+
+    def test_a_conceded_power_with_centres_is_eliminated_on_the_dashboard(self, client: TestClient) -> None:
+        from server.api.routes.channels import _legacy_state_dict
+
+        game_id, creator = self._linked_game(client)
+        other = _telegram_user(client, "Bea")
+        assert client.post(f"/games/{game_id}/join", json=_as(other, power="ITALY")).status_code == 200
+        fill_with_dummies(game_id)
+        r = client.post(f"/games/{game_id}/concede", json=_as(creator, game_id=game_id, power="FRANCE"))
+        assert r.status_code == 200, r.text
+        state = _legacy_state_dict(game_id)
+        assert state is not None
+        assert state["powers"]["FRANCE"]["is_eliminated"] is True
+        assert state["powers"]["FRANCE"]["order_status"] == "eliminated"
+        text = format_player_dashboard(state)
+        assert "🇫🇷 FRANCE - Eliminated" in text and "FRANCE - No orders" not in text
 
     def test_the_dashboard_header_reads_from_the_real_state_dict(self, client: TestClient) -> None:
         from server.api.routes.channels import _legacy_state_dict

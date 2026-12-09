@@ -101,7 +101,10 @@ alone governs the turn map rows, whatever the level.
   only *formats* those posts (timeline, player dashboard); the timeline route reads the game's
   `map_snapshots` trail (`DatabaseService.get_game_board_trail`) and the formatter lists, per phase,
   eliminations, swings of 2+ centres and a win, keeping the newest phases under 4096 characters; nothing in the
-  bot sends to a group except the outbox loop. All group posts use legacy
+  bot sends to a group except the outbox loop. The dashboard groups powers by the API's per-power
+  `order_status` (`submitted`, `missing`, `nothing_to_do` from `orders_status`, or `eliminated`,
+  conceded powers included): only `missing` powers are listed as owing orders, so a retreat or
+  adjustment phase names just the powers that have something to do. All group posts use legacy
   `parse_mode='Markdown'`: bold is `*single*`.
 - **After every processed turn** the group gets the notification and two `kind="channel_map"`
   rows: the turn's orders on the board they were given on (`/games/{id}/map/turn/{k}/orders`)
