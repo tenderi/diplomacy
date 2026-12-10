@@ -577,6 +577,7 @@ class GameService:
         *,
         honour_wait_flags: bool = False,
         expected_deadline: Optional[datetime] = None,
+        absent: frozenset[str] = frozenset(),
     ) -> dict[str, Any]:
         """Adjudicate all pending orders, advance the phase, persist, clear orders.
 
@@ -596,6 +597,8 @@ class GameService:
         ``WaitFlagRaisedError``, a ``StaleGameError``, if a wait flag is up on
         the locked row: one raised after the caller's readiness check (DH4).
         Nothing is written. A deadline and the manual process ignore flags.
+        A flag held by one of the ``absent`` powers is ignored there, as
+        ``ready_to_auto_process`` ignores it: the caller passes both the same set.
 
         ``expected_deadline`` (the deadline scheduler only) is the deadline the
         caller saw fall due; if the locked row holds another one, someone moved
@@ -604,7 +607,9 @@ class GameService:
         """
         for attempt in range(_ADJUDICATION_ATTEMPTS):
             try:
-                return self._process_turn_once(game_id, expected_phase_code, honour_wait_flags, expected_deadline)
+                return self._process_turn_once(
+                    game_id, expected_phase_code, honour_wait_flags, expected_deadline, absent
+                )
             except PhaseInputsChangedError:
                 # An order or a concession landed mid-adjudication; the phase is
                 # still ours to process, so adjudicate it again with them.
@@ -618,6 +623,7 @@ class GameService:
         expected_phase_code: Optional[str] = None,
         honour_wait_flags: bool = False,
         expected_deadline: Optional[datetime] = None,
+        absent: frozenset[str] = frozenset(),
     ) -> dict[str, Any]:
         sj = self._repo.get_state_json(game_id)
         if sj is None:
@@ -704,7 +710,8 @@ class GameService:
             # A power out of the game cannot hold the table up (DO1); the board
             # it is out on is the one ``expected_state_json`` pins. Nor can a
             # dummy (``expected_dummy_powers`` pins the set): nobody can lower it.
-            wait_flags_ignored=game.eliminated_powers() | dummies,
+            # Nor can a power ``absent`` from a DAIDE game (EK2).
+            wait_flags_ignored=game.eliminated_powers() | dummies | absent,
             last_resolution=resolution_dict,
             order_history_entry=history_entry,
             # Same dict as ``last_resolution``, but kept per turn so it survives
@@ -861,19 +868,25 @@ class GameService:
                 ai[power] = [format_order(o, kinds) for o in generated]
         return ai
 
-    def ready_to_auto_process(self, game_id: str) -> bool:
+    def ready_to_auto_process(self, game_id: str, absent: frozenset[str] = frozenset()) -> bool:
         """W10: auto-process is on, the game is running, every power with
         something to order this phase has submitted (dummies are never waited
         on, W9), and no one's wait flag is up. A flag held by a power that has
         left the game (DO1), or by a dummy, does not count: leaving a seat clears
-        its flag (``release_seat``), and one stored before that holds up nothing."""
+        its flag (``release_seat``), and one stored before that holds up nothing.
+
+        ``absent`` powers are not waited on either: the DAIDE listener's game
+        passes the powers no DAIDE client holds (EK2), which play by civil
+        disorder like a dummy."""
         meta = self._repo.get_meta(game_id)
         if meta is None or not meta.get("auto_process") or meta.get("status") != "active":
             return False
-        if self.wait_flags(game_id):
+        if set(self.wait_flags(game_id)) - absent:
             return False
         status = self.orders_status(game_id)
-        return status is not None and not status["missing"] and not status["incomplete"]
+        if status is None:
+            return False
+        return not [p for p in [*status["missing"], *status["incomplete"]] if p not in absent]
 
     def phase_needs_nobody(self, game_id: str) -> bool:
         """BV2: the game is running and in a retreat or adjustment phase in which

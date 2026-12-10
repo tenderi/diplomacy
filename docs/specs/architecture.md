@@ -242,6 +242,38 @@ and everyone else's), then `SCO`, then `NOW`, the order DAIDE and the pre-rewrit
 use: a bot updates centre ownership from `SCO` and starts planning on `NOW`. `OUT` for a
 newly eliminated power, and `SLO` or `DRW` when the game ended, follow.
 
+**The game runs itself.** The listener's game is created with auto-processing on and no
+deadline. After every `SUB` that stored an order, and every `GOF`, the session calls the
+`on_turn_ready` hook on a worker thread (`asyncio.to_thread`); `_api_module` wires it to
+`api.shared.maybe_auto_process`, the same W10 path the HTTP order route takes, so the
+processed turn reaches the sessions (`ORD`, `SCO`, `NOW`) and the cache as any other.
+A turn is processed when every power a DAIDE client holds has a complete set of orders
+and no wait flag. `GOF` lowers the power's wait flag and `NOT (GOF)` raises it
+(`GameService.set_wait`); flags start down, so a bot that never sends `NOT (GOF)` is ready
+once its orders are complete, and `GOF` does not make an incomplete set ready. A power is
+held from its `NME` until it is released (`REJ (MAP ...)`, or a session that ended before
+its `HLO`): a seated client whose connection dropped still holds it and is waited on, since
+it may come back with `IAM`. A power no client holds is not waited on
+(`DaideServer.unheld_powers`, passed as `absent` to both `GameService.ready_to_auto_process`
+and the locked write in `process_turn`, so a flag the check ignores cannot refuse the write;
+releasing a power also clears its wait flag and draw vote, `GameService.release_seat`):
+its units hold and it builds nothing, as in civil disorder, so a game with fewer than seven
+bots still advances; a bot that joins later takes its power as it then stands. The flip
+side is that the first bot to connect can play a turn before the others have joined.
+
+**The game ends cleanly.** When it ends (a solo, a draw vote reaching quorum, or no winner
+left), every session gets, after `SLO` or `DRW`, `SMR (turn) (power ('name') ('version')
+centres [year]) ...` — every power in token order, with the name and version its client
+sent in `NME` (empty for a power no client ever held), its centre count, and for a power
+with no centres the year its `OUT` was sent (the final year if it never was) — and then
+`OFF`, and the server closes the connection once those are sent. The listener then
+forgets the game (its sessions, passcodes and lockouts), and the next `NME` creates a new
+game. An `NME` that finds the listener's game no longer active first ends it for any
+session still on it (`DaideServer.end_game_if_over`: `SCO`, `NOW`, `SLO`/`DRW`, `SMR`,
+`OFF`, close; just `OFF` if it is not active but not completed either), then starts a new
+one: the game may have ended with nobody connected, or its final turn may be stored with
+its notification still to run, which then finds the game gone and sends nothing.
+
 **Syntax level 0 and the remaining THX notes.** `HLO` announces `LVL 0`, so `DRW (powers)`
 (a partial draw, level 10) and `NOT (DRW (powers))` are `HUH (... ERR ...)` and change no
 vote. A `SUB` whose unit clause names the wrong type for the unit standing there (`(RUS FLT
@@ -437,8 +469,8 @@ the API returns at ERROR, so a route's own `HTTPException(500)` alerts too.
 
 (`DaideServer.notify_game_processed` is a fourth, protocol-level path — `NOW`/`ORD`/`OUT`/`SLO`
 to connected DAIDE bots; a game that ends with no winners (BL6, the last powers conceding
-together, or only dummies left) sends a bare `DRW` once per game, since `OFF` means the server is shutting down and
-a solo `SLO` needs a winner. It is orthogonal to the table below and fires from both `process_turn`
+together, or only dummies left) sends a bare `DRW` once per game, since a solo `SLO` needs
+a winner. Either ending is followed by `SMR` and `OFF` (see "DAIDE protocol support"). It is orthogonal to the table below and fires from both `process_turn`
 call sites already.)
 
 **The matrix.** Every trigger of an event notifies the same people; this table is the one

@@ -123,7 +123,11 @@ async def test_a_draw_completed_over_daide_is_announced_and_seen_by_the_api() ->
     with OutboxProbe() as probe:
         await _send(session, t.DRW)
 
-    assert writer.frames() == [[t.YES, t.OPEN_PAREN, t.DRW, t.CLOSE_PAREN], [t.DRW]]
+    frames = writer.frames()
+    assert frames[0] == [t.YES, t.OPEN_PAREN, t.DRW, t.CLOSE_PAREN]
+    # The completion, then the game-end summary and OFF (EK2).
+    assert frames[1:2] == [[t.DRW]]
+    assert [f[0] for f in frames[2:]] == [t.SMR, t.OFF]
     # Every power shares the draw, so each reads itself as "you" (BD4), and the
     # Telegram TURKEY is told too: the deciding vote came from a DAIDE client.
     def shared_by_you(power: str) -> str:
@@ -158,7 +162,11 @@ async def test_a_draw_completed_over_daide_sends_drw_once_with_the_listener_live
     for _ in range(5):  # let the hook's scheduled broadcast run
         await asyncio.sleep(0)
 
-    assert writer.frames() == [[t.YES, t.OPEN_PAREN, t.DRW, t.CLOSE_PAREN], [t.DRW]]
+    frames = writer.frames()
+    assert frames[0] == [t.YES, t.OPEN_PAREN, t.DRW, t.CLOSE_PAREN]
+    # The completion, then the game-end summary and OFF (EK2).
+    assert frames[1:2] == [[t.DRW]]
+    assert [f[0] for f in frames[2:]] == [t.SMR, t.OFF]
 
 
 def test_a_draw_completed_over_http_reaches_the_daide_sessions(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -180,7 +188,7 @@ def test_a_draw_completed_over_http_reaches_the_daide_sessions(monkeypatch: pyte
         r = client.post(f"/games/{game_id}/draw_vote", json={"power": POWERS[-1], "vote": True}, headers=headers)
     assert r.json()["quorum_reached"] is True, r.text
 
-    assert writer.frames() == [[t.DRW]]
+    assert [f[0] for f in writer.frames()] == [t.DRW, t.SMR, t.OFF]
 
 
 def test_the_api_wires_the_daide_listener_to_the_draw_notifications(monkeypatch: pytest.MonkeyPatch) -> None:

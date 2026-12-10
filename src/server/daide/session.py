@@ -69,9 +69,13 @@ in THX's fixed vocabulary (there is no "invalid, unspecified" token).
   order's unit (or build site; a `WVE` removes one waive): `YES`, or `REJ` when
   the power has no such pending order. A bare `NOT (SUB)` clears *all* of the
   calling power's pending orders for the phase.
-- **`GOF`/`NOT (GOF)`** are acknowledged (`YES`) but do nothing -- this
-  codebase has no per-power "ready" gate; turn processing is triggered by the
-  HTTP route or the deadline scheduler, never by a DAIDE go-flag.
+- **`GOF`/`NOT (GOF)`** lower and raise the power's wait flag
+  (`GameService.set_wait`), the same flag the HTTP and Telegram "wait" uses.
+  The listener's game has auto-process on: a turn is processed once every
+  power a DAIDE client holds has a complete set of orders and no wait flag
+  (`DaideServer.turn_may_be_ready` after `SUB` and `GOF`). Flags start down,
+  so a client that never sends `NOT (GOF)` is ready as soon as its orders
+  are complete; `GOF` does not make an incomplete set ready.
 - **`SND`/press** is syntax-checked (balanced parens, a valid recipient-power
   list) and relayed opaquely wrapped in `FRM` -- the `PRP`/`ALY`/`XDO`/...
   press grammar itself is never parsed, per Track D's Ground Rules. A
@@ -870,6 +874,12 @@ class DaideSession:
         with contextlib.suppress(*_TRANSPORT_ERRORS):
             await self._write(wire.ErrorMessage(code))
 
+    def close_after_flush(self) -> None:
+        """Close this connection once what is queued for the peer has been
+        sent (the game-end `SMR`/`OFF`); the session then ends on the EOF."""
+        with contextlib.suppress(*_TRANSPORT_ERRORS, RuntimeError):
+            self.writer.close()
+
     async def send_off(self) -> None:
         """Server-initiated shutdown notice (`DaideServer.stop()` calls this
         on every open session before closing sockets)."""
@@ -994,6 +1004,7 @@ class DaideSession:
         # The game is created here, on the first successful NME -- not by
         # DaideServer.start() or on merely accepting a connection. Idempotent
         # (a no-op reuse) once some earlier session's NME already created it.
+        await self.server.end_game_if_over()
         game_id = self.server.ensure_game_id()
         power = self.server.assign_power(game_id)
         if power is None:
@@ -1152,6 +1163,8 @@ class DaideSession:
                 else:
                     note = _reason_to_note_token(r["reason"] if r else None, game.state.phase_type, game.state)
             await self._send(t.THX, *clause_tokens, t.OPEN_PAREN, note, t.CLOSE_PAREN)
+        if to_submit:
+            await self.server.turn_may_be_ready(self.game_id)
 
     async def _cmd_not(self, args: list[Token], raw: list[Token]) -> None:
         groups = _top_level_groups(args)
@@ -1161,7 +1174,9 @@ class DaideSession:
         if sub_cmd == t.SUB:
             await self._not_sub(groups[0][1:], raw)
         elif sub_cmd == t.GOF:
-            await self._send(t.YES, *_echo(raw))  # no ready-gate to cancel; ack only
+            if len(groups[0]) > 1:
+                raise SessionProtocolError("NOT (GOF) takes no arguments")
+            await self._set_wait(True, raw)
         elif sub_cmd == t.DRW:
             if len(groups[0]) > 1:
                 raise SessionProtocolError(_PARTIAL_DRAW)
@@ -1207,7 +1222,21 @@ class DaideSession:
         await self._send(t.YES if removed else t.REJ, *_echo(raw))
 
     async def _cmd_gof(self, args: list[Token], raw: list[Token]) -> None:
+        if args:
+            raise SessionProtocolError("GOF takes no arguments")
+        await self._set_wait(False, raw)
+
+    async def _set_wait(self, waiting: bool, raw: list[Token]) -> None:
+        """`GOF` lowers this power's wait flag, `NOT (GOF)` raises it; `YES`,
+        or `REJ` (from `_handle_diplomacy`) for a power out of the game raising
+        it or a game that has ended. Lowering it may make the turn ready, so
+        `GOF` then asks the listener to process it."""
+        _flags, changed = self.server.game_service.set_wait(self.game_id, self.power, waiting)
+        if changed:
+            self.server.orders_changed(self.game_id)
         await self._send(t.YES, *_echo(raw))
+        if not waiting:
+            await self.server.turn_may_be_ready(self.game_id)
 
     async def _cmd_mis(self, args: list[Token], raw: list[Token]) -> None:
         await self._send(*build_mis_tokens(self.server.game_service, self.server.map, self.game_id, self.power))
