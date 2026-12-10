@@ -577,6 +577,7 @@ class GameService:
         *,
         honour_wait_flags: bool = False,
         expected_deadline: Optional[datetime] = None,
+        absent: frozenset[str] = frozenset(),
     ) -> dict[str, Any]:
         """Adjudicate all pending orders, advance the phase, persist, clear orders.
 
@@ -596,6 +597,8 @@ class GameService:
         ``WaitFlagRaisedError``, a ``StaleGameError``, if a wait flag is up on
         the locked row: one raised after the caller's readiness check (DH4).
         Nothing is written. A deadline and the manual process ignore flags.
+        A flag held by one of the ``absent`` powers is ignored there, as
+        ``ready_to_auto_process`` ignores it: the caller passes both the same set.
 
         ``expected_deadline`` (the deadline scheduler only) is the deadline the
         caller saw fall due; if the locked row holds another one, someone moved
@@ -604,7 +607,9 @@ class GameService:
         """
         for attempt in range(_ADJUDICATION_ATTEMPTS):
             try:
-                return self._process_turn_once(game_id, expected_phase_code, honour_wait_flags, expected_deadline)
+                return self._process_turn_once(
+                    game_id, expected_phase_code, honour_wait_flags, expected_deadline, absent
+                )
             except PhaseInputsChangedError:
                 # An order or a concession landed mid-adjudication; the phase is
                 # still ours to process, so adjudicate it again with them.
@@ -618,6 +623,7 @@ class GameService:
         expected_phase_code: Optional[str] = None,
         honour_wait_flags: bool = False,
         expected_deadline: Optional[datetime] = None,
+        absent: frozenset[str] = frozenset(),
     ) -> dict[str, Any]:
         sj = self._repo.get_state_json(game_id)
         if sj is None:
@@ -704,7 +710,8 @@ class GameService:
             # A power out of the game cannot hold the table up (DO1); the board
             # it is out on is the one ``expected_state_json`` pins. Nor can a
             # dummy (``expected_dummy_powers`` pins the set): nobody can lower it.
-            wait_flags_ignored=game.eliminated_powers() | dummies,
+            # Nor can a power ``absent`` from a DAIDE game (EK2).
+            wait_flags_ignored=game.eliminated_powers() | dummies | absent,
             last_resolution=resolution_dict,
             order_history_entry=history_entry,
             # Same dict as ``last_resolution``, but kept per turn so it survives

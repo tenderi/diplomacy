@@ -2230,10 +2230,15 @@ def maybe_auto_process(game_id: str) -> int:
     while processed < MAX_AUTO_PHASES:
         # Read before the readiness check (see ``process_if_phase_needs_nobody``).
         prev_phase_code = (game_service.meta(game_id) or {}).get("phase_code")
-        if not game_service.ready_to_auto_process(game_id, absent=daide_unheld_powers(game_id)):
+        # One set for the readiness check and the locked write, so a flag the
+        # check ignored cannot refuse the write (a WaitFlagRaisedError for ever).
+        absent = daide_unheld_powers(game_id)
+        if not game_service.ready_to_auto_process(game_id, absent=absent):
             break
         try:
-            result = game_service.process_turn(game_id, expected_phase_code=prev_phase_code, honour_wait_flags=True)
+            result = game_service.process_turn(
+                game_id, expected_phase_code=prev_phase_code, honour_wait_flags=True, absent=absent
+            )
         except (StaleGameError, GameOverError):
             break
         processed += 1

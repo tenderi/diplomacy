@@ -292,3 +292,77 @@ async def test_nme_after_the_game_ended_unseen_starts_a_new_game(daide: DaideSer
         assert second.power == "AUSTRIA"
     finally:
         second.close()
+
+
+async def test_a_wait_flag_left_by_a_released_power_does_not_stall_the_game(daide: DaideServer) -> None:
+    """A client may send NOT (GOF) between NME and HLO and then leave: its power
+    is released, and so is its wait flag, or nobody could ever lower it."""
+    austria = await Bot.join(daide.port, "bot-a")
+    reader, writer = await asyncio.open_connection("127.0.0.1", daide.port)
+    leaver = Bot(reader, writer)
+    try:
+        game_id = daide.game_id
+        await wire.write_message(writer, wire.InitialMessage())
+        await asyncio.wait_for(wire.read_message(reader), TIMEOUT)
+        await leaver.send(t.NME, *text_clause("leaver"), *text_clause("1.0"))
+        assert (await leaver.recv())[0] == t.YES
+        assert (await leaver.recv())[0] == t.MAP
+        await leaver.send(t.NOT, t.OPEN_PAREN, t.GOF, t.CLOSE_PAREN)
+        assert (await leaver.recv())[0] == t.YES
+        assert api_shared.game_service.wait_flags(game_id) == frozenset({"ENGLAND"})
+        leaver.close()
+        for _ in range(100):  # let the server see the EOF and release ENGLAND
+            if "ENGLAND" in daide.unheld_powers(game_id):
+                break
+            await asyncio.sleep(0.01)
+        assert "ENGLAND" in daide.unheld_powers(game_id)
+        assert api_shared.game_service.wait_flags(game_id) == frozenset()
+
+        await austria.hold_all(game_id)
+        pushed = await austria.recv_until(t.NOW)
+        assert clauses.turn_from_clause(pushed[-1][1:5]) == (Season.FALL, PhaseType.MOVEMENT, 1901)
+    finally:
+        austria.close()
+        leaver.close()
+
+
+async def test_a_stored_flag_of_an_unheld_power_does_not_refuse_the_locked_write(daide: DaideServer) -> None:
+    """The readiness check and the locked write ignore the same powers: a flag
+    an unheld power holds (one stored before EK2, say) must not make the write
+    raise WaitFlagRaisedError after the check said ready, every time."""
+    austria = await Bot.join(daide.port, "bot-a")
+    try:
+        game_id = daide.game_id
+        api_shared.game_service.set_wait(game_id, "TURKEY", True)
+        await austria.hold_all(game_id)
+        pushed = await austria.recv_until(t.NOW)
+        assert clauses.turn_from_clause(pushed[-1][1:5]) == (Season.FALL, PhaseType.MOVEMENT, 1901)
+    finally:
+        austria.close()
+
+
+async def test_an_nme_racing_the_end_of_the_game_ends_it_for_the_seated_bots(daide: DaideServer) -> None:
+    """The final turn is stored but its notification has not run when a new
+    NME arrives: the seated bots still get SLO, SMR and OFF and are closed, and
+    the NME gets a new game."""
+    from engine.types import GameStatus
+
+    austria = await Bot.join(daide.port, "bot-a")
+    game_id = daide.game_id
+    try:
+        state = api_shared.game_service.load(game_id).state
+        ended = replace(state, status=GameStatus.COMPLETED, winners=frozenset({"AUSTRIA"}))
+        api_shared.game_service.restore_snapshot(game_id, state_to_dict(ended), phase_code=ended.phase_name)
+
+        fresh = await Bot.join(daide.port, "bot-new")
+        try:
+            assert daide.game_id != game_id
+            assert fresh.power == "AUSTRIA"
+        finally:
+            fresh.close()
+        heads = [m[0] for m in await austria.recv_until(t.OFF)]
+        assert heads == [t.SCO, t.NOW, t.SLO, t.SMR, t.OFF]
+        with pytest.raises((EOFError, ConnectionError)):
+            await asyncio.wait_for(wire.read_message(austria.reader), TIMEOUT)
+    finally:
+        austria.close()

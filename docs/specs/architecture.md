@@ -254,7 +254,9 @@ once its orders are complete, and `GOF` does not make an incomplete set ready. A
 held from its `NME` until it is released (`REJ (MAP ...)`, or a session that ended before
 its `HLO`): a seated client whose connection dropped still holds it and is waited on, since
 it may come back with `IAM`. A power no client holds is not waited on
-(`DaideServer.unheld_powers`, passed to `GameService.ready_to_auto_process` as `absent`):
+(`DaideServer.unheld_powers`, passed as `absent` to both `GameService.ready_to_auto_process`
+and the locked write in `process_turn`, so a flag the check ignores cannot refuse the write;
+releasing a power also clears its wait flag and draw vote, `GameService.release_seat`):
 its units hold and it builds nothing, as in civil disorder, so a game with fewer than seven
 bots still advances; a bot that joins later takes its power as it then stands. The flip
 side is that the first bot to connect can play a turn before the others have joined.
@@ -266,8 +268,11 @@ sent in `NME` (empty for a power no client ever held), its centre count, and for
 with no centres the year its `OUT` was sent (the final year if it never was) — and then
 `OFF`, and the server closes the connection once those are sent. The listener then
 forgets the game (its sessions, passcodes and lockouts), and the next `NME` creates a new
-game. An `NME` that finds the listener's game ended unseen (an admin processed it with no
-client connected) also starts a new one.
+game. An `NME` that finds the listener's game no longer active first ends it for any
+session still on it (`DaideServer.end_game_if_over`: `SCO`, `NOW`, `SLO`/`DRW`, `SMR`,
+`OFF`, close; just `OFF` if it is not active but not completed either), then starts a new
+one: the game may have ended with nobody connected, or its final turn may be stored with
+its notification still to run, which then finds the game gone and sends nothing.
 
 **Syntax level 0 and the remaining THX notes.** `HLO` announces `LVL 0`, so `DRW (powers)`
 (a partial draw, level 10) and `NOT (DRW (powers))` are `HUH (... ERR ...)` and change no

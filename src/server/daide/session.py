@@ -1004,6 +1004,7 @@ class DaideSession:
         # The game is created here, on the first successful NME -- not by
         # DaideServer.start() or on merely accepting a connection. Idempotent
         # (a no-op reuse) once some earlier session's NME already created it.
+        await self.server.end_game_if_over()
         game_id = self.server.ensure_game_id()
         power = self.server.assign_power(game_id)
         if power is None:

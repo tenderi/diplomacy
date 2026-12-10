@@ -179,6 +179,20 @@ class DaideServer:
             self._game_id = self.game_service.create_game(daide=True, auto_process=True)
         return self._game_id
 
+    async def end_game_if_over(self) -> None:
+        """Before an `NME`: if the listener's game is no longer active (it ended
+        and the end has not reached the sessions yet, or ended with nobody
+        connected), end it here -- `SCO`, `NOW`, `SLO`/`DRW`, `SMR` and `OFF` to
+        every session still on it, connections closed -- so the `NME` starts a
+        new game and no seated bot is left on the old one unheard. A game whose
+        status is not active but which has not completed gets just `OFF`."""
+        game_id = self._game_id
+        if game_id is None or (self.game_service.meta(game_id) or {}).get("status") == "active":
+            return
+        await self.notify_game_processed(game_id)
+        if self._game_id == game_id:
+            await self._end_game(game_id, None)
+
     # -- lifecycle ------------------------------------------------------------
 
     async def start(self) -> None:
@@ -290,7 +304,11 @@ class DaideServer:
         """Give ``power`` up for good: unregister ``daide_session`` and forget
         the passcode, so the next `NME` may take it. For `REJ (MAP ...)`, and
         for a session that ends before its client got the passcode (`HLO`).
-        Does nothing if another session holds the power."""
+        Does nothing if another session holds the power.
+
+        The power's wait flag and draw vote go with it (`GameService.release_seat`,
+        as for a vacated HTTP seat): its client could raise the flag with
+        `NOT (GOF)` before `HLO`, and nobody could lower it afterwards."""
         if game_id is None or power is None:
             return
         sessions = self._sessions.get(game_id, {})
@@ -299,6 +317,8 @@ class DaideServer:
             return
         sessions.pop(power, None)
         self._passcodes.get(game_id, {}).pop(power, None)
+        if game_id == self._game_id:
+            self.game_service.release_seat(game_id, power)
 
     def unregister(self, game_id: Optional[str], power: Optional[str], daide_session: DaideSession) -> None:
         if game_id is None or power is None:
