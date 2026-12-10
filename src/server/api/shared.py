@@ -2193,14 +2193,25 @@ def process_if_phase_needs_nobody(game_id: str, numeric_game_id: int) -> int:
     )
 
 
+def daide_unheld_powers(game_id: str) -> frozenset[str]:
+    """In the DAIDE listener's game, the powers no DAIDE client holds (EK2):
+    they play by civil disorder and the turn does not wait for them. Empty for
+    every other game, and when no listener is up."""
+    if daide_server is None or daide_server.current_game_id != game_id:
+        return frozenset()
+    return daide_server.unheld_powers(game_id)
+
+
 def maybe_auto_process(game_id: str) -> int:
     """W10: process the turn now if the game has ``auto_process`` on, every power
     that has something to order has submitted, nobody has asked to wait, and
-    every power is seated or a dummy (``seats_filled``).
+    every power is seated or a dummy (``seats_filled``). In the DAIDE listener's
+    game the powers no DAIDE client holds are not waited on (``daide_unheld_powers``).
     Repeats while the next phase is complete from the start. Returns how many
     phases were processed (0 almost always).
 
-    Called after every order submission, a wait flag being cleared, auto-process
+    Called after every order submission (a DAIDE `SUB` too), a wait flag being
+    cleared (a DAIDE `GOF` too), auto-process
     being switched on, a seat becoming a dummy, and a turn processed by the
     deadline or by hand (whose next phase may need nothing from anyone). Two last orders arriving
     together both see "ready"; ``expected_phase_code`` in ``save_state`` lets
@@ -2219,7 +2230,7 @@ def maybe_auto_process(game_id: str) -> int:
     while processed < MAX_AUTO_PHASES:
         # Read before the readiness check (see ``process_if_phase_needs_nobody``).
         prev_phase_code = (game_service.meta(game_id) or {}).get("phase_code")
-        if not game_service.ready_to_auto_process(game_id):
+        if not game_service.ready_to_auto_process(game_id, absent=daide_unheld_powers(game_id)):
             break
         try:
             result = game_service.process_turn(game_id, expected_phase_code=prev_phase_code, honour_wait_flags=True)

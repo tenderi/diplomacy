@@ -861,19 +861,25 @@ class GameService:
                 ai[power] = [format_order(o, kinds) for o in generated]
         return ai
 
-    def ready_to_auto_process(self, game_id: str) -> bool:
+    def ready_to_auto_process(self, game_id: str, absent: frozenset[str] = frozenset()) -> bool:
         """W10: auto-process is on, the game is running, every power with
         something to order this phase has submitted (dummies are never waited
         on, W9), and no one's wait flag is up. A flag held by a power that has
         left the game (DO1), or by a dummy, does not count: leaving a seat clears
-        its flag (``release_seat``), and one stored before that holds up nothing."""
+        its flag (``release_seat``), and one stored before that holds up nothing.
+
+        ``absent`` powers are not waited on either: the DAIDE listener's game
+        passes the powers no DAIDE client holds (EK2), which play by civil
+        disorder like a dummy."""
         meta = self._repo.get_meta(game_id)
         if meta is None or not meta.get("auto_process") or meta.get("status") != "active":
             return False
-        if self.wait_flags(game_id):
+        if set(self.wait_flags(game_id)) - absent:
             return False
         status = self.orders_status(game_id)
-        return status is not None and not status["missing"] and not status["incomplete"]
+        if status is None:
+            return False
+        return not [p for p in [*status["missing"], *status["incomplete"]] if p not in absent]
 
     def phase_needs_nobody(self, game_id: str) -> bool:
         """BV2: the game is running and in a retreat or adjustment phase in which

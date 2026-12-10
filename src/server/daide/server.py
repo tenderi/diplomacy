@@ -85,9 +85,17 @@ class DaideServer:
     `server.api`.
 
     ``on_orders_changed`` is called as ``on_orders_changed(game_id)`` after every
-    `SUB` / `NOT (SUB)` changed a power's pending orders. `_api_module` passes a
-    callback that runs ``invalidate_cache("games/{id}")``, as the HTTP order
-    routes do, so the cached ``GET /games/{id}/state`` is not served stale.
+    `SUB` / `NOT (SUB)` changed a power's pending orders, and after `GOF` /
+    `NOT (GOF)` changed its wait flag. `_api_module` passes a callback that runs
+    ``invalidate_cache("games/{id}")``, as the HTTP order routes do, so the
+    cached ``GET /games/{id}/state`` is not served stale.
+
+    ``on_turn_ready`` is called as ``on_turn_ready(game_id)`` on a worker thread
+    (`asyncio.to_thread`) after a `SUB` or `GOF` that may have made the turn
+    ready (EK2). `_api_module` passes `api.shared.maybe_auto_process`, which
+    processes the turn when every power a DAIDE client holds has a complete
+    set of orders and none has sent `NOT (GOF)`, and pushes the turn back to
+    the sessions through `notify_game_processed`.
     """
 
     def __init__(
@@ -101,10 +109,12 @@ class DaideServer:
         game_id: Optional[str] = None,
         on_draw_vote: Optional[Callable[[str, str, bool, dict[str, Any]], None]] = None,
         on_orders_changed: Optional[Callable[[str], None]] = None,
+        on_turn_ready: Optional[Callable[[str], Any]] = None,
     ) -> None:
         self.game_service = game_service
         self.on_draw_vote = on_draw_vote
         self.on_orders_changed = on_orders_changed
+        self.on_turn_ready = on_turn_ready
         self.map = game_service.map
         self.db_service = db_service
         self.host = host
@@ -120,8 +130,14 @@ class DaideServer:
         self._iam_locked_until: dict[str, dict[str, float]] = {}
         # game_id -> powers already reported eliminated (diffed each notify)
         self._eliminated_seen: dict[str, frozenset[str]] = {}
-        # game_id -> has a completion (DRW or SLO) already been broadcast
+        # game_id -> has a completion (DRW or SLO) already been broadcast.
+        # Kept after the game ends (one entry per finished game), so a late
+        # second completion broadcast for it (BD10) stays a no-op.
         self._completion_notified: dict[str, bool] = {}
+        # game_id -> power -> (client name, client version) from its NME, for SMR
+        self._clients: dict[str, dict[str, tuple[str, str]]] = {}
+        # game_id -> power -> the year its OUT was sent, for SMR
+        self._elimination_years: dict[str, dict[str, int]] = {}
 
     @property
     def game_id(self) -> str:
@@ -149,11 +165,18 @@ class DaideServer:
 
         Called from `session.py`'s `NME` handler, deliberately not from
         `start()` or `_handle_client()` -- see `start()`'s docstring for why
-        eager creation there is actively harmful for this repo."""
+        eager creation there is actively harmful for this repo.
+
+        A game that has ended meanwhile (an admin processed it to a solo with no
+        session connected, say) is dropped first, so the `NME` starts a new
+        one (EK2)."""
+        if self._game_id is not None and (self.game_service.meta(self._game_id) or {}).get("status") != "active":
+            self._forget_game(self._game_id)
         if self._game_id is None:
             # Marked as DAIDE's: its seats live in this object, not in seat
-            # rows, so the full-table rule must not wait on them.
-            self._game_id = self.game_service.create_game(daide=True)
+            # rows, so the full-table rule must not wait on them. Processed
+            # as soon as every held power is ready (EK2): there is no admin.
+            self._game_id = self.game_service.create_game(daide=True, auto_process=True)
         return self._game_id
 
     # -- lifecycle ------------------------------------------------------------
@@ -230,6 +253,10 @@ class DaideServer:
         """Claim ``power`` for ``daide_session`` and return its passcode: the
         one already issued for this power if there is one, else a fresh one."""
         self._sessions.setdefault(game_id, {})[power] = daide_session
+        self._clients.setdefault(game_id, {})[power] = (
+            getattr(daide_session, "client_name", ""),
+            getattr(daide_session, "client_version", ""),
+        )
         passcodes = self._passcodes.setdefault(game_id, {})
         passcode = passcodes.get(power)
         if passcode is None:
@@ -283,6 +310,26 @@ class DaideServer:
     def sessions_for(self, game_id: str) -> dict[str, DaideSession]:
         return dict(self._sessions.get(game_id, {}))
 
+    def unheld_powers(self, game_id: str) -> frozenset[str]:
+        """The powers no DAIDE client holds: never claimed, or released. A
+        seated client whose connection dropped still holds its power (it may
+        reclaim it with `IAM`). These play by civil disorder; the turn does not
+        wait for them (EK2).
+
+        Called from a worker thread (`api.shared.maybe_auto_process`): `dict.copy`
+        is a single step under the GIL, so it never sees the dict mid-change."""
+        held = self._passcodes.get(game_id, {}).copy()
+        return frozenset(STANDARD_POWERS) - frozenset(held)
+
+    def _forget_game(self, game_id: str) -> None:
+        """Drop everything kept for ``game_id`` but its completion flag; if it is
+        the listener's game, the next `NME` creates a new one."""
+        for registry in (self._sessions, self._passcodes, self._iam_locked_until, self._eliminated_seen,
+                         self._clients, self._elimination_years):
+            registry.pop(game_id, None)
+        if self._game_id == game_id:
+            self._game_id = None
+
     def deadline_seconds(self, game_id: str) -> Optional[int]:
         """Seconds remaining until this game's stored deadline, or ``None`` if
         no deadline is set / no `db_service` was supplied. Mirrors the read
@@ -301,9 +348,22 @@ class DaideServer:
     # -- broadcasts -----------------------------------------------------------
 
     def orders_changed(self, game_id: str) -> None:
-        """A session submitted or cleared orders: run the ``on_orders_changed`` hook."""
+        """A session submitted or cleared orders, or changed its wait flag: run
+        the ``on_orders_changed`` hook."""
         if self.on_orders_changed is not None:
             self.on_orders_changed(game_id)
+
+    async def turn_may_be_ready(self, game_id: str) -> None:
+        """A `SUB` or `GOF` may have completed the turn: run the
+        ``on_turn_ready`` hook on a worker thread (it reads and writes the
+        database). A failure there is logged, not raised: the client's request
+        was already answered, and its session must go on."""
+        if self.on_turn_ready is None:
+            return
+        try:
+            await asyncio.to_thread(self.on_turn_ready, game_id)
+        except Exception:  # noqa: BLE001 -- boundary: a failed processing attempt must not end the client's session
+            _logger.exception("DAIDE: auto-processing game %s failed", game_id)
 
     async def draw_voted(self, game_id: str, power: str, vote: bool, result: dict[str, Any]) -> None:
         """A session recorded a draw vote: run the ``on_draw_vote`` hook (the
@@ -325,8 +385,47 @@ class DaideServer:
         if self._completion_notified.get(game_id):
             return
         self._completion_notified[game_id] = True
+        game = self.game_service.load(game_id)
         for daide_session in self.sessions_for(game_id).values():
             await daide_session.deliver([t.DRW])
+        await self._end_game(game_id, game)
+
+    async def _end_game(self, game_id: str, game: Any) -> None:
+        """The game is over: send every session `SMR` (when the board could be
+        read) and `OFF`, close the connections, and forget the game, so the
+        next `NME` starts a new one (EK2)."""
+        smr = self._smr_tokens(game_id, game) if game is not None else None
+        for daide_session in self.sessions_for(game_id).values():
+            if await daide_session.deliver(*([smr] if smr else []), [t.OFF]):
+                daide_session.close_after_flush()
+        self._forget_game(game_id)
+
+    def _smr_tokens(self, game_id: str, game: Any) -> list[Token]:
+        """``SMR (turn) (power ('name') ('version') centres [year]) ...``: the
+        end-of-game summary, every power in token order. ``name``/``version``
+        are what the client holding the power sent in `NME`, empty for a power
+        no client ever held. The elimination year is the year its `OUT` was
+        sent (the game's current year if it never was), given only for a
+        power with no centres, as the pre-rewrite engine does."""
+        state = game.state
+        clients = self._clients.get(game_id, {})
+        years = self._elimination_years.get(game_id, {})
+        centres: dict[str, int] = {}
+        for owner in state.ownership.values():
+            centres[owner] = centres.get(owner, 0) + 1
+        out: list[Token] = [t.SMR, *clauses.turn_clause(state.season, state.phase_type, state.year)]
+        for power in STANDARD_POWERS:
+            name, version = clients.get(power, ("", ""))
+            group = [
+                t.POWER_TOKEN_BY_ENGINE_NAME[power],
+                *session_mod.text_clause(name),
+                *session_mod.text_clause(version),
+                Token.from_int(centres.get(power, 0)),
+            ]
+            if not centres.get(power):
+                group.append(Token.from_int(years.get(power, state.year)))
+            out += [t.OPEN_PAREN, *group, t.CLOSE_PAREN]
+        return out
 
     async def broadcast_admin(
         self, game_id: str, from_name: str, message_tokens: list[Token], exclude: Optional[DaideSession] = None
@@ -392,13 +491,17 @@ class DaideServer:
         ``_completion_notified`` immediately, so a `COMPLETED` status reaching
         this method un-notified is a solo (`SLO`) or a game that ended with no
         winner (BL6; `DRW`, as `DaideServer.broadcast_draw_completion` sends it).
+        Either is followed by `SMR` and `OFF`, and the listener forgets the game
+        (`_end_game`, EK2). Runs even with no session connected when
+        ``game_id`` is the listener's game, so a game that ended unheard is
+        still forgotten.
 
         ``resolution`` is that phase's serialized resolution, read by the caller
         when it processed the phase; without it the stored ``last_resolution``
         is used, which a later phase processed meanwhile (BV2) has replaced.
         """
         sessions = self.sessions_for(game_id)
-        if not sessions:
+        if not sessions and game_id != self._game_id:
             return
         game = self.game_service.load(game_id)
         if game is None:
@@ -425,6 +528,9 @@ class DaideServer:
         eliminated_before = self._eliminated_seen.get(game_id, frozenset())
         newly_eliminated = sorted(eliminated_now - eliminated_before)
         self._eliminated_seen[game_id] = eliminated_now
+        years = self._elimination_years.setdefault(game_id, {})
+        for power in newly_eliminated:
+            years.setdefault(power, game.state.year)
 
         completed = game.state.status.value == "COMPLETED"
         already_notified = self._completion_notified.get(game_id, False)
@@ -447,5 +553,6 @@ class DaideServer:
             messages.append([t.DRW])
         for daide_session in sessions.values():
             await daide_session.deliver(*messages)
-        if completed:
+        if completed and not already_notified:
             self._completion_notified[game_id] = True
+            await self._end_game(game_id, game)

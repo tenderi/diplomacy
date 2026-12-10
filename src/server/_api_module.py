@@ -156,6 +156,7 @@ async def lifespan(app: FastAPI):
         port=daide_port,
         on_draw_vote=_api_shared.after_draw_vote,
         on_orders_changed=lambda game_id: invalidate_cache(f"games/{game_id}"),
+        on_turn_ready=_api_shared.maybe_auto_process,
     )
     try:
         await _api_shared.daide_server.start()
@@ -185,7 +186,7 @@ _initialize_database_schema()
 _API_DOCS = os.environ.get("DIPLOMACY_API_DOCS", "1") != "0"
 app = FastAPI(
     title="Diplomacy Server API",
-    version="5.26.0",
+    version="5.27.0",
     lifespan=lifespan,
     docs_url="/docs" if _API_DOCS else None,
     redoc_url="/redoc" if _API_DOCS else None,

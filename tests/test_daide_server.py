@@ -309,7 +309,9 @@ class TestNotifyGameProcessed:
         service.restore_snapshot(gid, state_to_dict(ended), phase_code=ended.phase_name)
 
         await server.notify_game_processed(gid)
-        assert [_decode_frame(f) for f in w_aus.sent][-1] == [t.DRW]
+        frames = [_decode_frame(f) for f in w_aus.sent]
+        assert frames[-3] == [t.DRW]
+        assert [f[0] for f in frames[-2:]] == [t.SMR, t.OFF]  # EK2: the summary, then OFF
         assert not any(_decode_frame(f)[0] == t.SLO for f in w_aus.sent)
 
         w_aus.sent.clear()
