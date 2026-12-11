@@ -865,6 +865,7 @@ class TestAgentDbRole:
                     "select * from password_reset_tokens",
                     "select code from link_codes",
                     "select join_password_hash from games",
+                    "select daide_passcodes from games",
                     "select text from messages",
                     "select payload from bot_outbox",
                     "select response_json from idempotency_keys",

@@ -3,7 +3,8 @@
 `DaideServer` is an `asyncio.start_server`-based listener, one instance per
 game: it owns the game a session's `NME`/`IAM` resolves against, the registry
 of which power a live `DaideSession` occupies, the reusable per-power
-passcodes (so `IAM` can reclaim a slot after a dropped connection), and the
+passcodes (so `IAM` can reclaim a slot after a dropped connection or an API
+restart: their verifiers are stored on the game row, EK3), and the
 cross-session broadcasts (`notify_game_processed`, draw completion, admin
 chat, press relay).
 
@@ -15,6 +16,8 @@ mutation" -- which none of the mutating methods do.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import logging
 import secrets
 import socket
@@ -102,6 +105,16 @@ class DaideServer:
     processes the turn when every power a DAIDE client holds has a complete
     set of orders and none has sent `NOT (GOF)`, and pushes the turn back to
     the sessions through `notify_game_processed`.
+
+    ``passcode_key`` keys the HMAC-SHA256 that turns a passcode into the
+    verifier stored on the game row (``games.daide_passcodes``): the database
+    never holds a passcode, and with only 8191 of them an unkeyed hash would be
+    no better. A random per-instance key when not given; `_api_module` passes
+    the host's ``DIPLOMACY_JWT_SECRET``, so the verifiers outlive a restart.
+
+    ``resume=True`` (what `_api_module` passes) makes `start()` re-attach to
+    the newest DAIDE game when it is still active, with the passcodes issued
+    for it, so the API restarting does not orphan a bot-only game (EK3).
     """
 
     def __init__(
@@ -117,6 +130,8 @@ class DaideServer:
         on_orders_changed: Optional[Callable[[str], None]] = None,
         on_turn_ready: Optional[Callable[[str], Any]] = None,
         on_draw_ended: Optional[Callable[[str, list[str]], None]] = None,
+        passcode_key: Optional[bytes] = None,
+        resume: bool = False,
     ) -> None:
         self.game_service = game_service
         self.on_draw_vote = on_draw_vote
@@ -128,12 +143,15 @@ class DaideServer:
         self.host = host
         self.port = port
         self._game_id = game_id
+        self._passcode_key = passcode_key if passcode_key else secrets.token_bytes(32)
+        self._resume = resume and game_id is None
         self._server: Optional[asyncio.base_events.Server] = None
 
         # game_id -> power -> live session
         self._sessions: dict[str, dict[str, DaideSession]] = {}
-        # game_id -> power -> passcode (kept across disconnects for IAM reclaim)
-        self._passcodes: dict[str, dict[str, int]] = {}
+        # game_id -> power -> passcode verifier (`_verifier`), kept across
+        # disconnects for IAM reclaim and mirrored on the game row (EK3)
+        self._passcodes: dict[str, dict[str, str]] = {}
         # game_id -> power -> time.monotonic() before which IAM is refused
         self._iam_locked_until: dict[str, dict[str, float]] = {}
         # game_id -> powers already reported eliminated (diffed each notify)
@@ -203,9 +221,29 @@ class DaideServer:
 
     # -- lifecycle ------------------------------------------------------------
 
+    def resume_game(self) -> Optional[str]:
+        """Re-attach to the newest DAIDE game if it is still active (EK3): its
+        id becomes this listener's game, and the passcode verifiers stored for
+        it become the held powers, so each client's `IAM` with its old passcode
+        reclaims its power, and the powers held before the restart keep holding
+        up the turn (`unheld_powers`) until released. An ended game is not
+        resumed: the next `NME` starts a new one. Only reads; returns the id."""
+        found = self.game_service.latest_daide_game()
+        if found is None:
+            return None
+        game_id, verifiers = found
+        self._game_id = game_id
+        self._passcodes[game_id] = dict(verifiers)
+        game = self.game_service.load(game_id)
+        if game is not None:  # already reported before the restart: no second OUT
+            self._eliminated_seen[game_id] = game.eliminated_powers()
+        _logger.info("DAIDE: resumed game %s (%d powers held)", game_id, len(verifiers))
+        return game_id
+
     async def start(self) -> None:
-        """Bind the listening socket. Does **not** touch `game_service` or the
-        database.
+        """Bind the listening socket. Never creates a game; with ``resume``
+        it first re-attaches to a still-active DAIDE game (`resume_game`, a
+        read).
 
         Game creation is deliberately deferred to the first successful `NME`
         (`ensure_game_id()`), not done here, because `CLAUDE.md` documents
@@ -221,6 +259,8 @@ class DaideServer:
         its own `asyncio.Task` per connection automatically -- no extra
         bookkeeping needed here for "one task per session".
         """
+        if self._resume:
+            self.resume_game()
         self._server = await asyncio.start_server(self._handle_client, self.host, self.port)
         if self._server.sockets:
             self.port = self._server.sockets[0].getsockname()[1]
@@ -271,19 +311,25 @@ class DaideServer:
                 return power
         return None
 
+    def _verifier(self, game_id: str, power: str, passcode: int) -> str:
+        """What is stored for a passcode: HMAC-SHA256 under ``passcode_key`` of
+        the game, power and passcode."""
+        message = f"{game_id}:{power}:{passcode}".encode()
+        return hmac.new(self._passcode_key, message, hashlib.sha256).hexdigest()
+
     def register(self, game_id: str, power: str, daide_session: DaideSession) -> int:
-        """Claim ``power`` for ``daide_session`` and return its passcode: the
-        one already issued for this power if there is one, else a fresh one."""
+        """Claim ``power`` (an unclaimed one, `assign_power`) for
+        ``daide_session`` and return the fresh passcode issued for it. Its
+        verifier is stored on the game row, for `IAM` after a restart (EK3)."""
         self._sessions.setdefault(game_id, {})[power] = daide_session
         self._clients.setdefault(game_id, {})[power] = (
             getattr(daide_session, "client_name", ""),
             getattr(daide_session, "client_version", ""),
         )
-        passcodes = self._passcodes.setdefault(game_id, {})
-        passcode = passcodes.get(power)
-        if passcode is None:
-            passcode = secrets.randbelow(MAX_PASSCODE) + 1
-            passcodes[power] = passcode
+        passcode = secrets.randbelow(MAX_PASSCODE) + 1
+        verifier = self._verifier(game_id, power, passcode)
+        self._passcodes.setdefault(game_id, {})[power] = verifier
+        self.game_service.set_daide_passcode(game_id, power, verifier)
         return passcode
 
     def try_reclaim(self, game_id: str, power: str, passcode: int, daide_session: DaideSession) -> bool:
@@ -298,8 +344,8 @@ class DaideServer:
         locked_until = self._iam_locked_until.setdefault(game_id, {})
         if now < locked_until.get(power, 0.0):
             return False
-        passcodes = self._passcodes.get(game_id, {})
-        if passcodes.get(power) != passcode:
+        stored = self._passcodes.get(game_id, {}).get(power)
+        if stored is None or not hmac.compare_digest(stored, self._verifier(game_id, power, passcode)):
             locked_until[power] = now + IAM_LOCKOUT_SECONDS
             return False
         sessions = self._sessions.setdefault(game_id, {})
@@ -329,7 +375,8 @@ class DaideServer:
         if holder is not None and holder is not daide_session:
             return
         sessions.pop(power, None)
-        self._passcodes.get(game_id, {}).pop(power, None)
+        if self._passcodes.get(game_id, {}).pop(power, None) is not None:
+            self.game_service.set_daide_passcode(game_id, power, None)
         if game_id == self._game_id:
             self.game_service.release_seat(game_id, power)
             winners = self.game_service.end_draw_if_agreed(game_id, absent=self.absent_powers(game_id))

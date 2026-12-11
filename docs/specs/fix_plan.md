@@ -17,28 +17,11 @@
 ## Status
 
 - **Last updated:** 2026-12-11.
-- **Open tracks:** EK (DAIDE conformance: EK3 is the last open item) and F (a human
-  playing the game end to end — the first play-throughs are under way — which is the
-  maintainer's). Finished tracks are removed;
+- **Open tracks:** F (a human playing the game end to end — the first play-throughs are
+  under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
   task's write-up goes in its commit message, not here.
-
-# Track EK — DAIDE conformance
-
-An audit of the DAIDE listener against the protocol (and the pre-rewrite engine,
-`git show v2.7.68:old_implementation/diplomacy/daide/`) found it can not yet host a
-bot-only game from start to finish.
-
-- [x] EK1: end-of-turn push order and SCO; support-move to a split-coast province;
-      `NOT (SUB (order))`.
-- [x] EK2: a DAIDE game advances without an admin (auto-process when all powers have
-      submitted, or `GOF` as readiness) and ends cleanly (`SMR` + `OFF` on `SLO`/`DRW`,
-      then the listener starts a fresh game on the next `NME`).
-- [ ] EK3: the DAIDE game and its passcodes survive an API restart (reuse the latest
-      active `daide` game on startup; persist passcodes).
-- [x] EK4: a `DRW` can complete in a DAIDE game with fewer than seven bots (the powers no
-      DAIDE client holds are left out of the draw quorum).
 
 # Track F — Manual acceptance (maintainer)
 
