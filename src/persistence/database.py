@@ -81,6 +81,10 @@ class GameModel(Base):
     # Created by the DAIDE listener: its seats are live DAIDE connections held
     # in memory, not players rows, so the full-table rule exempts it.
     daide = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    # The DAIDE listener's game only: {power: hex HMAC-SHA256 of its passcode}
+    # for every power a DAIDE client holds, so `IAM` reclaims it after an API
+    # restart (EK3). Verifiers, never the passcodes; null for any other game.
+    daide_passcodes = Column(JSON, nullable=True)
     # The most recent adjudication result (engine.serialization.resolution_to_dict),
     # kept only for rendering the resolution map after a turn is processed.
     last_resolution = Column(JSON, nullable=True)

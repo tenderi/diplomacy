@@ -46,6 +46,7 @@ class Bot:
         self.reader = reader
         self.writer = writer
         self.power = ""
+        self.passcode = 0
 
     @classmethod
     async def join(cls, port: int, name: str) -> "Bot":
@@ -61,6 +62,7 @@ class Bot:
         hlo = await bot.recv()
         assert hlo[0] == t.HLO
         bot.power = t.engine_power_name(hlo[2])
+        bot.passcode = int(hlo[5])
         assert [(await bot.recv())[0], (await bot.recv())[0]] == [t.SCO, t.NOW]
         return bot
 
