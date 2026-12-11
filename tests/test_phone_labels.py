@@ -48,7 +48,18 @@ def _cold_cache():
     board._label_cache.clear()
 
 
+#: Rasterizing 76 labels one at a time is the cost of this file (~7 s per variant), and the
+#: result depends only on the variant, so each variant is computed once per module.
+_BOXES: dict[str, dict[str, Box]] = {}
+
+
 def _label_boxes(variant: MapVariant) -> dict[str, Box]:
+    if variant not in _BOXES:
+        _BOXES[variant] = _compute_label_boxes(variant)
+    return _BOXES[variant]
+
+
+def _compute_label_boxes(variant: MapVariant) -> dict[str, Box]:
     """Each label's ink box (halo included), in SVG units, rasterized one label at a time."""
     root = ET.fromstring(label_layer_svg(SVG, variant))
     layer = next(c for c in root if c.attrib.get("id") == _LABEL_LAYER)
