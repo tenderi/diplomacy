@@ -189,7 +189,8 @@ src/server/daide/
                #   internals directly)
   server.py    # DaideServer: owns the listening socket, the game a connection's NME
                #   resolves against (created lazily on first successful NME, not at
-               #   listener startup — see its docstring), the power/passcode registry,
+               #   listener startup — see its docstring; resumed after a restart,
+               #   resume_game), the power/passcode registry,
                #   and the notify_game_processed broadcast (ORD.../SCO/NOW, then OUT and SLO/DRW) that fires
                #   whenever GameService.process_turn runs for a game with live sessions,
                #   and the on_draw_vote hook (_api_module passes api.shared.after_draw_vote,
@@ -285,6 +286,23 @@ session still on it (`DaideServer.end_game_if_over`: `SCO`, `NOW`, `SLO`/`DRW`, 
 `OFF`, close; just `OFF` if it is not active but not completed either), then starts a new
 one: the game may have ended with nobody connected, or its final turn may be stored with
 its notification still to run, which then finds the game gone and sends nothing.
+
+**The game survives an API restart.** Every deploy and the nightly host reboot restart the
+API, and with it the listener. The passcodes are therefore also stored on the game row
+(`games.daide_passcodes`), as verifiers: HMAC-SHA256 of the game, power and passcode, keyed
+with the host's `DIPLOMACY_JWT_SECRET` (`_api_module` passes it as `passcode_key`), never the
+passcode itself: with only 8191 passcodes, an unkeyed hash would be no secret. `register`
+records a power's verifier and `release` removes it. On startup (`resume=True`, what the
+lifespan passes) `DaideServer.start` re-attaches to the newest `daide` game, if it is still
+active (`resume_game`, a read; it never creates a game): that becomes the listener's game,
+and the powers with a stored verifier are held again. A client's `IAM` with its old
+passcode reclaims its power, and its pending orders, wait flag and draw vote are on the row
+already. A power held before the restart whose client never comes back is still waited on,
+exactly as a dropped connection is, until it is reclaimed or the game ends. An ended game
+is not resumed, nor an older active one in its place: the next `NME` starts a new game.
+What is not restored is the name and version each client sent in `NME` (`SMR` sends them
+empty for a power whose client has not sent `NME` since the restart) and the `IAM`
+lockouts.
 
 **Syntax level 0 and the remaining THX notes.** `HLO` announces `LVL 0`, so `DRW (powers)`
 (a partial draw, level 10) and `NOT (DRW (powers))` are `HUH (... ERR ...)` and change no
