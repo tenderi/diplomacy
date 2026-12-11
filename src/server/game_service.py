@@ -746,10 +746,12 @@ class GameService:
             return None
         return self._draw_quorum(game, game_id)
 
-    def _draw_quorum(self, game: Game, game_id: str) -> frozenset[str]:
+    def _draw_quorum(self, game: Game, game_id: str, absent: frozenset[str] = frozenset()) -> frozenset[str]:
         """Powers that must vote yes for a draw: non-eliminated, with a unit, and
-        not a civil-disorder dummy (W9) -- a dummy has nobody to vote."""
-        return _quorum(game, self.dummy_powers(game_id))
+        not a civil-disorder dummy (W9) -- a dummy has nobody to vote. Nor is an
+        ``absent`` power: the DAIDE listener's game passes the powers no DAIDE
+        client holds (EK4), which play by civil disorder like a dummy."""
+        return _quorum(game, self.dummy_powers(game_id) | absent)
 
     def dummy_powers(self, game_id: str) -> frozenset[str]:
         """Powers played by civil disorder in this game (W9); empty if none."""
@@ -958,7 +960,9 @@ class GameService:
             return None
         return "draw" if agreed is not None else None
 
-    def submit_draw_vote(self, game_id: str, power: str, vote: bool) -> dict[str, Any]:
+    def submit_draw_vote(
+        self, game_id: str, power: str, vote: bool, absent: frozenset[str] = frozenset()
+    ) -> dict[str, Any]:
         """Record ``power``'s yes/no draw vote for the current phase.
 
         Only yes-votes are stored (``vote=False`` removes any existing yes). If
@@ -970,6 +974,9 @@ class GameService:
         ``changed`` says whether this call moved the power's vote: a repeated yes,
         or a withdrawal by a power that had not voted, changes nothing, and the
         route announces only a change.
+
+        ``absent`` powers are left out of the quorum (``_draw_quorum``, EK4): in
+        the DAIDE listener's game, the powers no DAIDE client holds.
         """
         game = self.load(game_id)
         if game is None:
@@ -978,8 +985,10 @@ class GameService:
         power = power.upper()
         if power in game.eliminated_powers():
             raise PowerEliminatedError(f"{power} has been eliminated from game {game_id}; it cannot vote on a draw")
-        if power not in self._draw_quorum(game, game_id):
-            if power in self.dummy_powers(game_id):
+        if power not in self._draw_quorum(game, game_id, absent):
+            if power in absent:
+                why = f"{power} is held by no client; it has nobody to vote on a draw"
+            elif power in self.dummy_powers(game_id):
                 why = f"{power} is a civil-disorder power; it has nobody to vote on a draw"
             else:
                 why = f"{power} has no units on the board; only powers with pieces on the board vote on a draw"
@@ -1004,7 +1013,7 @@ class GameService:
         try:
             # ``expected_phase_code``: a turn processed after the vote was cast
             # (which cleared it) is the 409 the vote's own write would have been.
-            agreed = self._end_if_draw_agreed(game_id, expected_phase_code=game.state.phase_name)
+            agreed = self._end_if_draw_agreed(game_id, expected_phase_code=game.state.phase_name, absent=absent)
         except StaleGameError:
             self._raise_if_ended(game_id)
             raise
@@ -1020,7 +1029,7 @@ class GameService:
                 "changed": changed,
             }
 
-        required = self._draw_quorum(game, game_id)
+        required = self._draw_quorum(game, game_id, absent)
         yes = {p for p in votes if p in required}
         return {
             "status": "recorded",
@@ -1031,8 +1040,18 @@ class GameService:
             "changed": changed,
         }
 
+    def end_draw_if_agreed(self, game_id: str, absent: frozenset[str]) -> Optional[list[str]]:
+        """After ``absent`` grew (a DAIDE power released, EK4): end the game as a
+        draw if the votes already cast are now the whole quorum. Returns the
+        draw's sharers if this call ended it, else ``None``."""
+        try:
+            agreed = self._end_if_draw_agreed(game_id, absent=absent)
+        except StaleGameError:  # the game ended meanwhile
+            return None
+        return sorted(agreed[0].state.winners or ()) if agreed is not None else None
+
     def _end_if_draw_agreed(
-        self, game_id: str, *, expected_phase_code: Optional[str] = None
+        self, game_id: str, *, expected_phase_code: Optional[str] = None, absent: frozenset[str] = frozenset()
     ) -> Optional[tuple[Game, frozenset[str]]]:
         """End the game as a draw if every power in the quorum (``_draw_quorum``)
         has voted yes; returns ``(drawn game, quorum)``, or ``None`` if the
@@ -1045,7 +1064,8 @@ class GameService:
         CB1), so of two such writes at once the second to decide sees both, and
         no vote, concession or dummy can land between the decision and the
         write. ``refuse_completed`` lets only the first of two writes that both
-        complete the quorum end the game, and announce it.
+        complete the quorum end the game, and announce it. ``absent`` powers are
+        left out of the quorum, as in ``_draw_quorum``.
 
         Raises ``StaleGameError`` when the game has ended, or (given
         ``expected_phase_code``) has moved on to another phase."""
@@ -1055,7 +1075,7 @@ class GameService:
             stored: dict[str, Any], votes: dict[str, str], dummies: frozenset[str]
         ) -> Optional[tuple[dict[str, Any], str, str]]:
             game = Game(map=self._map, state=state_from_dict(stored))
-            required = _quorum(game, dummies)
+            required = _quorum(game, dummies | absent)
             if not required or not required.issubset(votes):
                 return None
             drawn = game.draw()
@@ -1075,9 +1095,10 @@ class GameService:
         if game is not None:
             _require_active(game, game_id, action)
 
-    def get_draw_votes(self, game_id: str) -> Optional[dict[str, Any]]:
+    def get_draw_votes(self, game_id: str, absent: frozenset[str] = frozenset()) -> Optional[dict[str, Any]]:
         """Who's voted yes to draw this phase, how many are needed, and whether
-        quorum is already reached. ``None`` if the game does not exist."""
+        quorum is already reached. ``None`` if the game does not exist.
+        ``absent`` powers are left out of the quorum, as in ``_draw_quorum``."""
         game = self.load(game_id)
         if game is None:
             return None
@@ -1105,7 +1126,7 @@ class GameService:
                 "quorum_reached": False,
             }
         votes = self._repo.get_draw_votes(game_id)
-        required = self._draw_quorum(game, game_id)
+        required = self._draw_quorum(game, game_id, absent)
         yes = {p for p in votes if p in required}
         return {
             "phase": game.state.phase_name,

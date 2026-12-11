@@ -249,3 +249,41 @@ def test_deleting_every_game_empties_the_cached_state_and_lists(client: TestClie
     assert client.post("/admin/delete_all_games", headers={"X-Admin-Token": ADMIN_TOKEN}).status_code == 200
     assert client.get(f"/games/{game_id}/state").status_code == 404
     assert game_id not in _my_games(client, tg)
+
+
+class _FakeDaideSession:
+    """Stands in for a seated DAIDE connection: records what it is sent."""
+
+    def __init__(self) -> None:
+        self.sent: list[list[object]] = []
+
+    async def deliver(self, *messages: list[object]) -> bool:
+        self.sent.extend(messages)
+        return True
+
+    def close_after_flush(self) -> None:
+        return None
+
+
+async def test_a_draw_ended_by_a_released_daide_power_shows_in_the_state(client: TestClient) -> None:
+    """AUSTRIA has voted DRW; ENGLAND, the only other held power, is released
+    (EK4). The draw that ends the game must reach the cached state at once."""
+    from server.api import shared as api_shared
+    from server.daide import tokens as t
+    from server.daide.server import DaideServer
+
+    daide = DaideServer(
+        api_shared.game_service, db_service=db_service, on_draw_ended=api_shared.after_draw_ended
+    )
+    game_id = daide.ensure_game_id()
+    austria, england = _FakeDaideSession(), _FakeDaideSession()
+    daide.register(game_id, "AUSTRIA", austria)  # type: ignore[arg-type]
+    daide.register(game_id, "ENGLAND", england)  # type: ignore[arg-type]
+    vote = api_shared.game_service.submit_draw_vote(game_id, "AUSTRIA", True, absent=daide.absent_powers(game_id))
+    assert vote["status"] == "recorded"
+    assert _state(client, game_id)["status"] == "ACTIVE"  # warm
+
+    await daide.release(game_id, "ENGLAND", england)  # type: ignore[arg-type]
+
+    assert _state(client, game_id)["status"] == "COMPLETED"
+    assert austria.sent[0] == [t.DRW]

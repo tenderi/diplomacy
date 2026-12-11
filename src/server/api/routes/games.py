@@ -854,7 +854,9 @@ def submit_draw_vote(
         raise HTTPException(status_code=404, detail="Game not found")
     api_shared.require_started(game_id)
     try:
-        result = game_service.submit_draw_vote(game_id, req.power, req.vote)
+        result = game_service.submit_draw_vote(
+            game_id, req.power, req.vote, absent=api_shared.daide_unheld_powers(game_id)
+        )
     except OrderError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except (StaleGameError, GameOverError) as e:
@@ -876,7 +878,7 @@ def draw_vote_status(game_id: str) -> Dict[str, Any]:
     """Who's voted yes to draw this phase, how many are needed, and whether
     quorum is reached. Read-only, no auth required (same as other status-read
     endpoints, e.g. ``/orders_status``)."""
-    status = game_service.get_draw_votes(game_id)
+    status = game_service.get_draw_votes(game_id, absent=api_shared.daide_unheld_powers(game_id))
     if status is None:
         raise HTTPException(status_code=404, detail="Game not found")
     row = db_service.get_game_by_game_id(game_id)

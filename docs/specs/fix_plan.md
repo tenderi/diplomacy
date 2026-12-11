@@ -16,8 +16,8 @@
 
 ## Status
 
-- **Last updated:** 2026-12-10.
-- **Open tracks:** EK (DAIDE conformance: pick up EK3 next, then EK4) and F (a human
+- **Last updated:** 2026-12-11.
+- **Open tracks:** EK (DAIDE conformance: EK3 is the last open item) and F (a human
   playing the game end to end — the first play-throughs are under way — which is the
   maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
@@ -37,10 +37,8 @@ bot-only game from start to finish.
       then the listener starts a fresh game on the next `NME`).
 - [ ] EK3: the DAIDE game and its passcodes survive an API restart (reuse the latest
       active `daide` game on startup; persist passcodes).
-- [ ] EK4: a `DRW` can complete in a DAIDE game with fewer than seven bots. The draw
-      quorum counts every power with units, so the powers no DAIDE client holds (which
-      `ready_to_auto_process` already leaves out, EK2) can never vote and the draw never
-      completes; leave them out of the quorum too.
+- [x] EK4: a `DRW` can complete in a DAIDE game with fewer than seven bots (the powers no
+      DAIDE client holds are left out of the draw quorum).
 
 # Track F — Manual acceptance (maintainer)
 

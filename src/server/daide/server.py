@@ -90,6 +90,12 @@ class DaideServer:
     ``invalidate_cache("games/{id}")``, as the HTTP order routes do, so the
     cached ``GET /games/{id}/state`` is not served stale.
 
+    ``on_draw_ended`` is called as ``on_draw_ended(game_id, winners)`` when the
+    listener itself ended the game as a draw, with no vote cast (a released
+    power leaving a quorum whose votes are all in, EK4). `_api_module` passes
+    `api.shared.after_draw_ended`, which settles and announces it as every
+    other draw is (cache, deadline, players, group).
+
     ``on_turn_ready`` is called as ``on_turn_ready(game_id)`` on a worker thread
     (`asyncio.to_thread`) after a `SUB` or `GOF` that may have made the turn
     ready (EK2). `_api_module` passes `api.shared.maybe_auto_process`, which
@@ -110,11 +116,13 @@ class DaideServer:
         on_draw_vote: Optional[Callable[[str, str, bool, dict[str, Any]], None]] = None,
         on_orders_changed: Optional[Callable[[str], None]] = None,
         on_turn_ready: Optional[Callable[[str], Any]] = None,
+        on_draw_ended: Optional[Callable[[str, list[str]], None]] = None,
     ) -> None:
         self.game_service = game_service
         self.on_draw_vote = on_draw_vote
         self.on_orders_changed = on_orders_changed
         self.on_turn_ready = on_turn_ready
+        self.on_draw_ended = on_draw_ended
         self.map = game_service.map
         self.db_service = db_service
         self.host = host
@@ -300,7 +308,7 @@ class DaideServer:
         sessions[power] = daide_session
         return True
 
-    def release(self, game_id: Optional[str], power: Optional[str], daide_session: DaideSession) -> None:
+    async def release(self, game_id: Optional[str], power: Optional[str], daide_session: DaideSession) -> None:
         """Give ``power`` up for good: unregister ``daide_session`` and forget
         the passcode, so the next `NME` may take it. For `REJ (MAP ...)`, and
         for a session that ends before its client got the passcode (`HLO`).
@@ -308,7 +316,12 @@ class DaideServer:
 
         The power's wait flag and draw vote go with it (`GameService.release_seat`,
         as for a vacated HTTP seat): its client could raise the flag with
-        `NOT (GOF)` before `HLO`, and nobody could lower it afterwards."""
+        `NOT (GOF)` before `HLO`, and nobody could lower it afterwards.
+
+        The released power leaves the draw quorum (EK4): if the votes already
+        cast are now the whole quorum, the game ends as a draw here: the
+        ``on_draw_ended`` hook settles and announces it, and the sessions still
+        on it get `DRW`, `SMR` and `OFF`."""
         if game_id is None or power is None:
             return
         sessions = self._sessions.get(game_id, {})
@@ -319,6 +332,11 @@ class DaideServer:
         self._passcodes.get(game_id, {}).pop(power, None)
         if game_id == self._game_id:
             self.game_service.release_seat(game_id, power)
+            winners = self.game_service.end_draw_if_agreed(game_id, absent=self.absent_powers(game_id))
+            if winners is not None:
+                if self.on_draw_ended is not None:
+                    self.on_draw_ended(game_id, winners)
+                await self.broadcast_draw_completion(game_id)
 
     def unregister(self, game_id: Optional[str], power: Optional[str], daide_session: DaideSession) -> None:
         if game_id is None or power is None:
@@ -340,6 +358,18 @@ class DaideServer:
         is a single step under the GIL, so it never sees the dict mid-change."""
         held = self._passcodes.get(game_id, {}).copy()
         return frozenset(STANDARD_POWERS) - frozenset(held)
+
+    def absent_powers(self, game_id: Optional[str]) -> frozenset[str]:
+        """The powers the turn and the draw quorum leave out (EK2, EK4): in
+        the listener's own game (created by `NME`, marked ``daide``), the
+        unheld powers; empty for any other game. A game whose seats are
+        Telegram players (a listener built with an existing ``game_id``) keeps
+        them all: those powers have players who are not DAIDE clients."""
+        if game_id is None or game_id != self._game_id:
+            return frozenset()
+        if not (self.game_service.meta(game_id) or {}).get("daide"):
+            return frozenset()
+        return self.unheld_powers(game_id)
 
     def _forget_game(self, game_id: str) -> None:
         """Drop everything kept for ``game_id`` but its completion flag; if it is
