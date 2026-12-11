@@ -617,6 +617,23 @@ def announce_draw(
     )
 
 
+def after_draw_ended(game_id: str, winners: list[str]) -> None:
+    """A draw that no vote completed (a released DAIDE power left a quorum whose
+    votes were all in, EK4): settled and announced as a voted one
+    (``announce_draw``: DAIDE `DRW`, caches, deadline, players, group).
+    Best-effort, like every notification: the draw is already committed."""
+    invalidate_cache(f"games/{game_id}")
+    try:
+        row = db_service.get_game_by_game_id(game_id)
+    except SQLAlchemyError as e:
+        scheduler_logger.error(f"Failed to announce the draw in game {game_id}: {e}")
+        return
+    if row is None:
+        _notify_daide_drawn(game_id)
+        return
+    announce_draw(game_id, int(row.id), winners)
+
+
 def after_draw_vote(
     game_id: str,
     power: str,
@@ -2197,9 +2214,9 @@ def daide_unheld_powers(game_id: str) -> frozenset[str]:
     """In the DAIDE listener's game, the powers no DAIDE client holds (EK2):
     they play by civil disorder and the turn does not wait for them. Empty for
     every other game, and when no listener is up."""
-    if daide_server is None or daide_server.current_game_id != game_id:
+    if daide_server is None:
         return frozenset()
-    return daide_server.unheld_powers(game_id)
+    return daide_server.absent_powers(game_id)
 
 
 def maybe_auto_process(game_id: str) -> int:

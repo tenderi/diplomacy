@@ -774,7 +774,7 @@ class DaideSession:
             if self.claimed:
                 self.server.unregister(self.game_id, self.power, self)
             else:
-                self.server.release(self.game_id, self.power, self)
+                await self.server.release(self.game_id, self.power, self)
             with contextlib.suppress(*_TRANSPORT_ERRORS, RuntimeError):
                 self.writer.close()
 
@@ -1086,7 +1086,7 @@ class DaideSession:
         the session."""
         if not self._is_map_reply(args):
             raise SessionProtocolError("the only REJ a client sends is REJ (MAP ('name'))")
-        self.server.release(self.game_id, self.power, self)
+        await self.server.release(self.game_id, self.power, self)
         self.power = None
         self.closing = True
         await self._send(t.OFF)
@@ -1180,7 +1180,9 @@ class DaideSession:
         elif sub_cmd == t.DRW:
             if len(groups[0]) > 1:
                 raise SessionProtocolError(_PARTIAL_DRAW)
-            result = self.server.game_service.submit_draw_vote(self.game_id, self.power, False)
+            result = self.server.game_service.submit_draw_vote(
+                self.game_id, self.power, False, absent=self.server.absent_powers(self.game_id)
+            )
             await self._send(t.YES, *_echo(raw))
             await self.server.draw_voted(self.game_id, self.power, False, result)
         else:
@@ -1278,7 +1280,9 @@ class DaideSession:
     async def _cmd_drw(self, args: list[Token], raw: list[Token]) -> None:
         if args:
             raise SessionProtocolError(_PARTIAL_DRAW)
-        result = self.server.game_service.submit_draw_vote(self.game_id, self.power, True)
+        result = self.server.game_service.submit_draw_vote(
+            self.game_id, self.power, True, absent=self.server.absent_powers(self.game_id)
+        )
         await self._send(t.YES, *_echo(raw))
         await self.server.draw_voted(self.game_id, self.power, True, result)
 

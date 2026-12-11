@@ -157,6 +157,7 @@ async def lifespan(app: FastAPI):
         on_draw_vote=_api_shared.after_draw_vote,
         on_orders_changed=lambda game_id: invalidate_cache(f"games/{game_id}"),
         on_turn_ready=_api_shared.maybe_auto_process,
+        on_draw_ended=_api_shared.after_draw_ended,
     )
     try:
         await _api_shared.daide_server.start()

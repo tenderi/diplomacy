@@ -254,12 +254,24 @@ once its orders are complete, and `GOF` does not make an incomplete set ready. A
 held from its `NME` until it is released (`REJ (MAP ...)`, or a session that ended before
 its `HLO`): a seated client whose connection dropped still holds it and is waited on, since
 it may come back with `IAM`. A power no client holds is not waited on
-(`DaideServer.unheld_powers`, passed as `absent` to both `GameService.ready_to_auto_process`
+(`DaideServer.absent_powers`: the unheld powers of the listener's own `daide` game, and
+none for any other game; passed as `absent` to both `GameService.ready_to_auto_process`
 and the locked write in `process_turn`, so a flag the check ignores cannot refuse the write;
 releasing a power also clears its wait flag and draw vote, `GameService.release_seat`):
 its units hold and it builds nothing, as in civil disorder, so a game with fewer than seven
 bots still advances; a bot that joins later takes its power as it then stands. The flip
 side is that the first bot to connect can play a turn before the others have joined.
+
+Nor does a power no client holds count in the draw quorum: it can never vote, so `DRW`
+completes once every held power has sent it (`absent` again, passed to
+`GameService.submit_draw_vote` and `get_draw_votes` by the DAIDE handlers and the HTTP draw
+routes). The draw is still shared by every surviving power (`Game.draw()`). Releasing a
+power takes it out of the quorum, so `DaideServer.release` ends the game as a draw
+(`GameService.end_draw_if_agreed`) if the votes already cast are now the whole of it,
+settles and announces it as any draw (the `on_draw_ended` hook, `api.shared.after_draw_ended`
+→ `announce_draw`: caches, deadline, players, group), and sends the sessions `DRW`, `SMR`
+and `OFF`; a dropped but still held power's vote is still
+owed.
 
 **The game ends cleanly.** When it ends (a solo, a draw vote reaching quorum, or no winner
 left), every session gets, after `SLO` or `DRW`, `SMR (turn) (power ('name') ('version')
@@ -764,8 +776,8 @@ it reads the board, the votes and the dummies on the locked row, and if every po
 quorum has voted yes writes `Game.draw()`'s board as `save_state` would. `refuse_completed`
 lets only the first of two writes completing the quorum at once end and announce the game.
 Every write that can complete a quorum commits its own change and then calls it: a yes vote
-(`submit_draw_vote`), a concession and a seat made a dummy, the last two because they take a
-power out of the quorum. Because each decision reads every input under the lock, of two such
+(`submit_draw_vote`), a concession, a seat made a dummy and a released DAIDE power
+(`end_draw_if_agreed`), the last three because they take a power out of the quorum. Because each decision reads every input under the lock, of two such
 writes at once the one deciding second sees both; decided on separate unlocked reads, a vote
 and a dummy toggle could each miss the other's write and leave a completed quorum running. A draw completed by
 either is announced exactly as a voted one (`api.shared.announce_draw`: DAIDE `DRW`, the
