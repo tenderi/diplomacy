@@ -26,6 +26,8 @@ from datetime import datetime, timezone
 from collections.abc import Callable
 from typing import Any, Optional
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from engine.serialization import resolution_from_dict
 from engine.types import STANDARD_POWERS
 from server.daide import clauses
@@ -143,6 +145,11 @@ class DaideServer:
         self.host = host
         self.port = port
         self._game_id = game_id
+        if not passcode_key and resume:
+            _logger.error(
+                "DAIDE: no passcode key (DIPLOMACY_JWT_SECRET is empty); passcodes "
+                "issued now cannot be reclaimed after a restart"
+            )
         self._passcode_key = passcode_key if passcode_key else secrets.token_bytes(32)
         self._resume = resume and game_id is None
         self._server: Optional[asyncio.base_events.Server] = None
@@ -232,9 +239,9 @@ class DaideServer:
         if found is None:
             return None
         game_id, verifiers = found
+        game = self.game_service.load(game_id)
         self._game_id = game_id
         self._passcodes[game_id] = dict(verifiers)
-        game = self.game_service.load(game_id)
         if game is not None:  # already reported before the restart: no second OUT
             self._eliminated_seen[game_id] = game.eliminated_powers()
         _logger.info("DAIDE: resumed game %s (%d powers held)", game_id, len(verifiers))
@@ -260,7 +267,12 @@ class DaideServer:
         bookkeeping needed here for "one task per session".
         """
         if self._resume:
-            self.resume_game()
+            # A game that no longer loads, or a database that is briefly away,
+            # must not keep the listener off on every restart: start fresh.
+            try:
+                self.resume_game()
+            except (SQLAlchemyError, KeyError, ValueError, TypeError):
+                _logger.exception("DAIDE: could not resume the last game; starting without it")
         self._server = await asyncio.start_server(self._handle_client, self.host, self.port)
         if self._server.sockets:
             self.port = self._server.sockets[0].getsockname()[1]

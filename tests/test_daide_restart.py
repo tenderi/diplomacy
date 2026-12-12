@@ -169,3 +169,25 @@ async def test_an_ended_daide_game_is_not_resumed(listeners: Listeners) -> None:
     fresh.close()
     assert second.game_id != game_id
     assert fresh.power == "AUSTRIA"
+
+
+async def test_a_game_that_no_longer_loads_does_not_keep_the_listener_down(
+    listeners: Listeners, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = await listeners()
+    austria = await Bot.join(first.port, "bot-a")
+    game_id = first.game_id
+
+    def broken(_game_id: str) -> None:
+        raise KeyError("units")  # what `state_from_dict` raises on a damaged state_json
+
+    monkeypatch.setattr(api_shared.game_service, "load", broken)
+    second = await _restart(listeners, first, austria)
+    monkeypatch.undo()
+
+    # The socket is open and the listener holds no game; the next NME starts a new one.
+    assert second.current_game_id is None
+    fresh = await Bot.join(second.port, "bot-a")
+    fresh.close()
+    assert second.game_id != game_id
+    assert fresh.power == "AUSTRIA"

@@ -300,6 +300,8 @@ passcode reclaims its power, and its pending orders, wait flag and draw vote are
 already. A power held before the restart whose client never comes back is still waited on,
 exactly as a dropped connection is, until it is reclaimed or the game ends. An ended game
 is not resumed, nor an older active one in its place: the next `NME` starts a new game.
+A newest game that fails to load (a damaged `state_json`, the database briefly away) is
+logged and skipped, never fatal: the socket still opens and the next `NME` starts a new game.
 What is not restored is the name and version each client sent in `NME` (`SMR` sends them
 empty for a power whose client has not sent `NME` since the restart) and the `IAM`
 lockouts.
