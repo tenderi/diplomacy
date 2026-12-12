@@ -2218,7 +2218,9 @@ def bounce_rivals(r: dict[str, Any], results: list[dict[str, Any]]) -> dict[str,
     - ``bounced_off``: ``"RUSSIA's A GAL"``, the unit that kept the destination
       (it held, or its own move out failed, or it swapped places with the mover);
     - ``bounced_with``: the other units that moved to the same province, as
-      ``["RUSSIA's A WAR"]`` -- those that bounced too, or won it.
+      ``["RUSSIA's A WAR"]`` -- those that failed too (a true standoff);
+    - ``beaten_by``: ``"TURKEY's A BUL"``, a rival mover whose move *succeeded*: the
+      unit lost to a stronger move into the province, it did not stand off.
 
     Empty when ``r`` is not a bounced move or no rival is found (the stored
     results of an older turn may be incomplete). A unit's power is the order's."""
@@ -2244,7 +2246,10 @@ def bounce_rivals(r: dict[str, Any], results: list[dict[str, Any]]) -> dict[str,
             if not (o.get("dislodged") or (oo["type"] == "MOVE" and o["result"] == "OK")):
                 out["bounced_off"] = unit
         elif oo["type"] == "MOVE" and _province(oo["dest"]) == dest and here != origin:
-            movers.append(unit)
+            if o["result"] == "OK":
+                out["beaten_by"] = unit
+            else:
+                movers.append(unit)
     if movers:
         out["bounced_with"] = movers
     return out
@@ -2254,6 +2259,8 @@ def _bounce_phrase(rivals: dict[str, Any]) -> str:
     """" off RUSSIA's A GAL" / " (RUSSIA's A WAR also moved there)" for a ``bounce_rivals`` result."""
     if "bounced_off" in rivals:
         return f" off {rivals['bounced_off']}"
+    if "beaten_by" in rivals:
+        return f" ({rivals['beaten_by']} moved in with more support)"
     movers = rivals.get("bounced_with")
     if not movers:
         return ""
