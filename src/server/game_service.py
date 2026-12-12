@@ -776,6 +776,27 @@ class GameService:
             raise OrderError(f"game {game_id} not found")
         self._repo.set_join_password_hash(game_id, password_hash)
 
+    def latest_daide_game(self) -> Optional[tuple[str, dict[str, str]]]:
+        """EK3: the DAIDE listener's game to resume after a restart -- the newest
+        game marked ``daide``, with its ``{power: passcode verifier}`` -- or
+        ``None`` when there is none or it is no longer active (an ended game is
+        not resumed, and an older one is never picked over it)."""
+        latest = self._repo.latest_daide_game()
+        if latest is None or latest[1] != "active":
+            return None
+        return latest[0], latest[2]
+
+    def set_daide_passcode(self, game_id: str, power: str, verifier: Optional[str]) -> None:
+        """Record (or with ``None`` forget) ``power``'s DAIDE passcode verifier."""
+
+        def change(current: dict[str, str]) -> dict[str, str]:
+            current.pop(power, None)
+            if verifier is not None:
+                current[power] = verifier
+            return current
+
+        self._repo.modify_daide_passcodes(game_id, change)
+
     def wait_flags(self, game_id: str) -> frozenset[str]:
         """Powers whose players asked the table to wait this phase. A flag held
         by a power that has since left the game (DO1) is not one: nobody is

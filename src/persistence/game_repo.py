@@ -678,6 +678,28 @@ class GameRepo:
             session.commit()
             return updated
 
+    def modify_daide_passcodes(
+        self, game_id: str, change: Callable[[dict[str, str]], dict[str, str]]
+    ) -> dict[str, str]:
+        """``daide_passcodes`` = ``change(current)`` in one locked transaction (see
+        ``modify_pending_orders``: two DAIDE clients seated at once lost one's
+        verifier). Returns the new value."""
+        with self._session_factory() as session:
+            row = self._locked_row(session, game_id, None)
+            updated = change(dict(row.daide_passcodes or {}))
+            row.daide_passcodes = updated
+            session.commit()
+            return updated
+
+    def latest_daide_game(self) -> Optional[tuple[str, str, dict[str, str]]]:
+        """The newest game marked ``daide`` (highest id) as ``(game_id, status,
+        daide_passcodes)``, or ``None`` if there is none."""
+        with self._session_factory() as session:
+            row = session.query(GameModel).filter(GameModel.daide.is_(True)).order_by(GameModel.id.desc()).first()
+            if row is None:
+                return None
+            return str(row.game_id), str(row.status), dict(row.daide_passcodes or {})
+
     def modify_dummy_powers(
         self,
         game_id: str,

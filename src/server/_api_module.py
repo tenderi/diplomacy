@@ -144,6 +144,8 @@ async def lifespan(app: FastAPI):
     # does not create a game (see DaideServer.start()'s docstring for why:
     # this repo auto-deploys to prod on every merge to main, and eager
     # creation would mint an orphan game row on every single restart).
+    # With resume=True it re-attaches to the newest DAIDE game if that is
+    # still active (EK3) -- a read, never a new row.
     # Startup failure (port in use, ...) is logged and swallowed rather than
     # crashing the whole API -- DAIDE is one integration among several this
     # process serves, not a prerequisite for the others.
@@ -158,6 +160,10 @@ async def lifespan(app: FastAPI):
         on_orders_changed=lambda game_id: invalidate_cache(f"games/{game_id}"),
         on_turn_ready=_api_shared.maybe_auto_process,
         on_draw_ended=_api_shared.after_draw_ended,
+        # EK3: re-attach to a still-active DAIDE game after a restart, and key
+        # its stored passcode verifiers with a secret that outlives one.
+        passcode_key=auth.JWT_SECRET.encode(),
+        resume=True,
     )
     try:
         await _api_shared.daide_server.start()

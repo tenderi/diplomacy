@@ -26,7 +26,7 @@ DECLARE
         "users": ["email", "password_hash"],
         "password_reset_tokens": ["*"],
         "link_codes": ["code"],
-        "games": ["join_password_hash"],
+        "games": ["join_password_hash", "daide_passcodes"],
         "messages": ["text"],
         "bot_outbox": ["message", "payload"],
         "idempotency_keys": ["response_json"]
