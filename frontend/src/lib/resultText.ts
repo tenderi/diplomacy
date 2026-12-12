@@ -54,6 +54,8 @@ export interface OrderResultEntry {
   reason?: string
   /** On a bounced move: the unit that kept the destination ("RUSSIA's A GAL") ... */
   bounced_off?: string
+  /** ... or the rival whose move into the same province succeeded ("TURKEY's A BUL"): it won, no standoff ... */
+  beaten_by?: string
   /** ... and/or the other units that moved there too (["RUSSIA's A WAR"]). Derived by
    * the server (`bounce_rivals`), the same units the bot's DM names. */
   bounced_with?: string[]
@@ -87,6 +89,9 @@ export function describeResult(entry: OrderResultEntry, allResults: OrderResultE
       }
       if (entry.bounced_off) {
         return `Move was blocked (bounced off ${entry.bounced_off}) — the unit stayed in place.`
+      }
+      if (entry.beaten_by) {
+        return `Move failed — ${entry.beaten_by} moved in with more support; the unit stayed in place.`
       }
       if (entry.bounced_with?.length) {
         return `Move was blocked (bounced; ${entry.bounced_with.join(' and ')} also moved there) — the unit stayed in place.`

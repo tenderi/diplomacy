@@ -637,9 +637,9 @@ results list; units the engine ordered for the player ("held (no order)") follow
   that is out of reach or names no unit stays "was invalid, so the unit held") (all from `GameService.result_reason`, which the web shows too), "A BER held.", "A MUN held (no order)."; a dislodged unit names its attacker,
   power only, never a nickname: "F TRI was dislodged by A TYR (ITALY).", "A VIE - TRI
   bounced; dislodged by A BOH (RUSSIA)."; a bounced move names who it met (`bounce_rivals`,
-  from the turn's other results; the web's entries carry `bounced_off` / `bounced_with`):
+  from the turn's other results; the web's entries carry `bounced_off` / `bounced_with` / `beaten_by`):
   "A VIE - GAL bounced off RUSSIA's A GAL." (a unit that kept the province, or swapped with
-  the mover), "A VIE - GAL bounced (RUSSIA's A WAR also moved there)."; a power that ordered none of its several units
+  the mover), "A VIE - GAL bounced (RUSSIA's A WAR also moved there)." (a true standoff: the other mover failed too), "F SEV - RUM bounced (TURKEY's A BUL moved in with more support)." (the rival's move succeeded); a power that ordered none of its several units
   gets one line: "No orders, so F BRE, A MAR and A PAR held.";
 - retreat — "F TRI retreated to ALB.", "A BUR was disbanded." (a disband it ordered);
 - adjustment — "A PAR was built.", "F KIE was disbanded." (a disband it ordered);

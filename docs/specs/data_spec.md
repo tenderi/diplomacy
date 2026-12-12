@@ -381,7 +381,7 @@ pre-existing `status: "ok"` key is unchanged so existing clients keep working):
     "centres": {"FRANCE": {"gained": ["BEL"], "lost": [], "count": 6}},  // per power whose centres changed (Fall only)
     "units": [{"kind": "A", "power": "FRANCE", "location": "PAR"}, ...],  // the board the orders were given on
     "results": [ ... ]         // per-result shape below, without `power`, `reason`,
-                                // `bounced_off` or `bounced_with`
+                                // `bounced_off`, `bounced_with` or `beaten_by`
   },
   "results": ["Your results for Winter 1901 adjustments:", "F MAR was built."]
                                 // the caller's own turn-DM results lines, only when the caller was
@@ -394,13 +394,13 @@ That is the dict `GameService.process_turn` stores (and `resolution_history` kee
 engine's `resolution_to_dict` (`results`, §2) plus fields `GameService` adds, not the
 serializer: `phase` and each result's `order_str` (`_resolution_dict`), then `eliminated`,
 `centres`, `units` (the pre-adjudication board, §1 above) and, on a result for a unit the power gave no order (the engine made one up),
-`unordered: true`. A result's `power`, `reason`, `bounced_off` and `bounced_with` are not
+`unordered: true`. A result's `power`, `reason`, `bounced_off`, `bounced_with` and `beaten_by` are not
 stored: reads derive them.
 
 `GET /games/{id}/resolutions` is `{"game_id", "resolutions": {turn: resolution}}`, every
 stored turn with the stored `phase` and its results decorated exactly as `/last_resolution`'s
 (`GameService.resolution_history_view`: `power`, `order_str`, `reason`, `bounced_off`,
-`bounced_with`). Like
+`bounced_with`, `beaten_by`). Like
 `/last_resolution` it needs no auth and hides nothing: adjudicated outcomes are public. The
 web's "Previous turns" selector reads it (the newest turn is the "last turn" section above it).
 
@@ -410,7 +410,7 @@ returns 404 when the game doesn't exist, `{"results": []}` when it exists but no
 been processed yet, else `GameService.last_resolution_view`: only `results` (and
 `movement`, below), decorated, and **not** the stored dict: no `phase`, `eliminated` or
 `centres`. Each result is the stored one plus `power` and, where they apply, `reason`,
-`bounced_off` and `bounced_with`:
+`bounced_off`, `bounced_with` and `beaten_by`:
 
 ```jsonc
 {
@@ -432,7 +432,10 @@ been processed yet, else `GameService.last_resolution_view`: only `results` (and
       "bounced_off": "GERMANY's A MUN",  // only on a BOUNCE move: the unit that kept the
                                           // destination (held, failed to leave, or swapped)
       "bounced_with": ["GERMANY's A RUH"] // only on a BOUNCE move: the other units that moved
-                                          // there (GameService.bounce_rivals); either key is
+                                          // there and failed too (a standoff;
+                                          // GameService.bounce_rivals)
+      "beaten_by": "TURKEY's A BUL"       // only on a BOUNCE move: a rival mover whose move
+                                          // succeeded (this one lost to it); each key is
                                           // absent when no such rival is found
     },
     ...

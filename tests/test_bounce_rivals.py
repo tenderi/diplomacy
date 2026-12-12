@@ -47,6 +47,29 @@ def test_a_bounce_names_the_units_that_also_moved_there() -> None:
     assert out["RUSSIA"] == ["A WAR - GAL bounced (AUSTRIA's A VIE also moved there)."]
 
 
+def test_a_move_beaten_by_a_stronger_move_is_not_called_a_standoff() -> None:
+    rows = (
+        _mv("F SEV - RUM", "RUSSIA", "SEV", "RUM"),
+        _mv("A BUL - RUM", "TURKEY", "BUL", "RUM", "OK"),
+    )
+    assert _outcomes(*rows)["RUSSIA"] == ["F SEV - RUM bounced (TURKEY's A BUL moved in with more support)."]
+    entry = _decorated_results({"results": list(rows)})[0]
+    assert entry["beaten_by"] == "TURKEY's A BUL"
+    assert "bounced_with" not in entry
+
+
+def test_beaten_and_standoff_rivals_are_kept_apart() -> None:
+    rows = (
+        _mv("A VIE - GAL", "AUSTRIA", "VIE", "GAL"),
+        _mv("A WAR - GAL", "RUSSIA", "WAR", "GAL"),
+        _mv("A RUM - GAL", "TURKEY", "RUM", "GAL", "OK"),
+    )
+    assert _outcomes(*rows)["AUSTRIA"] == ["A VIE - GAL bounced (TURKEY's A RUM moved in with more support)."]
+    entry = _decorated_results({"results": list(rows)})[0]
+    assert entry["bounced_with"] == ["RUSSIA's A WAR"]
+    assert entry["beaten_by"] == "TURKEY's A RUM"
+
+
 def test_three_way_bounce_lists_both_rivals() -> None:
     out = _outcomes(
         _mv("A VIE - GAL", "AUSTRIA", "VIE", "GAL"),
@@ -79,9 +102,12 @@ def test_a_dislodged_holder_is_not_what_the_mover_bounced_off() -> None:
         {**_hold("A GAL H", "RUSSIA", "GAL"), "result": "DISLODGED", "dislodged": True},
         _mv("A RUM - GAL", "TURKEY", "RUM", "GAL", "OK"),
     )
-    assert _outcomes(*results)["AUSTRIA"] == ["A VIE - GAL bounced (TURKEY's A RUM also moved there)."]
+    assert _outcomes(*results)["AUSTRIA"] == [
+        "A VIE - GAL bounced (TURKEY's A RUM moved in with more support)."
+    ]
     entry = _decorated_results({"results": list(results)})[0]
-    assert entry["bounced_with"] == ["TURKEY's A RUM"]
+    assert entry["beaten_by"] == "TURKEY's A RUM"
+    assert "bounced_with" not in entry
     assert "bounced_off" not in entry
 
 

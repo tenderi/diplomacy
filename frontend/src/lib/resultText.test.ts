@@ -23,6 +23,12 @@ describe('describeResult', () => {
     )
   })
 
+  it('says a move lost to a stronger move rather than standing off', () => {
+    expect(describeResult(entry({ result: 'BOUNCE', beaten_by: "TURKEY's A BUL" }))).toBe(
+      "Move failed — TURKEY's A BUL moved in with more support; the unit stayed in place."
+    )
+  })
+
   it('never leaks a raw enum value for any of the nine engine result codes', () => {
     const codes = [
       'OK', 'BOUNCE', 'CUT', 'VOID', 'NO_CONVOY', 'DISLODGED', 'DISBAND', 'BUILD', 'WAIVE',
