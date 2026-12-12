@@ -94,7 +94,7 @@ pytest tests/ -m unit                      # markers: unit integration slow data
                                            #   ai datc execution_context deployment infrastructure performance
 
 # Lint (Ruff only; CI pins the version — keep local in sync)
-ruff check src/ && ruff format src/
+ruff check src/                            # CI runs only this; the tree is not `ruff format`-ed, so don't reformat files you don't change
 
 # Frontend (React + Vite + TS, in frontend/)
 cd frontend && npm ci && npm run dev  # :5173, proxies /api to :8000
