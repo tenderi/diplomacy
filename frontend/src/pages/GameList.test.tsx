@@ -376,4 +376,38 @@ describe('GameList', () => {
     fireEvent.click(within(container).getByText(/assign powers at random/i))
     expect(box).toBeChecked()
   })
+
+  it('makes each whole game card the link, and tapping label text toggles its checkbox (EL2)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        const games = url.includes('/users/me/games')
+          ? [{ game_id: 1, map_name: 'standard', power: 'FRANCE', current_turn: 2, phase_code: 'S1901M', status: 'active' }]
+          : [{ id: 2, map_name: 'standard', player_count: 1, max_players: 7, current_turn: 0, phase_code: 'S1901M', status: 'active' }]
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ games }),
+          text: () => Promise.resolve(JSON.stringify({ games })),
+        } as Response)
+      })
+    )
+    const { container } = render(
+      <MemoryRouter>
+        <AuthContext.Provider value={mockAuth}>
+          <GameList />
+        </AuthContext.Provider>
+      </MemoryRouter>
+    )
+    const mine = await within(container).findByRole('link', { name: /Game 1 — FRANCE/ })
+    expect(mine.getAttribute('href')).toBe('/games/1')
+    expect(mine.querySelector('[data-slot="card"]')).not.toBeNull()
+    const all = await within(container).findByRole('link', { name: /Game 2 — standard/ })
+    expect(all.getAttribute('href')).toBe('/games/2')
+    expect(all.querySelector('[data-slot="card"]')).not.toBeNull()
+    expect(within(container).getByLabelText('Private game password').className).toContain('h-10')
+    const turkey = within(container).getByRole('checkbox', { name: 'TURKEY' })
+    fireEvent.click(turkey.closest('label') as HTMLElement)
+    expect(turkey).toBeChecked()
+    expect(turkey.closest('label')?.className).toContain('min-h-11')
+  })
 })

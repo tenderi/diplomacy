@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { apiJson } from '@/api/client'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Card, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 
@@ -33,6 +34,9 @@ const POWERS = ['AUSTRIA', 'ENGLAND', 'FRANCE', 'GERMANY', 'ITALY', 'RUSSIA', 'T
 
 /** The creator's own seat, which creating a game takes (DV4c). */
 type Seat = { status: 'ok' | 'already_joined' | 'not_seated'; power: string | null; reason: string | null }
+
+// The whole card is the link: a real anchor around it, not just its title text.
+const CARD_LINK = 'block rounded-xl'
 
 export default function GameList() {
   const navigate = useNavigate()
@@ -119,15 +123,15 @@ export default function GameList() {
         <ul className="list-none p-0 space-y-2 mb-6">
           {myGames.map((g) => (
             <li key={g.game_id}>
-              <Card className="hover:bg-muted/50 transition-colors">
-                <CardHeader className="py-2">
-                  <CardTitle className="text-sm font-medium">
-                    <Link to={`/games/${g.game_id}`} className={TAP_LINK}>
+              <Link to={`/games/${g.game_id}`} className={CARD_LINK}>
+                <Card className="min-h-11 justify-center hover:bg-muted/50 transition-colors">
+                  <CardHeader className="py-2">
+                    <CardTitle className="text-sm font-medium text-primary underline underline-offset-2">
                       Game {g.game_id} — {g.power} — {when(g.phase_code, g.current_turn)}
-                    </Link>
-                  </CardTitle>
-                </CardHeader>
-              </Card>
+                    </CardTitle>
+                  </CardHeader>
+                </Card>
+              </Link>
             </li>
           ))}
         </ul>
@@ -198,13 +202,12 @@ export default function GameList() {
         </fieldset>
         <label className={`flex flex-wrap items-center gap-2 text-sm ${TAP_ROW}`}>
           Private game password (optional, 4–64 characters):
-          <input
+          <Input
             type="password"
             value={joinPassword}
             onChange={(e) => setJoinPassword(e.target.value)}
             aria-label="Private game password"
             autoComplete="new-password"
-            className="h-8 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm"
           />
         </label>
         {needsPower && (
@@ -221,15 +224,15 @@ export default function GameList() {
       <ul className="list-none p-0 space-y-2">
         {allGames.map((g) => (
           <li key={g.id}>
-            <Card className="hover:bg-muted/50 transition-colors">
-              <CardHeader className="py-2">
-                <CardTitle className="text-sm font-medium">
-                  <Link to={`/games/${g.id}`} className={TAP_LINK}>
+            <Link to={`/games/${g.id}`} className={CARD_LINK}>
+              <Card className="min-h-11 justify-center hover:bg-muted/50 transition-colors">
+                <CardHeader className="py-2">
+                  <CardTitle className="text-sm font-medium text-primary underline underline-offset-2">
                     {g.private ? '🔒 ' : ''}{g.anonymous ? '🕶️ ' : ''}{g.random_powers ? '🎲 ' : ''}Game {g.id} — {g.map_name} — {g.player_count}/{g.max_players ?? 7} — {when(g.phase_code, g.current_turn)}
-                  </Link>
-                </CardTitle>
-              </CardHeader>
-            </Card>
+                  </CardTitle>
+                </CardHeader>
+              </Card>
+            </Link>
           </li>
         ))}
       </ul>
