@@ -10,18 +10,43 @@
 >   silently.
 > - **When a track completes, delete its section.** The commit message and the pull request
 >   carry the write-up (what was wrong, what changed, the evidence); `git log` is the
->   history. Track letters run in sequence; the next free one is **EL**.
+>   history. Track letters run in sequence; the next free one is **EM**.
 > - Other sessions may be working in parallel: fetch and rebase on `origin/main` before
 >   opening a PR, and take the next free version tag and track letter from `origin/main`.
 
 ## Status
 
-- **Last updated:** 2026-12-11.
-- **Open tracks:** F (a human playing the game end to end — the first play-throughs are
-  under way — which is the maintainer's). Finished tracks are removed;
+- **Last updated:** 2026-12-13.
+- **Open tracks:** EL (web game screen at phone width; next: EL1), and F (a human playing the
+  game end to end — the first play-throughs are under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
   task's write-up goes in its commit message, not here.
+
+# Track EL — The web game screen at phone width
+
+A 390px-wide review (headless Chrome, a local stack, 2026-12-13) found no sideways scrolling
+but these defects, most harmful first.
+
+- [ ] **EL1 — "Last turn" after a retreat phase.** In W1901A, after F1901R, the last-resolution
+      map is captioned "Fall 1901 retreats · F1901R", but "What happened last turn"
+      (`components/PreviousTurns.tsx`) lists only the F1901M movement and never says the
+      dislodged unit was then disbanded. The map and the list must describe the same
+      phases, and a retreat-phase outcome (a retreat, a disband) must appear. Also drop
+      "This unit was dislodged in that turn.", which repeats the red "dislodged by" badge
+      above it.
+- [ ] **EL2 — Tap targets under 40px.** The "Broadcast to all" and "leave these powers to civil
+      disorder" checkboxes and the per-power checkboxes are 20px (`/games`, Messages in
+      `/games/:id`). The private-game password input is 32px. On a `/games` card only the
+      link text can be tapped. Make each checkbox's label the 40px target, give the input
+      the standard height, and make the whole card the link.
+- [ ] **EL3 — The map and orders are never on screen together on a phone.** The Orders block is
+      about 900px tall and the map about 1300px down the page (`pages/GameView.tsx`), so a
+      player cannot check an order against the board. Bring the map within reach while
+      ordering, for example with a sticky "map" control or by putting the map first.
+- [ ] **EL4 — Adjustment turn status.** "0/2 powers have submitted… waiting on RUSSIA, TURKEY"
+      does not say what each power owes ("builds needed: 1"), so it reads like the movement
+      status.
 
 # Track F — Manual acceptance (maintainer)
 
