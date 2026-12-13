@@ -315,7 +315,17 @@ def status_text(game_id: str, power: Optional[str], user_id: str, *, title: Opti
             "\n✅ *Submitted:* " + (", ".join(submitted) if submitted else "none") + "\n"
         )
         if missing:
-            text += "⏳ *Waiting on:* " + ", ".join(missing) + "\n"
+            owed = orders_status.get("owed") or {}
+
+            def _owes(p: str) -> str:
+                o = owed.get(p) or {}
+                if o.get("build"):
+                    return f"{p} ({o['build']} build{'s' if o['build'] != 1 else ''})"
+                if o.get("disband"):
+                    return f"{p} ({o['disband']} disband{'s' if o['disband'] != 1 else ''})"
+                return p
+
+            text += "⏳ *Waiting on:* " + ", ".join(_owes(p) for p in missing) + "\n"
         if idle:
             text += "💤 *Nothing to order this phase:* " + ", ".join(idle) + "\n"
         adjusting = str(orders_status.get("phase") or "").upper().endswith("A")

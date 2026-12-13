@@ -970,6 +970,37 @@ describe('GameView — deadline controls (DN5)', () => {
 })
 
 describe('GameView — orders status', () => {
+  it('names what each power owes in the adjustment phase', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetchActive(
+        { ...activeMovementState, phase: 'W1901A', phase_type: 'ADJUSTMENT' },
+        francePlayers,
+        {
+          ordersStatus: {
+            phase: 'W1901A',
+            active_powers: ['RUSSIA', 'TURKEY'],
+            submitted: [],
+            missing: ['RUSSIA', 'TURKEY'],
+            owed: { RUSSIA: { build: 1 }, TURKEY: { disband: 2 } },
+          },
+        }
+      )
+    )
+    const { container } = render(
+      <MemoryRouter initialEntries={['/games/10']}>
+        <AuthContext.Provider value={mockAuth}>
+          <Routes>
+            <Route path="/games/:gameId" element={<GameView />} />
+          </Routes>
+        </AuthContext.Provider>
+      </MemoryRouter>
+    )
+    expect(
+      await within(container).findByText(/waiting on RUSSIA \(1 build\), TURKEY \(2 disbands\)\./)
+    ).toBeInTheDocument()
+  })
+
   it("shows the logged-in power's submission status and who is still missing", async () => {
     vi.stubGlobal(
       'fetch',

@@ -455,6 +455,19 @@ class TestStatusText:
             "💤 *Nothing to order this phase:* ENGLAND, FRANCE",
         ]
 
+    def test_adjustment_status_says_what_each_power_owes(self) -> None:
+        """EL4: in winter /status names the builds or disbands each waited-on power owes."""
+
+        def api_get(path: str, **_kw):
+            if path.endswith("/orders_status"):
+                return {"phase": "W1901A", "submitted": [], "missing": ["RUSSIA", "TURKEY"],
+                        "owed": {"RUSSIA": {"build": 1}, "TURKEY": {"disband": 2}}}
+            return _hub_api_get(path)
+
+        with patch("server.telegram_bot.games.api_get", side_effect=api_get):
+            text = status_text("3", "GERMANY", "555")
+        assert "⏳ *Waiting on:* RUSSIA (1 build), TURKEY (2 disbands)" in text
+
 
 @pytest.mark.parametrize("label", ["🎮 My games", "🎲 Find a game", "ℹ️ Help", "📋 My Orders", "🎯 Register"])
 def test_a_keyboard_button_is_not_sent_as_the_awaited_message(two_games, label: str) -> None:

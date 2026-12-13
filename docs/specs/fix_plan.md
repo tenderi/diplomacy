@@ -17,7 +17,7 @@
 ## Status
 
 - **Last updated:** 2026-12-13.
-- **Open tracks:** EL (web game screen at phone width; next: EL3), and F (a human playing the
+- **Open tracks:** EL (web game screen at phone width; next: EL3, the only task left), and F (a human playing the
   game end to end — the first play-throughs are under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
@@ -47,7 +47,7 @@ but these defects, most harmful first.
       about 900px tall and the map about 1300px down the page (`pages/GameView.tsx`), so a
       player cannot check an order against the board. Bring the map within reach while
       ordering, for example with a sticky "map" control or by putting the map first.
-- [ ] **EL4 — Adjustment turn status.** "0/2 powers have submitted… waiting on RUSSIA, TURKEY"
+- [x] **EL4 — Adjustment turn status.** "0/2 powers have submitted… waiting on RUSSIA, TURKEY"
       does not say what each power owes ("builds needed: 1"), so it reads like the movement
       status.
 

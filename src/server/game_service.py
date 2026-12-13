@@ -1825,9 +1825,18 @@ class GameService:
         submitted = [p for p in active_powers if pending.get(p)]
         alive = {u.power for u in state.units} | set(state.ownership.values())
         meta = self._repo.get_meta(game_id) or {}
+        # EL4: in an adjustment phase, what each active power owes ("build": n, capped
+        # at its free home centres, or "disband": n); {} in any other phase.
+        owed: dict[str, dict[str, int]] = {}
+        if state.phase_type is PhaseType.ADJUSTMENT:
+            for p in active_powers:
+                n = adjustments_owed(self._map, state, p)
+                is_build = len(state.centers_of(p)) > len(state.units_of(p))
+                owed[p] = {"build" if is_build else "disband": n}
         return {
             "phase": state.phase_name,
             "active_powers": active_powers,
+            "owed": owed,
             "submitted": submitted,
             "missing": [p for p in active_powers if p not in submitted],
             "nothing_to_do": sorted(alive - set(active_powers) - set(dummies)),
