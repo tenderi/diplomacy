@@ -1323,32 +1323,52 @@ describe('GameView — results panel (E4)', () => {
     expect(within(container).getByRole('option', { name: 'Spring 1901 movement' })).toBeInTheDocument()
   })
 
-  it('does not tell a unit to retreat next phase once the retreat phase has been played', async () => {
-    const res = (power: string, order_str: string, result: string, dislodged: boolean) => ({
-      order: { type: 'MOVE', power, unit: 'BRE', dest: 'ENG' },
-      result,
-      dislodged,
-      retreat_options: dislodged ? ['BRE'] : [],
-      power,
-      order_str,
-    })
-    const lastResolution = {
-      results: [res('FRANCE', 'F ENG R BRE', 'OK', false)],
-      movement: { results: [res('FRANCE', 'F ENG - NTH', 'BOUNCE', true)] },
+  describe('a dislodged unit after the retreat phase has been played (EL1)', () => {
+    const dislodged = {
+      order: { type: 'HOLD', power: 'FRANCE', unit: 'BRE' },
+      result: 'DISLODGED', dislodged: true, retreat_options: ['PIC'], power: 'FRANCE', order_str: 'A BRE H',
     }
-    vi.stubGlobal('fetch', stubFetchActive(activeMovementState, francePlayers, { lastResolution }))
-    const { container } = render(
-      <MemoryRouter initialEntries={['/games/10']}>
-        <AuthContext.Provider value={mockAuth}>
-          <Routes>
-            <Route path="/games/:gameId" element={<GameView />} />
-          </Routes>
-        </AuthContext.Provider>
-      </MemoryRouter>
-    )
-    expect(await within(container).findByText('F ENG R BRE')).toBeInTheDocument()
-    expect(within(container).getByText('This unit was dislodged in that turn.')).toBeInTheDocument()
-    expect(within(container).queryByText(/must retreat or disband next phase/)).toBeNull()
+    const retreat = (result: string, extra = {}) => ({
+      order: { type: 'RETREAT', power: 'FRANCE', unit: 'BRE', dest: 'PIC' },
+      result, dislodged: false, retreat_options: [], power: 'FRANCE', order_str: 'A BRE R PIC', ...extra,
+    })
+    const disband = {
+      order: { type: 'DISBAND', power: 'FRANCE', unit: 'BRE' },
+      result: 'DISBAND', dislodged: false, retreat_options: ['PIC'], civil_disorder: true, unordered: true,
+      power: 'FRANCE', order_str: 'D A BRE',
+    }
+    const show = async (retreatResult: unknown) => {
+      const lastResolution = { results: [retreatResult], movement: { results: [dislodged] } }
+      vi.stubGlobal('fetch', stubFetchActive(activeMovementState, francePlayers, { lastResolution }))
+      const { container } = render(
+        <MemoryRouter initialEntries={['/games/10']}>
+          <AuthContext.Provider value={mockAuth}>
+            <Routes>
+              <Route path="/games/:gameId" element={<GameView />} />
+            </Routes>
+          </AuthContext.Provider>
+        </MemoryRouter>
+      )
+      await within(container).findByText('A BRE H')
+      return container
+    }
+
+    it('says the unit was disbanded when it had no retreat order', async () => {
+      const container = await show(disband)
+      expect(within(container).getByText('It had no retreat order and was disbanded.')).toBeInTheDocument()
+      expect(within(container).queryByText('This unit was dislodged in that turn.')).toBeNull()
+      expect(within(container).queryByText(/must retreat or disband next phase/)).toBeNull()
+    })
+
+    it('says where it retreated to', async () => {
+      const container = await show(retreat('OK'))
+      expect(within(container).getByText(/It then retreated to .*Picardy|It then retreated to PIC/)).toBeInTheDocument()
+    })
+
+    it('says a bounced retreat disbanded it', async () => {
+      const container = await show(retreat('BOUNCE'))
+      expect(within(container).getByText(/Its retreat to .* bounced: it was disbanded\./)).toBeInTheDocument()
+    })
   })
 
   it("leads with the viewer's own power in plain language, not raw result codes", async () => {

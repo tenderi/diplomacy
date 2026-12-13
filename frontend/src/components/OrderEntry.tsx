@@ -509,6 +509,22 @@ export function BuildOrdersSection({
   )
 }
 
+const provinceOf = (location: unknown): string => String(location ?? '').split('/')[0]
+
+/** What the retreat phase did to the unit a movement result dislodged. */
+function retreatOutcome(r: OrderResultEntry, afterwards: OrderResultEntry[], provinceNames: ProvinceNames): string {
+  const province = provinceOf(r.order.unit)
+  const next = afterwards.find((a) => a.order.power === r.order.power && provinceOf(a.order.unit) === province)
+  if (!next) return 'It was then disbanded.'
+  if (next.order.type === 'RETREAT') {
+    const dest = provinceLabel(provinceOf(next.order.dest), provinceNames)
+    return next.result === 'OK'
+      ? `It then retreated to ${dest}.`
+      : `Its retreat to ${dest} bounced: it was disbanded.`
+  }
+  return next.civil_disorder ? 'It had no retreat order and was disbanded.' : 'It was then disbanded.'
+}
+
 /** One result row: the truthful order string (already "F"/"A"-correct — see
  * GameService.last_resolution_view), a plain-language outcome badge, and — when the
  * ordering unit was dislodged — a prominent call-out with its retreat options, since a
@@ -520,6 +536,7 @@ export function ResultList({
   provinceNames = {},
   retreatPending = true,
   allResults,
+  afterwards,
 }: {
   allResults?: OrderResultEntry[]
   entries: OrderResultEntry[]
@@ -527,6 +544,9 @@ export function ResultList({
   provinceNames?: ProvinceNames
   /** False once the retreat phase has been played: the forward-looking advice is stale. */
   retreatPending?: boolean
+  /** The retreat phase's results when `entries` are the movement phase's before it:
+   * a dislodged unit's row then says what became of it. */
+  afterwards?: OrderResultEntry[]
 }) {
   return (
     <ul className="space-y-2">
@@ -552,8 +572,8 @@ export function ResultList({
               </span>
             </div>
             {gloss && <p className="text-xs text-muted-foreground">{gloss}</p>}
-            {r.dislodged && !retreatPending && (
-              <p className="mt-1 text-amber-700 dark:text-amber-400">This unit was dislodged in that turn.</p>
+            {r.dislodged && !retreatPending && afterwards && (
+              <p className="mt-1 text-amber-700 dark:text-amber-400">{retreatOutcome(r, afterwards, provinceNames)}</p>
             )}
             {r.dislodged && retreatPending && (
               <p className="mt-1 text-amber-700 dark:text-amber-400">

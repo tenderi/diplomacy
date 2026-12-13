@@ -17,7 +17,7 @@
 ## Status
 
 - **Last updated:** 2026-12-13.
-- **Open tracks:** EL (web game screen at phone width; next: EL1), and F (a human playing the
+- **Open tracks:** EL (web game screen at phone width; next: EL2), and F (a human playing the
   game end to end — the first play-throughs are under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
@@ -28,13 +28,16 @@
 A 390px-wide review (headless Chrome, a local stack, 2026-12-13) found no sideways scrolling
 but these defects, most harmful first.
 
-- [ ] **EL1 — "Last turn" after a retreat phase.** In W1901A, after F1901R, the last-resolution
+- [x] **EL1 — "Last turn" after a retreat phase.** In W1901A, after F1901R, the last-resolution
       map is captioned "Fall 1901 retreats · F1901R", but "What happened last turn"
       (`components/PreviousTurns.tsx`) lists only the F1901M movement and never says the
       dislodged unit was then disbanded. The map and the list must describe the same
       phases, and a retreat-phase outcome (a retreat, a disband) must appear. Also drop
       "This unit was dislodged in that turn.", which repeats the red "dislodged by" badge
       above it.
+      Done: a movement-phase row for a dislodged unit now says what the retreat phase
+      did to it (retreated to X, bounced, or disbanded with no order), on the page and in
+      "Previous turns"; the API is unchanged.
 - [ ] **EL2 — Tap targets under 40px.** The "Broadcast to all" and "leave these powers to civil
       disorder" checkboxes and the per-power checkboxes are 20px (`/games`, Messages in
       `/games/:id`). The private-game password input is 32px. On a `/games` card only the

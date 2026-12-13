@@ -97,6 +97,7 @@ export default function PreviousTurns({
           key={part.key}
           title={entry.turns.length > 1 ? (part.phase.endsWith('R') ? 'Retreats' : 'Movement') : null}
           results={part.resolution.results}
+          afterwards={part.phase.endsWith('M') && entry.turns.length > 1 ? entry.turns[1].resolution.results : undefined}
           myPower={myPower}
           provinceNames={provinceNames}
         />
@@ -108,18 +109,20 @@ export default function PreviousTurns({
 function TurnResults({
   title,
   results,
+  afterwards,
   myPower,
   provinceNames,
 }: {
   title: string | null
   results: OrderResultEntry[]
+  afterwards?: OrderResultEntry[]
   myPower: string | null
   provinceNames: ProvinceNames
 }) {
   const mine = myPower ? results.filter((r) => r.power === myPower) : []
   const others = results.filter((r) => r.power !== myPower)
   // A retreat turn's own advice ("must retreat next phase") is stale by definition here.
-  const listProps = { allResults: results, provinceNames, retreatPending: false }
+  const listProps = { allResults: results, provinceNames, retreatPending: false, afterwards }
   return (
     <div className="mb-3">
       {title && <h3 className="text-sm font-medium mb-1">{title}</h3>}
