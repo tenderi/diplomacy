@@ -120,6 +120,14 @@ describe('PreviousTurns', () => {
     expect(within(container).getByText('RUSSIA had no units to retreat.')).toBeInTheDocument()
   })
 
+  it('says what the retreat phase did to a unit the movement turn dislodged (EL1)', async () => {
+    stub({ resolutions: withRetreat })
+    const { container } = render(<PreviousTurns gameId="7" phase="S1902M" myPower="GERMANY" />)
+    await within(container).findByText('A BUR H')
+    expect(within(container).getByText('It had no retreat order and was disbanded.')).toBeInTheDocument()
+    expect(within(container).queryByText('This unit was dislodged in that turn.')).toBeNull()
+  })
+
   it('does not repeat a movement turn that last turn already shows with its retreats (DP1)', async () => {
     const { '3': _winter, ...upToRetreat } = withRetreat
     void _winter

@@ -216,9 +216,14 @@ function ResultsSection({
   const movement = resolution.movement?.results.length ? resolution.movement : null
   // The movement block of a post-retreat page is history: its dislodged units have
   // already retreated (or not), so it must not say they "must retreat next phase".
-  const blocks: { title: string | null; results: OrderResultEntry[]; retreatPending: boolean }[] = movement
+  const blocks: {
+    title: string | null
+    results: OrderResultEntry[]
+    retreatPending: boolean
+    afterwards?: OrderResultEntry[]
+  }[] = movement
     ? [
-        { title: 'Movement', results: movement.results, retreatPending: false },
+        { title: 'Movement', results: movement.results, retreatPending: false, afterwards: resolution.results },
         { title: 'Retreats', results: resolution.results, retreatPending: true },
       ]
     : [{ title: null, results: resolution.results, retreatPending: true }]
@@ -226,7 +231,7 @@ function ResultsSection({
   return (
     <section className="mb-6">
       <h2 className="text-lg font-medium mb-2">What happened last turn</h2>
-      {blocks.map(({ title, results, retreatPending }) => {
+      {blocks.map(({ title, results, retreatPending, afterwards }) => {
         const mine = myPower ? results.filter((r) => r.power === myPower) : []
         const others = results
           .filter((r) => r.power !== myPower)
@@ -236,7 +241,7 @@ function ResultsSection({
             {title && <h3 className="text-sm font-medium mb-1">{title}</h3>}
             {myPower ? (
               mine.length > 0 ? (
-                <ResultList entries={mine} allResults={results} provinceNames={provinceNames} retreatPending={retreatPending} />
+                <ResultList entries={mine} allResults={results} provinceNames={provinceNames} retreatPending={retreatPending} afterwards={afterwards} />
               ) : (
                 <p className="text-sm text-muted-foreground mb-2">
                   {noResultsText(myPower, results, title === 'Retreats')}
@@ -253,7 +258,7 @@ function ResultsSection({
                   Other powers&apos; results ({others.length})
                 </summary>
                 <div className="mt-2">
-                  <ResultList entries={others} allResults={results} showPower provinceNames={provinceNames} retreatPending={retreatPending} />
+                  <ResultList entries={others} allResults={results} showPower provinceNames={provinceNames} retreatPending={retreatPending} afterwards={afterwards} />
                 </div>
               </details>
             )}
