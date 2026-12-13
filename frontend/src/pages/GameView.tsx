@@ -138,6 +138,8 @@ type OrdersStatus = {
   active_powers: string[]
   submitted: string[]
   missing: string[]
+  /** Adjustment phase only: what each active power owes, e.g. `{ RUSSIA: { build: 1 } }`. */
+  owed?: Record<string, { build?: number; disband?: number }>
   /** Powers in `submitted` that have not yet ordered every unit that must act (W10 waits for them). */
   incomplete?: string[]
   /** Powers still in the game with no order due this phase (e.g. nothing to retreat). */
@@ -1302,7 +1304,14 @@ export default function GameView() {
                 {ordersStatus.submitted.length}/{ordersStatus.active_powers.length} powers have
                 submitted orders this phase
                 {ordersStatus.missing.length > 0
-                  ? ` — waiting on ${ordersStatus.missing.join(', ')}.`
+                  ? ` — waiting on ${ordersStatus.missing
+                      .map((p) => {
+                        const o = ordersStatus.owed?.[p]
+                        if (state.phase_type !== 'ADJUSTMENT' || !o) return p
+                        const [n, what] = o.build ? [o.build, 'build'] : [o.disband ?? 0, 'disband']
+                        return n > 0 ? `${p} (${n} ${what}${n === 1 ? '' : 's'})` : p
+                      })
+                      .join(', ')}.`
                   : '.'}
                 {(ordersStatus.incomplete ?? []).length > 0 &&
                   ` ${(ordersStatus.incomplete ?? []).join(', ')} still ${

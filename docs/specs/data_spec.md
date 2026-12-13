@@ -646,7 +646,10 @@ An empty stored list (what a submission whose every order was refused leaves) is
 `missing`, not submitted. `incomplete` is the part of `submitted` that has not yet ordered
 everything that must act. `nothing_to_do` lists every other non-dummy power still in the
 game (a unit or a centre): no order is due from it, so it is neither submitted nor waited
-on. The bot's `/status` and the web turn-status card show the three groups separately; the
+on. `owed` says, in an adjustment phase only (`{}` otherwise), what each active power owes:
+`{"RUSSIA": {"build": 1}, "TURKEY": {"disband": 2}}`, from `adjustments_owed` (builds capped at
+the free home centres; a power with none is not in `active_powers`, so not in `owed`). The web
+card and the bot's `/status` list it beside the powers still to order. The bot's `/status` and the web turn-status card show the three groups separately; the
 card also names the `incomplete` powers, since auto-processing waits for them. The web
 order panel, which tells the player "a unit with no order holds" (in a retreat phase, "is
 disbanded"), sends that default explicitly for every unit left blank (`A PAR H`,
