@@ -1530,6 +1530,21 @@ describe('GameView — results panel (E4)', () => {
     }
   })
 
+  it('floats a Map button over the Orders block that opens the map viewer and closes back (EL3)', async () => {
+    const { container } = renderActive()
+    await waitFor(() => expect(container.querySelector('#orders-panel')).not.toBeNull())
+    const panel = container.querySelector('#orders-panel') as HTMLElement
+    const btn = await within(panel).findByRole('button', { name: 'Map' })
+    expect(btn.className).toContain('sticky')
+    expect(btn.className).toContain('sm:hidden')
+    expect(btn.className).toContain('h-11')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(btn)
+    expect(screen.getByRole('dialog', { name: /Map viewer: .*S1901M/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Close map viewer' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('keeps the map right after the status card when there is no Orders panel', async () => {
     const { container } = renderActive({
       ordersStatus: { phase: 'S1901M', active_powers: [], submitted: [], missing: [], nothing_to_do: ['FRANCE'] },

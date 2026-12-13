@@ -120,7 +120,7 @@ interface MapLightboxProps {
   onClose: () => void
 }
 
-function MapLightbox({ src, alt, onClose }: MapLightboxProps) {
+export function MapLightbox({ src, alt, onClose }: MapLightboxProps) {
   const [transform, setTransform] = useState<Transform>(IDENTITY)
   /** Natural image size, needed to compute the "fit to viewport" scale. */
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null)
