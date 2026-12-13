@@ -321,3 +321,24 @@ def test_one_human_and_six_dummies_waits_only_for_every_unit_ordered(client: Tes
     assert _phase(client, game_id) == "S1901M"
     assert _order(client, game_id, a, "AUSTRIA", ["A VIE - GAL", "A BUD - SER", "F TRI H"])["auto_processed"] == 1
     assert _phase(client, game_id) == "F1901M"
+
+
+def test_orders_status_says_what_each_power_owes_in_the_winter(client: TestClient) -> None:
+    """EL4: the adjustment status names the builds (capped at free home centres) and
+    disbands each power owes; movement leaves it empty."""
+    game_id, _e, _f = _table(client, auto=False)
+    assert client.get(f"/games/{game_id}/orders_status").json()["owed"] == {}
+    board = game_service.state_json(game_id)
+    french_units = [{"kind": "A", "power": "FRANCE", "location": "PAR"}, {"kind": "A", "power": "FRANCE", "location": "MAR"},
+                    {"kind": "A", "power": "FRANCE", "location": "BUR"}]
+    board.update(
+        season="WINTER", phase_type="ADJUSTMENT",
+        units=[u for u in board["units"] if u["power"] != "FRANCE"] + french_units,
+        ownership={**board["ownership"], "SPA": "FRANCE", "POR": "FRANCE", "LVP": "FRANCE"},
+    )
+    game_service.restore_snapshot(game_id, board, "W1901A")
+    status = client.get(f"/games/{game_id}/orders_status").json()
+    # France: 6 centres, 3 units, delta 3 but only BRE is free -> 1 build.
+    assert status["owed"]["FRANCE"] == {"build": 1}
+    assert status["owed"]["ENGLAND"] == {"disband": 1}  # lost LVP: 2 centres, 3 units
+    assert set(status["owed"]) == set(status["active_powers"])
