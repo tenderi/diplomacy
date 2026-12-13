@@ -11,7 +11,7 @@ import {
 import { NicknameForm } from '@/components/NicknameForm'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
-import MapViewer, { isPhoneWidth } from '@/components/MapViewer'
+import MapViewer, { MapLightbox, isPhoneWidth } from '@/components/MapViewer'
 import { TelegramGroupCard } from '@/components/TelegramGroupCard'
 import { Textarea } from '@/components/ui/textarea'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -319,6 +319,8 @@ export default function GameView() {
   const [mapFullUrl, setMapFullUrl] = useState<string | null>(null)
   /** The pending-orders map could not be fetched. */
   const [mapFailed, setMapFailed] = useState(false)
+  /** The phone's floating "Map" button opened the full-screen viewer over the Orders block. */
+  const [mapPeek, setMapPeek] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [joinPower, setJoinPower] = useState('')
@@ -1561,9 +1563,28 @@ export default function GameView() {
                 }
               />
             )}
+            {mapUrl && mapUrlMode === mapMode && (
+              // Phone only: the map sits below the (tall) Orders block, so a button that
+              // stays at the bottom of the screen while the block is on view opens the
+              // same full-screen viewer, and closing it leaves the scroll position alone.
+              <button
+                type="button"
+                onClick={() => setMapPeek(true)}
+                className="sticky bottom-3 z-30 ml-auto mt-2 flex h-11 min-w-[5.5rem] items-center justify-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground shadow-lg sm:hidden"
+              >
+                Map
+              </button>
+            )}
           </section>
           )}
         </>
+      )}
+      {mapPeek && mapUrl && (
+        <MapLightbox
+          src={mapFullUrl ?? mapUrl}
+          alt={`${MAP_MODE_LABELS[mapMode]} — ${state.phase}`}
+          onClose={() => setMapPeek(false)}
+        />
       )}
 
       </div>

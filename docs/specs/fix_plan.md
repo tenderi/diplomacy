@@ -17,39 +17,11 @@
 ## Status
 
 - **Last updated:** 2026-12-13.
-- **Open tracks:** EL (web game screen at phone width; next: EL3, the only task left), and F (a human playing the
+- **Open tracks:** F (a human playing the
   game end to end — the first play-throughs are under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
   task's write-up goes in its commit message, not here.
-
-# Track EL — The web game screen at phone width
-
-A 390px-wide review (headless Chrome, a local stack, 2026-12-13) found no sideways scrolling
-but these defects, most harmful first.
-
-- [x] **EL1 — "Last turn" after a retreat phase.** In W1901A, after F1901R, the last-resolution
-      map is captioned "Fall 1901 retreats · F1901R", but "What happened last turn"
-      (`components/PreviousTurns.tsx`) lists only the F1901M movement and never says the
-      dislodged unit was then disbanded. The map and the list must describe the same
-      phases, and a retreat-phase outcome (a retreat, a disband) must appear. Also drop
-      "This unit was dislodged in that turn.", which repeats the red "dislodged by" badge
-      above it.
-      Done: a movement-phase row for a dislodged unit now says what the retreat phase
-      did to it (retreated to X, bounced, or disbanded with no order), on the page and in
-      "Previous turns"; the API is unchanged.
-- [x] **EL2 — Tap targets under 40px.** The "Broadcast to all" and "leave these powers to civil
-      disorder" checkboxes and the per-power checkboxes are 20px (`/games`, Messages in
-      `/games/:id`). The private-game password input is 32px. On a `/games` card only the
-      link text can be tapped. Make each checkbox's label the 40px target, give the input
-      the standard height, and make the whole card the link.
-- [ ] **EL3 — The map and orders are never on screen together on a phone.** The Orders block is
-      about 900px tall and the map about 1300px down the page (`pages/GameView.tsx`), so a
-      player cannot check an order against the board. Bring the map within reach while
-      ordering, for example with a sticky "map" control or by putting the map first.
-- [x] **EL4 — Adjustment turn status.** "0/2 powers have submitted… waiting on RUSSIA, TURKEY"
-      does not say what each power owes ("builds needed: 1"), so it reads like the movement
-      status.
 
 # Track F — Manual acceptance (maintainer)
 
