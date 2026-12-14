@@ -114,7 +114,7 @@ SPAIN = {
     "orders": ["D F SPA/SC", "F SPA/SC R MAO", "F SPA/SC R MAR"],
     "orders_by_unit": {"F SPA/SC": ["D F SPA/SC", "F SPA/SC R MAO", "F SPA/SC R MAR"]},
 }
-CONTEXT = "Your F SPA/SC was dislodged: retreat to MAO or MAR, or disband. With no order it is disbanded."
+CONTEXT = "Your F SPA/SC was dislodged: retreat to Mid-Atlantic Ocean (MAO) or Marseilles (MAR), or disband. With no order it is disbanded."
 
 
 NAMES = {"MAO": "Mid-Atlantic Ocean", "MAR": "Marseilles", "BOH": "Bohemia", "BOT": "Gulf of Bothnia"}
@@ -157,7 +157,7 @@ def test_unit_picker_gives_the_retreat_context() -> None:
 def test_hub_shows_the_retreat_duty_and_the_forced_disband() -> None:
     assert bot_orders.retreat_duty(SPAIN) == CONTEXT
     assert bot_orders.retreat_duty(MIXED) == (
-        "Your A MUN was dislodged: retreat to BOH, or disband. With no order it is disbanded.\n" + FORCED_TEXT
+        "Your A MUN was dislodged: retreat to Bohemia (BOH), or disband. With no order it is disbanded.\n" + FORCED_TEXT
     )
     assert bot_orders.retreat_duty({**FORCED, "units": []}) == ""
     sent: list[str] = []
@@ -174,3 +174,8 @@ def test_hub_shows_the_retreat_duty_and_the_forced_disband() -> None:
          patch.object(hub, "api_get", side_effect=get):
         asyncio.run(hub.show_hub(send, "5", "7"))
     assert sent == ["HDR\n" + CONTEXT]
+
+
+@pytest.fixture(autouse=True)
+def _names(monkeypatch) -> None:
+    monkeypatch.setattr(bot_orders, "province_names", lambda: NAMES)
