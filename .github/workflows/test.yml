@@ -73,7 +73,16 @@ jobs:
           cache-dependency-path: requirements.txt
 
       - name: Install system libraries (Cairo for cairosvg)
-        run: sudo apt-get update && sudo apt-get install -y libcairo2 libcairo2-dev
+        # A mirror hiccup (exit 100) failed main's Test Suite for v5.33.0 and so skipped its
+        # deploy; retry the whole step a few times rather than fail on one bad fetch.
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get -o Acquire::Retries=3 update \
+              && sudo apt-get -o Acquire::Retries=3 install -y libcairo2 libcairo2-dev \
+              && exit 0
+            echo "apt attempt $attempt failed; retrying in 20s"; sleep 20
+          done
+          exit 1
         working-directory: .
 
       # Hash-locked, ruff included (requirements.in pins it: an unpinned ruff broke CI
