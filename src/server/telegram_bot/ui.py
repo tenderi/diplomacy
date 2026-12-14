@@ -2,12 +2,35 @@
 UI and menu helpers for the Telegram bot: the reply keyboard, help texts, and
 routing of plain (non-command) text messages.
 """
-from telegram import Update
+import re
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from .games import MENU_FIND_GAME, MENU_HELP, MENU_MY_GAMES, WELCOME_TEXT, main_keyboard
 from .help_text import EXAMPLES_TEXT, HELP_TEXT, RULES_TEXT
 from .hub import AWAITING, find_game, games, handle_awaited_text
+
+
+# Text that looks like an order typed straight into the chat (structure, not just
+# a leading letter, so prose such as "A man walked in" is not mistaken for one).
+_ORDER_LIKE = re.compile(
+    r"^(?:"
+    # a unit order: unit + province (+ coast), then an order operator
+    r"[AF]\s+[A-Za-z]{3}(?:/[A-Za-z]{2})?(?:\s*(?:->|-|=)|\s+(?:H|S|C|R|HOLD|HOLDS|VIA|SUPPORT|CONVOY)\b)"
+    # a build/disband names the unit; a waive stands alone
+    r"|(?:BUILD|B|DISBAND|D)\s+[AF]\s+[A-Za-z]{3}\b"
+    r"|WAIVE(?:\s+\d+)?\s*$"
+    r")",
+    re.IGNORECASE,
+)
+_MY_GAMES_MARKUP = InlineKeyboardMarkup([[InlineKeyboardButton("🎮 My games", callback_data="my_games")]])
+ORDER_HINT = (
+    "That looks like an order, but I only take orders through commands. Send it as "
+    "/orders A PAR - BUR (separate several with ;), or use /orderall to be asked "
+    "for each unit in turn. Tap 🎮 My games to pick the game."
+)
+GENERIC_HINT = "I only understand commands and the menu buttons. Tap 🎮 My games, or see /help."
 
 
 async def show_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -73,5 +96,5 @@ async def handle_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
         await show_help(update, context)
     else:
         await update.message.reply_text(
-            "I only understand commands and the menu buttons. Tap 🎮 My games, or see /help."
+            ORDER_HINT if _ORDER_LIKE.match(text) else GENERIC_HINT, reply_markup=_MY_GAMES_MARKUP
         )

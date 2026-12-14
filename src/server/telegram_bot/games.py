@@ -1105,8 +1105,14 @@ async def join_from_button(query: Any, context: ContextTypes.DEFAULT_TYPE, game_
 
 
 def join_game(user: Any, game_id: str, power: str, password: Optional[str]) -> str:
+    """Register (if needed) and take ``power``; see :func:`join_game_attempt`."""
+    return join_game_attempt(user, game_id, power, password)[0]
+
+
+def join_game_attempt(user: Any, game_id: str, power: str, password: Optional[str]) -> tuple[str, bool]:
     """Register (if needed) and take ``power`` in ``game_id`` -- or, with
-    ``RANDOM_POWER``, whichever open power the server deals. Returns the reply."""
+    ``RANDOM_POWER``, whichever open power the server deals. Returns the reply
+    and whether the server refused the password as wrong (so the caller can ask again)."""
     payload: dict = {"telegram_id": str(user.id), "game_id": int(game_id)}
     if power.upper() != RANDOM_POWER:
         payload["power"] = power
@@ -1116,14 +1122,15 @@ def join_game(user: Any, game_id: str, power: str, password: Optional[str]) -> s
         ensure_registered(user)
         result = api_post(f"/games/{game_id}/join", payload)
     except requests.RequestException as e:  # an HTTP error's text is the server's detail
-        return f"❌ Could not join game {game_id}: {e}"
+        wrong = getattr(getattr(e, "response", None), "status_code", None) == 403 and "Wrong join password" in str(e)
+        return f"❌ Could not join game {game_id}: {e}", wrong
     power = str(result.get("power") or power)
     if result.get("status") == "already_joined":
-        return f"You are already in game {game_id} as {power}."
+        return f"You are already in game {game_id} as {power}.", False
     if result.get("status") != "ok":
-        return f"❌ Could not join game {game_id}: {result.get('message', 'Unknown error')}"
+        return f"❌ Could not join game {game_id}: {result.get('message', 'Unknown error')}", False
     set_current_game(str(user.id), str(game_id))
-    return f"🎉 You joined game {game_id} as {power}! Open it any time with /game {game_id}."
+    return f"🎉 You joined game {game_id} as {power}! Open it any time with /game {game_id}.", False
 
 
 async def show_power_selection(update: Update, game_id: str) -> None:

@@ -130,3 +130,73 @@ def test_a_random_join_sends_no_power_and_names_the_dealt_one(mock_post):
     asyncio.run(join(update, context))
     assert "power" not in mock_post.call_args[0][1]
     assert "You joined game 7 as ITALY" in message.reply_text.call_args[0][0]
+
+
+def _awaiting_update(text: str):
+    from server.telegram_bot.games import AWAITING
+
+    update, context, message = _update([])
+    message.text = text
+    update.effective_chat.send_message = AsyncMock()
+    context.user_data = {AWAITING: {"kind": "join_password", "game_id": "7", "power": "ENGLAND"}}
+    return update, context, message
+
+
+def test_a_wrong_join_password_keeps_asking_until_cancelled():
+    """EM3: a wrong password is not the end of the flow."""
+    from server.telegram_bot import hub
+    from server.telegram_bot.api_client import ApiError
+    from server.telegram_bot.games import AWAITING
+
+    update, context, _m = _awaiting_update("nope")
+    err = ApiError("Wrong join password for game 7.", response=Mock(status_code=403))
+    with patch("server.telegram_bot.games.api_post", side_effect=err):
+        assert asyncio.run(hub.handle_awaited_text(update, context)) is True
+    sent = update.effective_chat.send_message.call_args[0][0]
+    assert "Wrong join password for game 7." in sent
+    assert "Send the password again, or /cancel." in sent
+    assert AWAITING in context.user_data
+
+    cancel_update, _c, cancel_msg = _update([])
+    asyncio.run(hub.cancel(cancel_update, context))
+    assert AWAITING not in context.user_data
+    assert cancel_msg.reply_text.call_args[0][0] == "OK, cancelled."
+
+
+def test_another_join_failure_still_ends_the_flow():
+    from server.telegram_bot import hub
+    from server.telegram_bot.api_client import ApiError
+    from server.telegram_bot.games import AWAITING
+
+    update, context, _m = _awaiting_update("pw12")
+    err = ApiError("Power is taken.", response=Mock(status_code=400))
+    with patch("server.telegram_bot.games.api_post", side_effect=err):
+        asyncio.run(hub.handle_awaited_text(update, context))
+    assert "Send the password again" not in update.effective_chat.send_message.call_args[0][0]
+    assert AWAITING not in context.user_data
+
+
+@pytest.mark.parametrize("text", ["A PAR - BUR", "F NTH C A LON - NWY", "a par h", "F STP/SC - BOT", "BUILD A VIE", "D A PAR", "A PAR -> BUR", "A BUD S A VIE", "WAIVE"])
+def test_order_like_text_points_at_the_order_commands(text):
+    from server.telegram_bot.ui import ORDER_HINT, handle_menu_buttons
+
+    update, context, message = _update([])
+    message.text = text
+    context.user_data = {}
+    asyncio.run(handle_menu_buttons(update, context))
+    assert message.reply_text.call_args[0][0] == ORDER_HINT
+    assert "/orders A PAR - BUR" in ORDER_HINT and "/orderall" in ORDER_HINT
+    button = message.reply_text.call_args[1]["reply_markup"].inline_keyboard[0][0]
+    assert (button.text, button.callback_data) == ("🎮 My games", "my_games")
+
+
+@pytest.mark.parametrize("text", ["hello", "Attack now", "France is great", "Add me", "A man walked in", "A lot of", "F you all", "D'accord", "B plan", "Build a wall", "waive the fee"])
+def test_other_free_text_gets_the_generic_reply_with_the_button(text):
+    from server.telegram_bot.ui import GENERIC_HINT, handle_menu_buttons
+
+    update, context, message = _update([])
+    message.text = text
+    context.user_data = {}
+    asyncio.run(handle_menu_buttons(update, context))
+    assert message.reply_text.call_args[0][0] == GENERIC_HINT
+    assert message.reply_text.call_args[1]["reply_markup"].inline_keyboard[0][0].callback_data == "my_games"
