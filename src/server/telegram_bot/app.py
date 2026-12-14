@@ -34,6 +34,7 @@ from server.telegram_bot.hub import (
     cancel, concede, find_game, game_command, games, games_list_callback, handle_game_callback,
 )
 from server.telegram_bot.orders import (
+    next_step_keyboard,
     order, orders, myorders, clearorders, clear, orderhistory, processturn, viewmap, selectunit,
     show_possible_moves, show_convoy_options, show_convoy_destinations,
     show_support_options, show_support_choices, submit_interactive_order,
@@ -480,7 +481,8 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             order_text = None
         if order_text is None:
             await query.edit_message_text(
-                "⚠️ This order selection has expired. Open the game again with /game."
+                "⚠️ This order selection has expired. Open the game again with /game.",
+                reply_markup=next_step_keyboard(game_id),
             )
         elif active_walk(context, game_id) is not None:
             # /orderall (Z2): remember this unit's order and show the next one;
@@ -502,7 +504,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         _, game_id = data.split("|", 1)
         context.user_data.get("pending_orders", {}).pop(game_id, None)
         context.user_data.get("order_walk", {}).pop(game_id, None)
-        await query.edit_message_text(f"❌ Selection cancelled for game {game_id}.")
+        await query.edit_message_text(f"❌ Selection cancelled for game {game_id}.", reply_markup=next_step_keyboard(game_id))
 
     # /processturn confirmation gate (E3e): "ptforce|" runs the same
     # adjudication + summary /processturn would have run directly had every
@@ -519,7 +521,8 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     elif data.startswith("ptcancel|"):
         _, game_id = data.split("|", 1)
         await query.edit_message_text(
-            f"❌ Process turn cancelled for game {game_id}. No orders were changed."
+            f"❌ Process turn cancelled for game {game_id}. No orders were changed.",
+            reply_markup=next_step_keyboard(game_id),
         )
 
     elif data.startswith("view_orders_"):

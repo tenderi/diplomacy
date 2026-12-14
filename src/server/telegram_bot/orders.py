@@ -93,6 +93,18 @@ def _location_label(location: str) -> str:
     return f"{name} ({location})" if name else location
 
 
+def next_step_keyboard(game_id: Optional[str] = None) -> InlineKeyboardMarkup:
+    """The way on from a reply that would otherwise be a dead end (an expired menu, a
+    cancelled walk): the game menu and order entry when the game is known, else the
+    list of the player's games."""
+    if not game_id:
+        return InlineKeyboardMarkup([[InlineKeyboardButton("🎮 My games", callback_data="my_games")]])
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton("🎮 Game menu", callback_data=f"g|{game_id}|hub"),
+        InlineKeyboardButton("📝 Enter orders", callback_data=f"g|{game_id}|all"),
+    ]])
+
+
 def _order_verb(order_str: str) -> str:
     """The verb token of a unit-first order string (index 2), or ``""``.
 
@@ -271,7 +283,11 @@ def retreat_context(data: dict[str, Any], unit_key: str) -> str:
     is disbanded.`` for one dislodged unit of a ``legal_orders`` payload (``""`` when it
     has no retreat: :func:`forced_disband_note` covers that). The server does not say
     who dislodged the unit, so neither does this."""
-    targets = [o.split()[-1] for o in data.get("orders_by_unit", {}).get(unit_key, []) if _order_verb(o) == "R"]
+    targets = [
+        _location_label(o.split()[-1])
+        for o in data.get("orders_by_unit", {}).get(unit_key, [])
+        if _order_verb(o) == "R"
+    ]
     if not targets:
         return ""
     return f"Your {unit_key} was dislodged: retreat to {' or '.join(targets)}, or disband. With no order it is disbanded."
@@ -1266,7 +1282,7 @@ async def show_walk_step(send: Sender, context: ContextTypes.DEFAULT_TYPE, game_
     """Show the current step of the walk, or the summary once past the last."""
     walk = active_walk(context, game_id)
     if walk is None:
-        await send("⚠️ This order entry has expired. Start again with /orderall.")
+        await send("⚠️ This order entry has expired. Start again with /orderall.", reply_markup=next_step_keyboard(game_id))
         return
     if walk["i"] >= len(walk["steps"]):
         await _show_walk_summary(send, context, game_id)
@@ -1366,7 +1382,10 @@ async def _show_walk_summary(send: Sender, context: ContextTypes.DEFAULT_TYPE, g
         noun = "builds" if walk.get("action") == "build" else "disbands"
         note += f"\n\nSubmitting with no {noun} clears the ones you ordered earlier."
         keyboard.append([InlineKeyboardButton(f"✅ Submit with no {noun} (clears earlier orders)", callback_data=f"wlk|{game_id}|submit")])
-    keyboard.append([InlineKeyboardButton("🔄 Start over", callback_data=f"wlk|{game_id}|restart")])
+    keyboard.append([
+        InlineKeyboardButton("⬅️ Back", callback_data=f"wlk|{game_id}|back"),
+        InlineKeyboardButton("🔄 Start over", callback_data=f"wlk|{game_id}|restart"),
+    ])
     keyboard.append([InlineKeyboardButton("❌ Cancel", callback_data=f"wlk|{game_id}|cancel")])
     await send(
         f"📋 *Your orders for game {game_id}* ({walk['power']}, {phase_label(walk['phase'])})\n\n" + "\n".join(lines) + note,
@@ -1459,11 +1478,11 @@ async def handle_walk_action(query: Any, context: ContextTypes.DEFAULT_TYPE, gam
         return
     walk = active_walk(context, game_id)
     if walk is None:
-        await send("⚠️ This order entry has expired. Start again with /orderall.")
+        await send("⚠️ This order entry has expired. Start again with /orderall.", reply_markup=next_step_keyboard(game_id))
         return
     if action == "cancel":
         _end_walk(context, game_id)
-        await send(f"❌ Order entry cancelled for game {game_id}. Nothing was submitted.")
+        await send(f"❌ Order entry cancelled for game {game_id}. Nothing was submitted.", reply_markup=next_step_keyboard(game_id))
     elif action == "step":
         await show_walk_step(send, context, game_id)
     elif action == "back":

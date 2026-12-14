@@ -45,7 +45,7 @@ from .utils import eliminated_note, ending_outcome, game_end_line, game_over_not
 from .orders import (
     unordered_fate,
     orderable_units,
-    Sender, adjustment_duty, my_orders_text, orderhistory_text, retreat_duty, process_anyway_data, run_process_turn, show_unit_picker, start_order_walk,
+    Sender, next_step_keyboard, adjustment_duty, my_orders_text, orderhistory_text, retreat_duty, process_anyway_data, run_process_turn, show_unit_picker, start_order_walk,
 )
 
 logger = logging.getLogger("diplomacy.telegram_bot.hub")
@@ -253,10 +253,10 @@ async def handle_game_callback(query: Any, context: ContextTypes.DEFAULT_TYPE, d
     try:
         game_id, power = resolve_game_and_power(user_id, game_id)
     except GameContextError as e:
-        await send(e.message, parse_mode=None)
+        await send(e.message, reply_markup=next_step_keyboard(), parse_mode=None)
         return
     except requests.RequestException as e:
-        await send(f"Could not load game {game_id}: {e}", parse_mode=None)
+        await send(f"Could not load game {game_id}: {e}", reply_markup=next_step_keyboard(game_id), parse_mode=None)
         return
 
     if action == "hub":

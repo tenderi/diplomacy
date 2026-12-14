@@ -115,7 +115,9 @@ def test_cancel_forgets_that_games_pending_choices_only() -> None:
     context.user_data["pending_orders"]["9"] = {"keep": 1}
     asyncio.run(bot_app.button_callback(update, context))
     assert context.user_data == {"pending_orders": {"9": {"keep": 1}}, "order_walk": {}}
-    query.edit_message_text.assert_awaited_once_with("❌ Selection cancelled for game 7.")
+    text, = query.edit_message_text.await_args.args
+    assert text == "❌ Selection cancelled for game 7."
+    assert query.edit_message_text.await_args.kwargs["reply_markup"] is not None
 
 
 def test_an_expired_order_button_says_so_instead_of_submitting() -> None:

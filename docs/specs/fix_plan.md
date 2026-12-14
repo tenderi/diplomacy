@@ -30,13 +30,13 @@ A read-only review of `src/server/telegram_bot/` as a phone player (2026-12-14) 
 The bot keeps walk and menu state in `context.user_data` without persistence, so every
 deploy expires every open order menu: the expired replies are common, not rare.
 
-- [ ] **EM1** Expired or unloadable menus leave the player with nothing to tap: the
+- [x] **EM1** Expired or unloadable menus leave the player with nothing to tap: the
       `ord|` expired branch, `cancelunit|` and `ptcancel|` in `app.py`, the walk's
       "expired" and "cancelled" replies in `orders.py`, and the hub's "could not load" /
       "not in this game" replies in `hub.py`. Each gets a `🎮 Game menu` /
       `📝 Enter orders` keyboard (`g|{id}|hub`, `g|{id}|all`) where the game id is known,
       `🎮 My games` otherwise.
-- [ ] **EM2** The order walk's summary ("📋 Your orders") has no Back button, so a mistake
+- [x] **EM2** The order walk's summary ("📋 Your orders") has no Back button, so a mistake
       on the last unit means restarting the walk; and the retreat prompt names bare
       province codes ("retreat to BUR or GAS", `BUL/EC`) while its buttons use readable
       names. Add `⬅️ Back` to the summary; build the retreat sentence through
