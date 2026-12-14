@@ -10,18 +10,42 @@
 >   silently.
 > - **When a track completes, delete its section.** The commit message and the pull request
 >   carry the write-up (what was wrong, what changed, the evidence); `git log` is the
->   history. Track letters run in sequence; the next free one is **EM**.
+>   history. Track letters run in sequence; the next free one is **EN**.
 > - Other sessions may be working in parallel: fetch and rebase on `origin/main` before
 >   opening a PR, and take the next free version tag and track letter from `origin/main`.
 
 ## Status
 
-- **Last updated:** 2026-12-13.
-- **Open tracks:** F (a human playing the
+- **Last updated:** 2026-12-14.
+- **Open tracks:** EM (bot UX dead ends, from a review of the bot on 2026-12-14; pick
+  next), F (a human playing the
   game end to end — the first play-throughs are under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
   task's write-up goes in its commit message, not here.
+
+# Track EM — Bot UX: dead ends and readable texts
+
+A read-only review of `src/server/telegram_bot/` as a phone player (2026-12-14) found these.
+The bot keeps walk and menu state in `context.user_data` without persistence, so every
+deploy expires every open order menu: the expired replies are common, not rare.
+
+- [ ] **EM1** Expired or unloadable menus leave the player with nothing to tap: the
+      `ord|` expired branch, `cancelunit|` and `ptcancel|` in `app.py`, the walk's
+      "expired" and "cancelled" replies in `orders.py`, and the hub's "could not load" /
+      "not in this game" replies in `hub.py`. Each gets a `🎮 Game menu` /
+      `📝 Enter orders` keyboard (`g|{id}|hub`, `g|{id}|all`) where the game id is known,
+      `🎮 My games` otherwise.
+- [ ] **EM2** The order walk's summary ("📋 Your orders") has no Back button, so a mistake
+      on the last unit means restarting the walk; and the retreat prompt names bare
+      province codes ("retreat to BUR or GAS", `BUL/EC`) while its buttons use readable
+      names. Add `⬅️ Back` to the summary; build the retreat sentence through
+      `_location_label`.
+- [ ] **EM3** Free text that looks like an order ("A PAR - BUR") gets "I only understand
+      commands…" with no pointer to `/orders`/`/orderall` and no button (`ui.py`); a wrong
+      join password ends the join flow with no retry (`hub.py` `handle_awaited_text`,
+      `games.py`). Point order-like text at `/orders`, and on a password refusal keep
+      awaiting the password ("send it again or /cancel").
 
 # Track F — Manual acceptance (maintainer)
 
