@@ -37,7 +37,7 @@ from telegram.ext import ContextTypes
 from .api_client import api_get, api_post, api_get_bytes, api_post_reliable, queued_reply
 from .game_context import GameContextError, current_game, fetch_user_games, resolve_game_and_power
 from .games import (
-    AWAITING, POWERS, is_group_member, format_deadline, join_game, propose_deadline, set_wait_flag, status_text,
+    AWAITING, POWERS, is_group_member, format_deadline, join_game_attempt, propose_deadline, set_wait_flag, status_text,
     vote_deadline, withdraw_deadline, _format_proposal,
 )
 from .messages import recent_messages_text, send_diplomatic_message
@@ -567,7 +567,6 @@ async def handle_awaited_text(update: Update, context: ContextTypes.DEFAULT_TYPE
     awaiting = context.user_data.get(AWAITING)
     if not awaiting or not update.message or not update.effective_user:
         return False
-    context.user_data.pop(AWAITING, None)
     user = update.effective_user
     text = update.message.text or ""
     game_id = awaiting["game_id"]
@@ -576,8 +575,14 @@ async def handle_awaited_text(update: Update, context: ContextTypes.DEFAULT_TYPE
             await update.message.delete()  # keep the password out of the chat history
         except TelegramError:
             pass
-        await update.effective_chat.send_message(join_game(user, game_id, awaiting["power"], text))
+        reply, wrong_password = join_game_attempt(user, game_id, awaiting["power"], text)
+        if wrong_password:  # keep waiting: the next message is another try
+            reply += "\n\nSend the password again, or /cancel."
+        else:
+            context.user_data.pop(AWAITING, None)
+        await update.effective_chat.send_message(reply)
         return True
+    context.user_data.pop(AWAITING, None)
     recipient = awaiting.get("recipient")
     reply = send_diplomatic_message(
         str(user.id), user.id, game_id, None if recipient in ("ALL", RUMOUR) else recipient, text,
