@@ -624,7 +624,8 @@ coast; it used to be stored as `BUILD A STP`.
 Two orders for one unit (or build site) in a single request: the later one stands. The
 earlier is **not** a failure -- the request did store an order for that unit -- so its result
 is `success: true`, `error: null`, `superseded_by` the later order's text as sent, and
-`note` `replaced by a later order in this submission: <later>`; every other result has
+`note` `replaced by a later order in this submission: <later>` (or, when the two are the
+same order, `listed twice in this submission; counted once`); every other result has
 `superseded_by: null`. Clients that count `success: false` as refused therefore never show
 such a unit as unordered; the bot prints the note after the `✅`.
 
