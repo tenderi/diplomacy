@@ -178,8 +178,14 @@ export function MapLightbox({ src, alt, onClose }: MapLightboxProps) {
     }
   }, [natural])
 
+  // Take focus on open and hand it back to whatever had it (the button that opened the
+  // lightbox) on close, so a keyboard user isn't dropped at the top of the page.
   useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     dialogRef.current?.focus()
+    return () => {
+      if (opener?.isConnected) opener.focus()
+    }
   }, [])
 
   // Suppress background scroll while the overlay owns the viewport.

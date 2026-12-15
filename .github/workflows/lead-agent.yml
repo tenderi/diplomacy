@@ -175,7 +175,16 @@ jobs:
 
       - name: Install tools
         run: |
-          sudo apt-get update && sudo apt-get install -y libcairo2 libcairo2-dev postgresql-client
+          # Retry apt as test.yml does: one mirror hiccup (exit 100) shouldn't cost a run.
+          ok=0
+          for attempt in 1 2 3; do
+            if sudo apt-get -o Acquire::Retries=3 update \
+              && sudo apt-get -o Acquire::Retries=3 install -y libcairo2 libcairo2-dev postgresql-client; then
+              ok=1; break
+            fi
+            echo "apt attempt $attempt failed; retrying in 20s"; sleep 20
+          done
+          [ "$ok" = 1 ]
           pip install --no-deps --require-hashes -r requirements.txt
           npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
 
