@@ -1069,6 +1069,19 @@ class TestTwoOrdersForOneUnitInOneSubmission:
         ]
         assert service.pending_orders_view(gid)["FRANCE"] == ["A PAR H"]
 
+    def test_the_same_order_twice_is_counted_once_not_replaced(self, service):
+        gid = _new_game(service)
+        results = service.submit_orders(gid, "FRANCE", ["A PAR - BUR", "A PAR - BUR"])
+        assert results[0] == {
+            "order": "A PAR - BUR",
+            "ok": True,
+            "reason": None,
+            "superseded_by": "A PAR - BUR",
+            "note": "listed twice in this submission; counted once",
+            "notes": [],
+        }
+        assert service.pending_orders_view(gid)["FRANCE"] == ["A PAR - BUR"]
+
     def test_the_later_build_stands(self, service):
         gid = _new_game(service)
         state = GameState(

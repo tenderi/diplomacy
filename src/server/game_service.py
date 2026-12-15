@@ -354,12 +354,18 @@ class GameService:
                     # Both used to be stored and the adjudicator kept one --
                     # the last move but the *first* build -- without a word.
                     i = next(i for i, o in enumerate(accepted_orders) if _order_key(o) == key)
+                    # The same order twice is not a replacement: say so plainly.
+                    note = (
+                        "listed twice in this submission; counted once"
+                        if accepted[i] == stored
+                        else f"replaced by a later order in this submission: {raw}"
+                    )
                     results[accepted_at[i]] = {
                         "order": results[accepted_at[i]]["order"],
                         "ok": True,
                         "reason": None,
                         "superseded_by": raw,
-                        "note": f"replaced by a later order in this submission: {raw}",
+                        "note": note,
                     }
                     del accepted[i], accepted_orders[i], accepted_at[i]
                 accepted.append(stored)
