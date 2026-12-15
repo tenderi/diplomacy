@@ -108,6 +108,17 @@ describe('MapViewer', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('returns focus to the enlarge button when the viewer closes', () => {
+    render(<MapViewer src={SRC} alt="Board — S1901M" />)
+    const trigger = screen.getByRole('button', { name: /enlarge map/i })
+    trigger.focus()
+    fireEvent.click(trigger)
+    expect(screen.getByRole('dialog')).toHaveFocus()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+  })
+
   it('closes via the close button', () => {
     open()
     fireEvent.click(screen.getByRole('button', { name: 'Close map viewer' }))
