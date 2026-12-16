@@ -211,6 +211,22 @@ function SubmitOrdersButton({
   )
 }
 
+/** "Dislodged by the attack from Paris. Can retreat to Belgium or Ruhr." for a Retreat row. */
+function describeDislodged(d: DislodgedOut, names: ProvinceNames): string {
+  if (d.retreats.length === 0) return 'No retreat is open: this unit will be disbanded.'
+  const by = d.attacker_origin
+    ? `Dislodged by the attack from ${provinceName(d.attacker_origin, names)}.`
+    : 'Dislodged by a convoyed attack.'
+  const place = (loc: string): string => {
+    const coast = loc.split('/')[1]
+    const base = provinceName(loc, names)
+    return coast ? `${base} (${COAST_NAMES[coast] ?? coast})` : base
+  }
+  const to = d.retreats.map(place)
+  const list = to.length > 1 ? `${to.slice(0, -1).join(', ')} or ${to[to.length - 1]}` : to[0]
+  return `${by} Can retreat to ${list}.`
+}
+
 export function UnitOrdersSection({
   phase,
   myUnits,
@@ -225,6 +241,7 @@ export function UnitOrdersSection({
   phaseCode,
   onIncompleteChange,
   savedOrders,
+  dislodged = [],
 }: {
   phase: string
   myUnits: UnitOut[]
@@ -247,6 +264,8 @@ export function UnitOrdersSection({
   /** The orders the server holds (as loaded, or as last accepted), or undefined while
    * unknown. When given, the form says whether what a submit would now send differs. */
   savedOrders?: string[]
+  /** The board's dislodged units: the Retreat rows say who attacked and where a unit can go. */
+  dislodged?: DislodgedOut[]
 }) {
   // An order type chosen but with no target yet. It is not an order, so it lives here
   // and never reaches `orderByUnit` (BQ1).
@@ -301,6 +320,9 @@ export function UnitOrdersSection({
           const targetOptions: ParsedLegalOrder[] =
             selectedOrderType && grouped ? getTargetOptionsForType(grouped, selectedOrderType) : []
           const targetValue = parsedCurrent?.fullOrder ?? ''
+          const dis = phase === 'Retreat' ? dislodged.find((d) => unitKey(toUnitOut(d.unit, true)) === unitId) : undefined
+          const noRetreat = !!dis && dis.retreats.length === 0
+          const retreatInfo = dis ? describeDislodged(dis, provinceNames) : ''
           return (
             <li
               key={unitId}
@@ -362,7 +384,10 @@ export function UnitOrdersSection({
               {selectedOrderType === 'destroy' && phase === 'Retreat' && (
                 <span className="text-muted-foreground text-sm">Disband</span>
               )}
-              {phase === 'Retreat' && !currentOrder && !selectedOrderType && (
+              {retreatInfo && (
+                <p className="text-sm text-muted-foreground sm:col-span-3">{retreatInfo}</p>
+              )}
+              {phase === 'Retreat' && !currentOrder && !selectedOrderType && !noRetreat && (
                 <p className="text-sm font-medium text-amber-700 dark:text-amber-400 sm:col-span-3" role="status">
                   Will be disbanded unless you choose a retreat
                 </p>

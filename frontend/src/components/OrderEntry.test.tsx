@@ -284,6 +284,47 @@ describe('retreat phase', () => {
     expect(screen.queryByText('Will be disbanded unless you choose a retreat')).toBeNull()
   })
 
+  it.each([
+    [{ unit: { kind: 'A', power: 'GERMANY', location: 'MUN' }, attacker_origin: 'BUR', retreats: ['BOH', 'KIE', 'RUH'] },
+      'Dislodged by the attack from Burgundy. Can retreat to Bohemia, Kiel or Ruhr.'],
+    [{ unit: { kind: 'A', power: 'GERMANY', location: 'MUN' }, attacker_origin: null, retreats: ['BOH'] },
+      'Dislodged by a convoyed attack. Can retreat to Bohemia.'],
+    [{ unit: { kind: 'A', power: 'GERMANY', location: 'MUN' }, attacker_origin: 'BUR', retreats: ['SPA/NC', 'SPA/SC', 'GAS'] },
+      'Dislodged by the attack from Burgundy. Can retreat to Spain (north coast), Spain (south coast) or Gascony.'],
+  ] as const)('says who dislodged the unit and where it can go', (d, text) => {
+    const names = { BUR: 'Burgundy', BOH: 'Bohemia', KIE: 'Kiel', RUH: 'Ruhr', MUN: 'Munich', SPA: 'Spain', GAS: 'Gascony' }
+    render(
+      <UnitOrdersSection
+        phase="Retreat"
+        myUnits={[{ unit_type: 'A', province: 'MUN', is_dislodged: true }]}
+        orderByUnit={{}}
+        setOrderByUnit={() => {}}
+        legalOrdersByUnit={{ 'A MUN': { orders: RETREAT_ORDERS, grouped: groupLegalOrdersByType(RETREAT_ORDERS) } }}
+        loading={false}
+        provinceNames={names}
+        dislodged={[{ ...d, retreats: [...d.retreats] }]}
+      />
+    )
+    expect(screen.getByText(text)).toBeTruthy()
+    expect(screen.getByText('Will be disbanded unless you choose a retreat')).toBeTruthy()
+  })
+
+  it('says plainly when no retreat is open, without the amber line', () => {
+    render(
+      <UnitOrdersSection
+        phase="Retreat"
+        myUnits={[{ unit_type: 'A', province: 'MUN', is_dislodged: true }]}
+        orderByUnit={{}}
+        setOrderByUnit={() => {}}
+        legalOrdersByUnit={{ 'A MUN': { orders: ['D A MUN'], grouped: groupLegalOrdersByType(['D A MUN']) } }}
+        loading={false}
+        dislodged={[{ unit: { kind: 'A', power: 'GERMANY', location: 'MUN' }, attacker_origin: 'BUR', retreats: [] }]}
+      />
+    )
+    expect(screen.getByText('No retreat is open: this unit will be disbanded.')).toBeTruthy()
+    expect(screen.queryByText('Will be disbanded unless you choose a retreat')).toBeNull()
+  })
+
   it.each([[RETREAT_ORDERS], [['D A MUN']]])('offers Disband and submits the legal string', async (orders) => {
     render(<RetreatHarness orders={orders} />)
     open('Order type for A MUN')

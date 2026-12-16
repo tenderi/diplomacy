@@ -1539,6 +1539,7 @@ export default function GameView() {
                 onSubmit={handleSubmitOrders}
                 submitting={submitting}
                 provinceNames={provinceNames}
+                dislodged={state?.dislodged ?? []}
                 phaseCode={state?.phase}
                 savedOrders={savedOrders ?? undefined}
                 onIncompleteChange={setIncompleteUnits}
