@@ -28,6 +28,11 @@ except ImportError:
 # Set a test bot secret so /users/persistent_register works in tests.
 # Uses setdefault so it doesn't override a value set in the real environment.
 os.environ.setdefault("DIPLOMACY_BOT_SECRET", "test_bot_secret_for_tests")
+# The bot's API client defaults to http://localhost:8000. Bot handler tests mock
+# only the calls they expect; any other call must fail as "API unreachable", not
+# reach a dev server that happens to be running there (which made eight bot tests
+# fail locally while CI, with nothing on :8000, passed). Port 9 refuses connections.
+os.environ.setdefault("DIPLOMACY_API_URL", "http://127.0.0.1:9")
 # The bot's durable outbox (server/telegram_bot/outbox.py) opens a SQLite file
 # under DIPLOMACY_BOT_DATA_DIR on first use. Point it at a throwaway directory
 # so handler tests never write bot_data/ into the working tree.
