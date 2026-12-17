@@ -80,6 +80,8 @@ def legal_orders_for_power(map: MapData, state: GameState, power: str) -> dict[s
           "units": [{"kind": "F", "location": "STP/SC", "province": "STP", "coast": "SC"}],
           "orders_by_unit": {"F STP/SC": ["F STP/SC H", "F STP/SC - BOT", ...]},
           "orders": [...],                       # flat, deduplicated, sorted
+          # RETREAT units also carry "attacker_origin": the province the dislodging
+          # attacker moved from, or null when it came by convoy.
           "adjustment": {"delta": 2, "action": "build", "slots": 2,
                          "centers": 6, "units": 4},  # ADJUSTMENT only
         }
@@ -115,7 +117,9 @@ def legal_orders_for_power(map: MapData, state: GameState, power: str) -> dict[s
             key=lambda du: _loc_key(du.location),
         )
         orders_by_unit, flat = _retreat_orders(power, dus)
-        out["units"] = [_unit_info(du.kind, du.location) for du in dus]
+        # Where the dislodging attack came from (None: it came by convoy), so a client
+        # can say what happened to the unit.
+        out["units"] = [{**_unit_info(du.kind, du.location), "attacker_origin": du.attacker_origin} for du in dus]
     else:
         units = sorted(state.units_of(power), key=_unit_key)
         orders_by_unit, flat, adjustment = _adjustment_orders(map, state, power)

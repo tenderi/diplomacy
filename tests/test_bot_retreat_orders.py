@@ -179,3 +179,17 @@ def test_hub_shows_the_retreat_duty_and_the_forced_disband() -> None:
 @pytest.fixture(autouse=True)
 def _names(monkeypatch) -> None:
     monkeypatch.setattr(bot_orders, "province_names", lambda: NAMES)
+
+
+def test_retreat_context_says_where_the_attack_came_from(monkeypatch) -> None:
+    monkeypatch.setattr(bot_orders, "province_names", lambda: {"PAR": "Paris", "BUR": "Burgundy", "GAS": "Gascony"})
+    data = {
+        "units": [{"kind": "A", "location": "MAR", "attacker_origin": "PAR"}],
+        "orders_by_unit": {"A MAR": ["A MAR R BUR", "A MAR R GAS", "D A MAR"]},
+    }
+    assert bot_orders.retreat_context(data, "A MAR") == (
+        "Your A MAR was dislodged by the attack from Paris (PAR): retreat to Burgundy (BUR) or Gascony (GAS), "
+        "or disband. With no order it is disbanded."
+    )
+    data["units"][0]["attacker_origin"] = None
+    assert "was dislodged by a convoyed attack: retreat to" in bot_orders.retreat_context(data, "A MAR")

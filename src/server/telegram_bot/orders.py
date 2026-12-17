@@ -279,10 +279,10 @@ def forced_disband_note(data: dict[str, Any]) -> str:
 
 
 def retreat_context(data: dict[str, Any], unit_key: str) -> str:
-    """``Your A MAR was dislodged: retreat to BUR or GAS, or disband. With no order it
-    is disbanded.`` for one dislodged unit of a ``legal_orders`` payload (``""`` when it
-    has no retreat: :func:`forced_disband_note` covers that). The server does not say
-    who dislodged the unit, so neither does this."""
+    """``Your A MAR was dislodged by the attack from PAR: retreat to BUR or GAS, or
+    disband. With no order it is disbanded.`` for one dislodged unit of a
+    ``legal_orders`` payload (``""`` when it has no retreat: :func:`forced_disband_note`
+    covers that). An attack that came by convoy has no origin and is called that."""
     targets = [
         _location_label(o.split()[-1])
         for o in data.get("orders_by_unit", {}).get(unit_key, [])
@@ -290,7 +290,14 @@ def retreat_context(data: dict[str, Any], unit_key: str) -> str:
     ]
     if not targets:
         return ""
-    return f"Your {unit_key} was dislodged: retreat to {' or '.join(targets)}, or disband. With no order it is disbanded."
+    unit = next((u for u in data.get("units", []) if f"{u['kind']} {u['location']}" == unit_key), {})
+    if "attacker_origin" not in unit:
+        by = ""
+    elif unit["attacker_origin"]:
+        by = f" by the attack from {_location_label(unit['attacker_origin'])}"
+    else:
+        by = " by a convoyed attack"
+    return f"Your {unit_key} was dislodged{by}: retreat to {' or '.join(targets)}, or disband. With no order it is disbanded."
 
 
 def retreat_duty(data: dict[str, Any]) -> str:

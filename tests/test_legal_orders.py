@@ -186,7 +186,7 @@ class TestRetreatPhase:
         state = _retreat_state()
         data = legal_orders_for_power(_MAP, state, "FRANCE")
         assert data["units"] == [
-            {"kind": "A", "location": "PIC", "province": "PIC", "coast": None}
+            {"kind": "A", "location": "PIC", "province": "PIC", "coast": None, "attacker_origin": "BUR"}
         ]
 
 
