@@ -19,6 +19,6 @@ hypothesis>=6.100.0,<7.0.0
 httpx>=0.28.0,<1.0.0      # FastAPI's TestClient
 python-dotenv>=1.0.1      # tests/conftest.py loads .env
 numpy>=2.0.0,<3.0.0       # maps/place_*_anchors.py (map tooling) and its tests
-ruff==0.15.12             # CI's lint version; keep local in sync
+ruff==0.17.7             # CI's lint version; keep local in sync
 bandit>=1.8,<2
 pip-audit>=2.9,<3

@@ -129,7 +129,7 @@ def test_sea_hatch_stripes_are_bold_and_distinct_from_land_fill() -> None:
     plain = board.render_base(SVG, {})
     hatched = board.render_base(SVG, {"ENGLAND": ["F NTH"]})
     diff = ImageChops.difference(plain.convert("RGB"), hatched.convert("RGB"))
-    changed = sum(1 for px in diff.getdata() if max(px) > 40)
-    total = sum(1 for px in diff.getdata() if max(px) > 0)
+    changed = sum(1 for px in diff.get_flattened_data() if max(px) > 40)
+    total = sum(1 for px in diff.get_flattened_data() if max(px) > 0)
     assert changed > 5000  # strong stripes, not a faint wash
     assert changed < total  # but not a solid fill: gaps between stripes stay lighter

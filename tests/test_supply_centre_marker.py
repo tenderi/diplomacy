@@ -22,7 +22,7 @@ CASING = (0x11, 0x11, 0x11)
 def _darkest(image: Image.Image, x: int, y: int) -> int:
     """The darkest luminance in a box under a name (below any centre marker)."""
     box = image.convert("L").crop((x - 18, y - 9, x + 18, y + 3))
-    return min(box.getdata())
+    return min(box.get_flattened_data())
 
 
 def test_name_in_owned_province_is_as_dark_as_in_a_neutral_one() -> None:
