@@ -129,8 +129,8 @@ function TurnResults({
       {myPower ? (
         mine.length > 0 ? (
           <ResultList entries={mine} {...listProps} />
-        ) : (
-          <p className="text-sm text-muted-foreground mb-2">{noResultsText(myPower, results, title === 'Retreats')}</p>
+        ) : title === 'Retreats' ? null : (
+          <p className="text-sm text-muted-foreground mb-2">{noResultsText(myPower, results)}</p>
         )
       ) : (
         <p className="text-sm text-muted-foreground mb-2">Join a power to see how its orders resolved.</p>

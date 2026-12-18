@@ -180,10 +180,9 @@ export function isAdjustmentResults(results: OrderResultEntry[]): boolean {
 
 /** What to say when `power` has no entry in a turn's results. The engine records a result
  * for every build (an unused entitlement is an implicit waive) and every disband (a
- * shortfall is civil disorder), so in an adjustment phase a power with none owed nothing;
- * in a retreat phase (`retreat`: the caller knows it is one) it had no unit dislodged. */
-export function noResultsText(power: string, results: OrderResultEntry[], retreat = false): string {
-  if (retreat) return `${power} had no units to retreat.`
+ * shortfall is civil disorder), so in an adjustment phase a power with none owed nothing.
+ * Callers show nothing for a retreat phase the power took no part in. */
+export function noResultsText(power: string, results: OrderResultEntry[]): string {
   return isAdjustmentResults(results)
     ? `${power} had nothing to build or disband.`
     : `${power} had no orders recorded for that turn.`
