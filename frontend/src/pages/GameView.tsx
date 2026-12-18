@@ -292,9 +292,11 @@ function ResultsSection({
             {myPower ? (
               mine.length > 0 ? (
                 <ResultList entries={mine} allResults={results} provinceNames={provinceNames} retreatPending={retreatPending} afterwards={afterwards} />
-              ) : (
+              ) : title === 'Retreats' ? null : (
+                // A retreat phase the viewer took no part in needs no sentence of its own:
+                // the others' retreats below already say that one ran.
                 <p className="text-sm text-muted-foreground mb-2">
-                  {noResultsText(myPower, results, title === 'Retreats')}
+                  {noResultsText(myPower, results)}
                 </p>
               )
             ) : (
@@ -1217,7 +1219,11 @@ export default function GameView() {
         {messages.length > 0 && (
           <a
             href="#messages"
-            className="mt-1 inline-block text-sm text-primary underline"
+            className={
+              unreadIds.size > 0
+                ? 'mt-2 inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow'
+                : 'mt-1 inline-block text-sm text-primary underline'
+            }
             onClick={(e) => {
               e.preventDefault()
               messagesEl?.scrollIntoView?.({ behavior: 'smooth' })
@@ -1616,13 +1622,18 @@ export default function GameView() {
               // Phone only: the map sits below the (tall) Orders block, so a button that
               // stays at the bottom of the screen while the block is on view opens the
               // same full-screen viewer, and closing it leaves the scroll position alone.
+              <div
+                data-testid="map-pill-bar"
+                className="sticky bottom-0 z-30 -mx-4 mt-2 border-t border-border bg-background/95 px-4 py-2 sm:hidden"
+              >
               <button
                 type="button"
                 onClick={() => setMapPeek(true)}
-                className="sticky bottom-3 z-30 ml-auto mt-2 flex h-11 min-w-[5.5rem] items-center justify-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground shadow-lg sm:hidden"
+                className="ml-auto flex h-11 min-w-[5.5rem] items-center justify-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground shadow-lg"
               >
                 Map
               </button>
+              </div>
             )}
           </section>
           )}
@@ -1664,7 +1675,10 @@ export default function GameView() {
         {state.status === 'COMPLETED' && (
           <p className="mt-2 text-sm text-muted-foreground">The game has ended: messages can no longer be sent.</p>
         )}
-        {!iAmOut && state.status !== 'COMPLETED' && (
+        {!myPower && state.status !== 'COMPLETED' && (
+          <p className="mt-2 text-sm text-muted-foreground">Take a power to send messages.</p>
+        )}
+        {!!myPower && !iAmOut && state.status !== 'COMPLETED' && (
         <div className="mt-2 space-y-2">
           <Label className={`flex items-center gap-2 ${TAP_ROW}`}>
             <input type="checkbox" className="size-5 shrink-0" checked={broadcast} onChange={(e) => setBroadcast(e.target.checked)} />
