@@ -29,7 +29,12 @@ if os.path.exists(env_file):
             line = line.strip()
             if line and not line.startswith('#') and '=' in line:
                 key, value = line.split('=', 1)
-                os.environ[key] = value
+                if os.environ.get("PYTEST_XDIST_WORKER"):
+                    # A pytest-xdist worker's own database (tests/conftest.py) must
+                    # win over .env, or all workers end up on the .env database.
+                    os.environ.setdefault(key, value)
+                else:
+                    os.environ[key] = value
 
 # Set sqlalchemy.url from environment variable
 db_url = os.environ.get("SQLALCHEMY_DATABASE_URL")
