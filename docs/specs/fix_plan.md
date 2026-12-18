@@ -17,24 +17,11 @@
 ## Status
 
 - **Last updated:** 2026-12-18.
-- **Open tracks:** EO (web play-through findings), F (a human playing the game end to end — the first play-throughs are
+- **Open tracks:** F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
   task's write-up goes in its commit message, not here.
-
-# Track EO — Web play-through findings (2026-12-18)
-
-- [x] Winter view says which centres changed hands (`last_resolution.centres`, shown above
-      the last-turn results).
-- [ ] An empty "Retreats" block ("X had no units to retreat" + "Other powers' results") shows
-      in Winter for powers that had nothing to retreat: hide it when there was nothing.
-- [ ] At 390px the floating "Map" pill covers the end of form text and the next control
-      (needs bottom padding or a different placement).
-- [ ] New messages are only a small "Messages (N new)" link, and the thread is far down on
-      a phone.
-- [ ] A visitor without a seat sees the message composer and a "Leave … to civil disorder"
-      button.
 
 # Track F — Manual acceptance (maintainer)
 

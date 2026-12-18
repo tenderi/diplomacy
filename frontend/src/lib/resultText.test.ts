@@ -193,10 +193,6 @@ describe('noResultsText', () => {
   it('keeps the missed-turn wording for other phases', () => {
     expect(noResultsText('AUSTRIA', [entry()])).toBe('AUSTRIA had no orders recorded for that turn.')
   })
-  it('says a power had nothing to retreat in a retreat phase (DP3)', () => {
-    const disband = entry({ order: { type: 'DISBAND', power: 'GERMANY' }, result: 'DISBAND', order_str: 'D A BUR' })
-    expect(noResultsText('RUSSIA', [disband], true)).toBe('RUSSIA had no units to retreat.')
-  })
 })
 
 describe('waives (DP3)', () => {

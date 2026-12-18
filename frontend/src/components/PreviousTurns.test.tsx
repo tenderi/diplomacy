@@ -117,7 +117,7 @@ describe('PreviousTurns', () => {
     ])
     expect(within(container).getByText('A UKR - RUM')).toBeInTheDocument()
     expect(within(container).getByRole('heading', { name: 'Retreats' })).toBeInTheDocument()
-    expect(within(container).getByText('RUSSIA had no units to retreat.')).toBeInTheDocument()
+    expect(within(container).queryByText('RUSSIA had no units to retreat.')).toBeNull()
   })
 
   it('says what the retreat phase did to a unit the movement turn dislodged (EL1)', async () => {

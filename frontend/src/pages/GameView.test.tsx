@@ -1325,7 +1325,7 @@ describe('GameView — results panel (E4)', () => {
     expect(await within(container).findByText('A PAR - BUR')).toBeInTheDocument()
     expect(within(container).getByRole('heading', { name: 'Movement' })).toBeInTheDocument()
     expect(within(container).getByRole('heading', { name: 'Retreats' })).toBeInTheDocument()
-    expect(within(container).getByText('FRANCE had no units to retreat.')).toBeInTheDocument()
+    expect(within(container).queryByText('FRANCE had no units to retreat.')).toBeNull()
     const retreats = within(container).getByRole('heading', { name: 'Retreats' }).parentElement!
     expect(retreats.textContent).toContain('A MUN R KIE')
     expect(within(container).queryByText(/had no orders recorded/)).toBeNull()
@@ -1562,8 +1562,11 @@ describe('GameView — results panel (E4)', () => {
     await waitFor(() => expect(container.querySelector('#orders-panel')).not.toBeNull())
     const panel = container.querySelector('#orders-panel') as HTMLElement
     const btn = await within(panel).findByRole('button', { name: 'Map' })
-    expect(btn.className).toContain('sticky')
-    expect(btn.className).toContain('sm:hidden')
+    const bar = within(panel).getByTestId('map-pill-bar')
+    expect(bar.contains(btn)).toBe(true)
+    expect(bar.className).toContain('sticky')
+    expect(bar.className).toContain('bg-background')
+    expect(bar.className).toContain('sm:hidden')
     expect(btn.className).toContain('h-11')
     expect(screen.queryByRole('dialog')).toBeNull()
     fireEvent.click(btn)
@@ -2296,6 +2299,16 @@ describe('GameView — anonymous and public games', () => {
     expect(within(container).getByText('🕵️ Rumour (you, FRANCE) → ALL: England is weak')).toBeInTheDocument()
   })
 
+  it('shows no message composer to a visitor without a seat', async () => {
+    vi.stubGlobal('fetch', stubFetchActive(activeMovementState, []))
+    const { container } = renderGame10()
+    expect(await within(container).findByText('Take a power to send messages.')).toBeInTheDocument()
+    expect(within(container).queryByPlaceholderText('Type a message...')).toBeNull()
+    expect(within(container).queryByRole('button', { name: 'Send' })).toBeNull()
+    expect(within(container).queryByRole('button', { name: /civil disorder/ })).toBeNull()
+    expect(within(container).queryByRole('button', { name: /Quit|Concede/ })).toBeNull()
+  })
+
   it('shows each message phase, marks new ones and counts them in a jump link (BR5)', async () => {
     window.localStorage.setItem('diplomacy:messages-seen:10', '1')
     const messages = [
@@ -2307,6 +2320,8 @@ describe('GameView — anonymous and public games', () => {
 
     const link = await within(container).findByRole('link', { name: 'Messages (1 new)' })
     expect(link.getAttribute('href')).toBe('#messages')
+    expect(link.className).toContain('rounded-full')
+    expect(link.className).toContain('bg-primary')
     const section = within(container).getByRole('heading', { name: 'Messages' }).closest('section') as HTMLElement
     const items = within(section).getAllByRole('listitem')
     expect(items[0].textContent).toMatch(/^S1901M · .*GERMANY → ALL: Old news$/)
