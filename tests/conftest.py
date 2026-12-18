@@ -25,6 +25,65 @@ except ImportError:
     # python-dotenv not installed, skip .env loading
     pass
 
+def _use_worker_database() -> None:
+    """Under pytest-xdist, point this worker at its own database (``<db>_gw0``, ...).
+
+    Fixtures truncate and recreate tables, so workers sharing one database would
+    wipe each other's rows. The database is created from the server's ``postgres``
+    maintenance database if missing (needs CREATEDB); the schema is then built by
+    ``_ensure_db_schema`` exactly as for a single database. Without xdist
+    (``PYTEST_XDIST_WORKER`` unset) nothing changes.
+    """
+    worker = os.environ.get("PYTEST_XDIST_WORKER")
+    if not worker:
+        return
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import SQLAlchemyError
+
+    migrate = False
+    for var in ("SQLALCHEMY_DATABASE_URL", "DIPLOMACY_DATABASE_URL"):
+        raw = os.environ.get(var)
+        if not raw:
+            continue
+        url = make_url(raw)
+        if not url.database:
+            continue
+        name = f"{url.database}_{worker}"
+        try:
+            admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+            try:
+                with admin.connect() as conn:
+                    exists = conn.execute(
+                        text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": name}
+                    ).scalar()
+                    if not exists:
+                        conn.execute(text(f'CREATE DATABASE "{name}"'))
+            finally:
+                admin.dispose()
+        except SQLAlchemyError as exc:  # unreachable DB: DB tests skip, as in a serial run
+            print(f"conftest: could not prepare worker database {name}: {exc}")
+            continue
+        os.environ[var] = url.set(database=name).render_as_string(hide_password=False)
+        migrate = True
+    if migrate:
+        # Migrate (not create_all): migration round-trip tests need alembic_version.
+        import alembic.command
+        import alembic.config
+
+        root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+        cwd = os.getcwd()
+        os.chdir(root)
+        try:
+            alembic.command.upgrade(alembic.config.Config(os.path.join(root, "alembic.ini")), "head")
+        except SQLAlchemyError as exc:
+            print(f"conftest: could not migrate worker database: {exc}")
+        finally:
+            os.chdir(cwd)
+
+
+_use_worker_database()
+
 # Set a test bot secret so /users/persistent_register works in tests.
 # Uses setdefault so it doesn't override a value set in the real environment.
 os.environ.setdefault("DIPLOMACY_BOT_SECRET", "test_bot_secret_for_tests")
