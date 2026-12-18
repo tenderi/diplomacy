@@ -431,6 +431,8 @@ been processed yet, else `GameService.last_resolution_view`: only `results` (and
       "reason": "it would dislodge your own F TRI", // only when set, see below
       "bounced_off": "GERMANY's A MUN",  // only on a BOUNCE move: the unit that kept the
                                           // destination (held, failed to leave, or swapped)
+      "occupant_move_to": "MUN",  // only with bounced_off: that unit had ordered a move
+                                  // elsewhere (not a swap) and failed, so it never left
       "bounced_with": ["GERMANY's A RUH"] // only on a BOUNCE move: the other units that moved
                                           // there and failed too (a standoff;
                                           // GameService.bounce_rivals)

@@ -54,6 +54,9 @@ export interface OrderResultEntry {
   reason?: string
   /** On a bounced move: the unit that kept the destination ("RUSSIA's A GAL") ... */
   bounced_off?: string
+  /** On a bounced move whose `bounced_off` unit had itself ordered a move that failed:
+   * where that unit was going ("MUN"). It never left, so it blocked the destination. */
+  occupant_move_to?: string
   /** ... or the rival whose move into the same province succeeded ("TURKEY's A BUL"): it won, no standoff ... */
   beaten_by?: string
   /** ... and/or the other units that moved there too (["RUSSIA's A WAR"]). Derived by
@@ -86,6 +89,11 @@ export function describeResult(entry: OrderResultEntry, allResults: OrderResultE
     case 'BOUNCE':
       if (orderType === 'RETREAT') {
         return 'Retreat bounced: another unit retreated to the same province, and the unit was disbanded.'
+      }
+      if (entry.bounced_off && entry.occupant_move_to) {
+        const own = entry.bounced_off.startsWith(`${entry.power}'s `)
+        const unit = own ? `your own ${entry.bounced_off.slice(entry.power.length + 3)}` : entry.bounced_off
+        return `Move was blocked: the destination was still occupied by ${unit}, whose move to ${entry.occupant_move_to} failed — the unit stayed in place.`
       }
       if (entry.bounced_off) {
         return `Move was blocked (bounced off ${entry.bounced_off}) — the unit stayed in place.`

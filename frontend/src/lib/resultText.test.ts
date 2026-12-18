@@ -14,6 +14,20 @@ function entry(overrides: Partial<OrderResultEntry> = {}): OrderResultEntry {
 }
 
 describe('describeResult', () => {
+  it('says an own unit that failed to leave blocked the move', () => {
+    const e = entry({ result: 'BOUNCE', power: 'FRANCE', bounced_off: "FRANCE's A BUR", occupant_move_to: 'MUN' })
+    expect(describeResult(e)).toBe(
+      'Move was blocked: the destination was still occupied by your own A BUR, whose move to MUN failed — the unit stayed in place.'
+    )
+  })
+
+  it("names another power's unit that failed to leave", () => {
+    const e = entry({ result: 'BOUNCE', power: 'FRANCE', bounced_off: "GERMANY's A BUR", occupant_move_to: 'MUN' })
+    expect(describeResult(e)).toBe(
+      "Move was blocked: the destination was still occupied by GERMANY's A BUR, whose move to MUN failed — the unit stayed in place."
+    )
+  })
+
   it('names who a bounced move ran into', () => {
     expect(describeResult(entry({ result: 'BOUNCE', bounced_off: "RUSSIA's A BUR" }))).toBe(
       "Move was blocked (bounced off RUSSIA's A BUR) — the unit stayed in place."
