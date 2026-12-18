@@ -88,7 +88,7 @@ alembic upgrade head
 alembic revision -m "describe change"      # autogenerate is NOT used; hand-write upgrade/downgrade
 
 # Tests
-pytest tests/ -v
+pytest tests/ -v                          # add -n 4 to run in parallel: each xdist worker gets its own database <db>_gwN (created on demand, needs CREATEDB)
 pytest tests/datc/ -v                      # DATC conformance suite
 pytest tests/ -m unit                      # markers: unit integration slow database telegram channels map
                                            #   ai datc execution_context deployment infrastructure performance
@@ -110,7 +110,7 @@ npm run test:run                           # Vitest + React Testing Library
 ```bash
 ruff check src/
 bandit -q -r src/ -ll                      # CI's `security` check (in requirements.txt)
-PYTHONPATH=src python -m pytest tests/ -q --cov=src --cov-report=
+PYTHONPATH=src python -m pytest tests/ -q -n 4 --cov=src --cov-report=
 coverage report --include='src/engine/*' --fail-under=95
 coverage report --fail-under=80
 cd frontend && npx tsc -b --noEmit && npm run test:coverage && npm run build
@@ -128,6 +128,8 @@ DB-dependent tests need `SQLALCHEMY_DATABASE_URL` (or `DIPLOMACY_DATABASE_URL`);
 the repository root is picked up automatically via `python-dotenv`. **Without it they skip
 silently — a no-DB run looks falsely green.** A skip means something is wrong, not that the
 DB is unavailable.
+Under `pytest -n N` (pytest-xdist) `tests/conftest.py` gives each worker its own database,
+`<configured db>_gw0`, `_gw1`, ..., created and migrated on demand; the configured user needs CREATEDB.
 
 ## Architecture
 
