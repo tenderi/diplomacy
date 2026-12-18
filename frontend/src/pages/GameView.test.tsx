@@ -1331,6 +1331,33 @@ describe('GameView — results panel (E4)', () => {
     expect(within(container).queryByText(/had no orders recorded/)).toBeNull()
   })
 
+  it('says which centres changed hands this year, the viewer first (EO)', async () => {
+    const hold = {
+      order: { type: 'HOLD', power: 'FRANCE', unit: 'PAR' }, result: 'OK', dislodged: false, retreat_options: [], power: 'FRANCE', order_str: 'A PAR H',
+    }
+    const lastResolution = {
+      results: [hold],
+      centres: {
+        FRANCE: { gained: ['BEL'], lost: ['MAR'], count: 4 },
+        ITALY: { gained: ['MAR'], lost: [], count: 4 },
+        ENGLAND: { gained: [], lost: ['BEL'], count: 2 },
+      },
+    }
+    vi.stubGlobal('fetch', stubFetchActive(activeMovementState, francePlayers, { lastResolution }))
+    const { container } = render(
+      <MemoryRouter initialEntries={['/games/10']}>
+        <AuthContext.Provider value={mockAuth}>
+          <Routes>
+            <Route path="/games/:gameId" element={<GameView />} />
+          </Routes>
+        </AuthContext.Provider>
+      </MemoryRouter>
+    )
+    const box = await within(container).findByTestId('centre-changes')
+    expect(box.textContent).toContain('Centres this year: gained BEL from England, lost MAR to Italy')
+    expect(box.textContent).toContain('Others: England lost BEL to France; Italy gained MAR from France')
+  })
+
   it('offers earlier turns under Previous turns', async () => {
     const res = (order_str: string, result: string) => ({
       order: { type: 'HOLD', power: 'FRANCE', unit: 'PAR' }, result, dislodged: false, retreat_options: [], power: 'FRANCE', order_str,

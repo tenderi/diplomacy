@@ -1608,6 +1608,10 @@ class GameService:
         if resolution is None:
             return {"results": []}
         view: dict[str, Any] = {"results": _decorated_results(resolution)}
+        # Which centres changed hands (stored by process_turn, BW1): the Fall turn's, so a
+        # winter player sees why they owe a disband or a build. Absent when none did.
+        if resolution.get("centres"):
+            view["centres"] = resolution["centres"]
         movement = self._movement_before_retreat(game_id, resolution)
         if movement is not None:
             view["movement"] = {"results": _decorated_results(movement)}

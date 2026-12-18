@@ -408,8 +408,9 @@ web's "Previous turns" selector reads it (the newest turn is the "last turn" sec
 reload, since the inline `process_turn` response above isn't persisted client-side)
 returns 404 when the game doesn't exist, `{"results": []}` when it exists but no turn has
 been processed yet, else `GameService.last_resolution_view`: only `results` (and
-`movement`, below), decorated, and **not** the stored dict: no `phase`, `eliminated` or
-`centres`. Each result is the stored one plus `power` and, where they apply, `reason`,
+`movement`, below), decorated, plus `centres` (the stored `{power: {gained, lost, count}}`)
+when the turn changed any centre's owner, so the web view can say why a winter owes builds
+or disbands. It is **not** the stored dict: no `phase` or `eliminated`. Each result is the stored one plus `power` and, where they apply, `reason`,
 `bounced_off`, `bounced_with` and `beaten_by`:
 
 ```jsonc

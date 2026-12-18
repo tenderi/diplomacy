@@ -160,6 +160,8 @@ type LastResolution = {
   results: OrderResultEntry[]
   /** Present when `results` are a retreat phase's: the movement phase's results before it. */
   movement?: { results: OrderResultEntry[] }
+  /** Present when supply centres changed hands that turn (a Fall's): per power, what it gained and lost. */
+  centres?: Record<string, { gained: string[]; lost: string[]; count: number }>
 }
 /** Which overlay the board image shows: the plain board, currently pending orders, or the
  * last processed turn's adjudicated results (arrows coloured by outcome). */
@@ -191,6 +193,30 @@ function describeActionError(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback
 }
 
+const titleCase = (power: string) => power.charAt(0) + power.slice(1).toLowerCase()
+
+/** "lost Trieste (TRI) to Italy" / "gained Denmark (DEN) from Germany": one line per changed centre. */
+function centreLines(
+  power: string,
+  centres: NonNullable<LastResolution['centres']>,
+  names: ProvinceNames,
+): string[] {
+  const label = (p: string) => (names[p] ? `${names[p]} (${p})` : p)
+  const change = centres[power]
+  if (!change) return []
+  const takers = (p: string) => Object.keys(centres).filter((o) => o !== power && centres[o].gained.includes(p))
+  const losers = (p: string) => Object.keys(centres).filter((o) => o !== power && centres[o].lost.includes(p))
+  const lines = change.lost.map((p) => {
+    const to = takers(p)
+    return `lost ${label(p)}${to.length ? ` to ${titleCase(to[0])}` : ''}`
+  })
+  const gained = change.gained.map((p) => {
+    const from = losers(p)
+    return `gained ${label(p)}${from.length ? ` from ${titleCase(from[0])}` : ''}`
+  })
+  return [...gained, ...lines]
+}
+
 /**
  * "What happened to my orders" -- the question a turn-based game player actually has
  * after a phase resolves. Leads with the viewer's own power (the primary question);
@@ -211,6 +237,15 @@ function ResultsSection({
   provinceNames?: ProvinceNames
 }) {
   if (!resolution || resolution.results.length === 0) return null
+
+  // Why a power owes a build or a disband: which centres changed hands. The viewer's own
+  // power first (prominent), then a compact line per other power.
+  const centres = resolution.centres ?? {}
+  const myCentreLines = myPower ? centreLines(myPower, centres, provinceNames) : []
+  const otherCentres = Object.keys(centres)
+    .filter((p) => p !== myPower)
+    .sort()
+    .map((p) => ({ power: p, lines: centreLines(p, centres, provinceNames) }))
 
   // After a retreat phase the movement phase's results come first: they say why a power
   // has builds or disbands. The retreats follow for every viewer, so a power that had
@@ -233,6 +268,19 @@ function ResultsSection({
   return (
     <section className="mb-6">
       <h2 className="text-lg font-medium mb-2">What happened last turn</h2>
+      {Object.keys(centres).length > 0 && (
+        <div className="mb-3 text-sm" data-testid="centre-changes">
+          {myCentreLines.length > 0 && (
+            <p className="font-medium">Centres this year: {myCentreLines.join(', ')}</p>
+          )}
+          {otherCentres.length > 0 && (
+            <p className="text-muted-foreground">
+              {myCentreLines.length > 0 ? 'Others: ' : 'Centres this year: '}
+              {otherCentres.map((o) => `${titleCase(o.power)} ${o.lines.join(', ')}`).join('; ')}
+            </p>
+          )}
+        </div>
+      )}
       {blocks.map(({ title, results, retreatPending, afterwards }) => {
         const mine = myPower ? results.filter((r) => r.power === myPower) : []
         const others = results

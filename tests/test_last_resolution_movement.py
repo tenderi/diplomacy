@@ -50,6 +50,7 @@ def test_last_resolution_after_a_retreat_carries_the_movement_results(service) -
     # The last resolution is a movement one: nothing extra.
     after_movement = service.last_resolution_view(gid)
     assert "movement" not in after_movement
+    assert "centres" not in after_movement  # a Spring turn changes no ownership
     service.submit_orders(gid, "GERMANY", ["A MUN R KIE"])
     service.process_turn(gid)
     view = service.last_resolution_view(gid)
@@ -111,3 +112,23 @@ def test_a_resolution_of_only_disbands_is_a_retreat_only_by_its_phase() -> None:
     assert _is_retreat_resolution(_disband("F1901R")) is True
     assert _is_retreat_resolution(_disband("W1901A")) is False
     assert _is_retreat_resolution(_disband(None)) is False
+
+
+def test_last_resolution_after_fall_says_which_centres_changed_hands(service) -> None:
+    gid = f"eo-{uuid.uuid4().hex[:8]}"
+    service.create_game(gid)
+    state = GameState(
+        1901, Season.FALL, PhaseType.MOVEMENT,
+        units=frozenset({
+            Unit(UnitKind.ARMY, "ITALY", Location("TRI")),
+            Unit(UnitKind.ARMY, "AUSTRIA", Location("VIE")),
+        }),
+        ownership={"TRI": "AUSTRIA", "VIE": "AUSTRIA", "ROM": "ITALY"},
+    )
+    service.restore_snapshot(gid, state_to_dict(state), phase_code="F1901M")
+    service.process_turn(gid)
+    assert service.view(gid)["phase"] == "W1901A"
+    assert service.last_resolution_view(gid)["centres"] == {
+        "AUSTRIA": {"gained": [], "lost": ["TRI"], "count": 1},
+        "ITALY": {"gained": ["TRI"], "lost": [], "count": 2},
+    }
