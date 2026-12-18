@@ -639,7 +639,7 @@ results list; units the engine ordered for the player ("held (no order)") follow
   bounced; dislodged by A BOH (RUSSIA)."; a bounced move names who it met (`bounce_rivals`,
   from the turn's other results; the web's entries carry `bounced_off` / `bounced_with` / `beaten_by`):
   "A VIE - GAL bounced off RUSSIA's A GAL." (a unit that kept the province, or swapped with
-  the mover), "A VIE - GAL bounced (RUSSIA's A WAR also moved there)." (a true standoff: the other mover failed too), "F SEV - RUM bounced (TURKEY's A BUL moved in with more support)." (the rival's move succeeded); a power that ordered none of its several units
+  the mover; one whose own move failed reads "A PAR - BUR bounced (the province was still occupied by FRANCE's A BUR, whose move to MUN failed)."), "A VIE - GAL bounced (RUSSIA's A WAR also moved there)." (a true standoff: the other mover failed too), "F SEV - RUM bounced (TURKEY's A BUL moved in with more support)." (the rival's move succeeded); a power that ordered none of its several units
   gets one line: "No orders, so F BRE, A MAR and A PAR held.";
 - retreat — "F TRI retreated to ALB.", "A BUR was disbanded." (a disband it ordered);
 - adjustment — "A PAR was built.", "F KIE was disbanded." (a disband it ordered);

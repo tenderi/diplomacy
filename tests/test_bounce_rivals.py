@@ -129,3 +129,23 @@ def test_decorated_results_carry_the_rivals_for_the_web() -> None:
     )
     assert res[0]["bounced_with"] == ["RUSSIA's A WAR"]
     assert "bounced_off" not in res[0]
+
+
+def test_a_mover_blocked_by_a_unit_that_failed_to_leave_says_so() -> None:
+    rows = (
+        _mv("A PAR - BUR", "FRANCE", "PAR", "BUR"),
+        _mv("A BUR - MUN", "FRANCE", "BUR", "MUN"),
+        _hold("A MUN H", "GERMANY", "MUN"),
+    )
+    assert (
+        "A PAR - BUR bounced (the province was still occupied by FRANCE's A BUR, whose move to MUN failed)."
+        in _outcomes(*rows)["FRANCE"]
+    )
+    entry = _decorated_results({"results": list(rows)})[0]
+    assert entry["bounced_off"] == "FRANCE's A BUR"
+    assert entry["occupant_move_to"] == "MUN"
+
+
+def test_a_head_to_head_swap_is_not_a_failed_departure() -> None:
+    rows = (_mv("A VIE - GAL", "AUSTRIA", "VIE", "GAL"), _mv("A GAL - VIE", "RUSSIA", "GAL", "VIE"))
+    assert "occupant_move_to" not in _decorated_results({"results": list(rows)})[0]
