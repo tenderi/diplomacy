@@ -142,5 +142,5 @@ def test_when_server_answers_the_reply_is_the_normal_one(fresh_outbox):
     update, context, msg = _update(["12", "france", "hi"])
     with patch.object(api_client.requests, "post", return_value=resp):
         asyncio.run(message(update, context))
-    assert msg.reply_text.call_args[0][0] == "Message sent to FRANCE in game 12."
+    assert msg.reply_text.call_args[0][0] == 'Message sent to FRANCE in game 12: "hi"'
     assert fresh_outbox.pending() == []

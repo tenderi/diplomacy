@@ -164,6 +164,12 @@ def send_private_message(
                     f"New private message in game {game_id} from "
                     f"{power_label(game_id, str(player.power_name), user)}"
                     f"{sent_at_suffix(sent_at)}: {req.text}",
+                    [
+                        [{"text": f"✉️ Reply to {str(player.power_name).title()}",
+                          "callback_data": f"g|{game_id}|msg|{str(player.power_name).upper()}|n"}],
+                        [{"text": "💬 Messages", "callback_data": f"g|{game_id}|msgs|n"},
+                         {"text": "🎮 Game menu", "callback_data": f"g|{game_id}|hub|n"}],
+                    ],
                 )
     except Exception:  # noqa: BLE001 -- boundary: the message is committed; a failed notification must not fail it
         scheduler_logger.exception("Failed to notify private message")
@@ -223,6 +229,13 @@ def send_broadcast_message(
             numeric_id,
             f"{dm_heading}{sent_at_suffix(sent_at)}: {req.text}",
             exclude_telegram_id=None if req.anonymous else getattr(user, "telegram_id", None),
+            buttons=[
+                *([] if req.anonymous else [[{
+                    "text": "📣 Reply to everyone", "callback_data": f"g|{game_id}|msg|ALL|n",
+                }]]),
+                [{"text": "💬 Messages", "callback_data": f"g|{game_id}|msgs|n"},
+                 {"text": "🎮 Game menu", "callback_data": f"g|{game_id}|hub|n"}],
+            ],
         )
     except Exception:  # noqa: BLE001 -- boundary: the broadcast is committed; a failed notification must not fail it
         scheduler_logger.exception("Failed to notify broadcast message")

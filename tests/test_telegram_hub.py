@@ -138,7 +138,8 @@ class TestGameMenu:
 class TestWritingAMessage:
     def test_tap_a_power_then_just_type(self, two_games) -> None:
         _query, context = _press("g|3|msg|FRANCE")
-        assert context.user_data[AWAITING] == {"kind": "compose", "game_id": "3", "recipient": "FRANCE"}
+        assert {k: v for k, v in context.user_data[AWAITING].items() if k != "at"} == {
+            "kind": "compose", "game_id": "3", "recipient": "FRANCE"}
 
         update = Mock()
         update.effective_user = Mock(id=555)
@@ -149,7 +150,7 @@ class TestWritingAMessage:
             assert asyncio.run(hub.handle_awaited_text(update, context)) is True
         endpoint, body = post.call_args[0][:2]
         assert endpoint == "/games/3/message" and body["recipient_power"] == "FRANCE" and body["text"] == "Lepanto?"
-        assert "Message sent to FRANCE" in update.message.reply_text.call_args[0][0]
+        assert update.message.reply_text.call_args[0][0] == 'Message sent to FRANCE in game 3: "Lepanto?"'
         assert AWAITING not in context.user_data
 
     def test_everyone_is_a_broadcast(self, two_games) -> None:
@@ -178,7 +179,92 @@ class TestWritingAMessage:
             asyncio.run(hub.handle_awaited_text(update, context))
         endpoint, body = post.call_args[0][:2]
         assert (endpoint, body) == ("/games/3/broadcast", {"telegram_id": "555", "text": "Italy will stab", "anonymous": True})
-        assert update.message.reply_text.call_args[0][0] == "🕵️ Rumour spread in game 3: nobody is told it came from you."
+        assert update.message.reply_text.call_args[0][0] == '🕵️ Rumour spread in game 3: nobody is told it came from you. "Italy will stab"'
+
+
+def _typed(text: str) -> Mock:
+    update = Mock(callback_query=None)
+    update.effective_user = Mock(id=555)
+    update.message = Mock(text=text)
+    update.message.reply_text = AsyncMock()
+    return update
+
+
+class TestComposeExpiry:
+    """EP1: an abandoned compose prompt must not swallow a later typed order."""
+
+    def test_stale_compose_is_dropped_and_the_text_falls_through(self, two_games) -> None:
+        _query, context = _press("g|3|msg|FRANCE")
+        context.user_data[AWAITING]["at"] -= hub.COMPOSE_TTL_SECONDS + 1
+        update = _typed("A PAR - BUR")
+        with patch("server.telegram_bot.messages.api_post_reliable") as post:
+            assert asyncio.run(hub.handle_awaited_text(update, context)) is False
+        post.assert_not_called()
+        assert AWAITING not in context.user_data
+
+    def test_fresh_compose_still_takes_the_text(self, two_games) -> None:
+        _query, context = _press("g|3|msg|FRANCE")
+        delivered = SimpleNamespace(status="delivered", response={}, error=None)
+        with patch("server.telegram_bot.messages.api_post_reliable", return_value=delivered) as post:
+            assert asyncio.run(hub.handle_awaited_text(_typed("hi"), context)) is True
+        post.assert_called_once()
+
+    def test_another_menu_button_abandons_it(self, two_games) -> None:
+        _query, context = _press("g|3|msg|FRANCE")
+        with patch("server.telegram_bot.hub.api_get", side_effect=_hub_api_get):
+            _press("g|3|map", context)
+        assert AWAITING not in context.user_data
+
+    def test_a_command_or_foreign_button_abandons_it(self) -> None:
+        for update in (_typed("/orders"), _typed("/order@bot A PAR - BUR")):
+            context = Mock(user_data={AWAITING: {"kind": "compose", "game_id": "3", "recipient": "ALL", "at": 0}})
+            asyncio.run(hub.clear_compose_on_other_input(update, context))
+            assert AWAITING not in context.user_data
+        update = Mock(callback_query=Mock(data="walk|x"))
+        context = Mock(user_data={AWAITING: {"kind": "compose", "game_id": "3", "recipient": "ALL", "at": 0}})
+        asyncio.run(hub.clear_compose_on_other_input(update, context))
+        assert AWAITING not in context.user_data
+
+    def test_cancel_command_and_other_awaited_text_are_left_for_their_handlers(self) -> None:
+        context = Mock(user_data={AWAITING: {"kind": "compose", "game_id": "3", "recipient": "ALL", "at": 0}})
+        asyncio.run(hub.clear_compose_on_other_input(_typed("/cancel"), context))
+        assert AWAITING in context.user_data
+        context = Mock(user_data={AWAITING: {"kind": "join_password", "game_id": "3", "power": "FRANCE"}})
+        asyncio.run(hub.clear_compose_on_other_input(_typed("/orders"), context))
+        assert AWAITING in context.user_data
+
+    def test_compose_prompt_has_cancel_and_menu_buttons(self, two_games) -> None:
+        query, _ = _press("g|3|msg|FRANCE")
+        markup = query.edit_message_text.call_args[1]["reply_markup"]
+        assert _buttons(markup) == [("❌ Cancel", "g|3|msgs"), ("🎮 Game menu", "g|3|hub")]
+
+    def test_cancel_button_returns_to_messages_and_clears(self, two_games) -> None:
+        _query, context = _press("g|3|msg|FRANCE")
+        with patch("server.telegram_bot.hub.api_get", return_value=[]), \
+                patch("server.telegram_bot.hub.recent_messages_text", return_value="none"):
+            query, _ = _press("g|3|msgs", context)
+        assert AWAITING not in context.user_data
+        assert query.edit_message_text.call_args[0][0] == "none"
+
+    def test_recipient_buttons_skip_powers_that_are_out(self, two_games) -> None:
+        players = [
+            {"power": "FRANCE", "seated": True, "out": False},
+            {"power": "ITALY", "seated": True, "out": True},
+            {"power": "GERMANY", "seated": True, "out": False},
+        ]
+        def get(path, **_kw):
+            return players if path.endswith("/players") else STATE
+        with patch("server.telegram_bot.hub.api_get", side_effect=get), \
+                patch("server.telegram_bot.hub.recent_messages_text", return_value="none"):
+            query, _ = _press("g|3|msgs")
+        datas = [d for _t, d in _buttons(query.edit_message_text.call_args[1]["reply_markup"])]
+        assert "g|3|msg|FRANCE" in datas and "g|3|msg|ITALY" not in datas
+
+    def test_reply_button_on_a_dm_answers_in_a_new_message(self, two_games) -> None:
+        query, context = _press("g|3|msg|FRANCE|n")
+        assert context.user_data[AWAITING]["recipient"] == "FRANCE"
+        query.edit_message_text.assert_not_called()
+        assert query.message.reply_text.call_args[0][0].startswith("✏️ Type your message to FRANCE")
 
 
 class TestDeadlineButtons:

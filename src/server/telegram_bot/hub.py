@@ -26,6 +26,7 @@ Now:
 from __future__ import annotations
 
 import logging
+import time
 from io import BytesIO
 from typing import Any, Optional
 
@@ -56,6 +57,33 @@ DEADLINE_CHOICES = (12, 24, 48)
 
 # The Messages screen's "recipient" for an anonymous broadcast (a rumour).
 RUMOUR = "RUMOUR"
+
+
+# A compose prompt left alone this long is stale: a later typed order must not go out
+# as a message to a power (EP1).
+COMPOSE_TTL_SECONDS = 600
+
+
+def clear_compose(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Drop a pending "type your message" prompt (any other action abandons it).
+    Other awaited text (a join password) is left alone."""
+    awaiting = context.user_data.get(AWAITING)
+    if awaiting and awaiting.get("kind") == "compose":
+        context.user_data.pop(AWAITING, None)
+
+
+async def clear_compose_on_other_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Registered ahead of every other handler: a command (but /cancel, which
+    answers for itself) or a button that is not a game-menu button abandons a
+    compose prompt. Game-menu buttons clear it in ``handle_game_callback``."""
+    query = update.callback_query
+    if query is not None:
+        if not str(query.data or "").startswith("g|"):
+            clear_compose(context)
+        return
+    text = (update.message.text or "") if update.message else ""
+    if text.startswith("/") and text.split()[0].split("@")[0].lower() != "/cancel":
+        clear_compose(context)
 
 
 def _btn(text: str, game_id: str, action: str, arg: Optional[str] = None) -> InlineKeyboardButton:
@@ -247,8 +275,10 @@ async def handle_game_callback(query: Any, context: ContextTypes.DEFAULT_TYPE, d
     # stays readable; menu buttons edit their menu in place. A photo (the map from
     # ``_send_map``) has no text to edit, so its buttons answer in a new message too.
     send = edit if query.message.text is not None else reply
-    if arg == "n":
-        send, arg = reply, None
+    if arg == "n" or (len(parts) > 4 and parts[4] == "n"):  # ``|n`` after an argument too: ``msg|FRANCE|n``
+        send = reply
+        if arg == "n":
+            arg = None
 
     try:
         game_id, power = resolve_game_and_power(user_id, game_id)
@@ -258,6 +288,9 @@ async def handle_game_callback(query: Any, context: ContextTypes.DEFAULT_TYPE, d
     except requests.RequestException as e:
         await send(f"Could not load game {game_id}: {e}", reply_markup=next_step_keyboard(game_id), parse_mode=None)
         return
+
+    if action != "msg":
+        clear_compose(context)  # any other tap abandons a half-written message (EP1)
 
     if action == "hub":
         await show_hub(send, user_id, game_id)
@@ -298,10 +331,11 @@ async def handle_game_callback(query: Any, context: ContextTypes.DEFAULT_TYPE, d
     elif action == "msgs":
         await _show_messages(send, user_id, game_id, power)
     elif action == "msg":
-        context.user_data[AWAITING] = {"kind": "compose", "game_id": game_id, "recipient": arg}
+        context.user_data[AWAITING] = {"kind": "compose", "game_id": game_id, "recipient": arg, "at": time.time()}
         who = {"ALL": "everyone", RUMOUR: "everyone, as an anonymous rumour"}.get(arg or "", arg)
         await send(
             f"✏️ Type your message to {who} (game {game_id}) and send it. /cancel to stop.",
+            reply_markup=InlineKeyboardMarkup([[_btn("❌ Cancel", game_id, "msgs"), _btn("🎮 Game menu", game_id, "hub")]]),
             parse_mode=None,
         )
     elif action == "dl":
@@ -436,9 +470,10 @@ async def _show_messages(send: Sender, user_id: str, game_id: str, power: str) -
         )
         return
     # ``seated``, not ``user_id``: an anonymous game never says who holds a seat.
+    # ``out``: a conceded or eliminated power takes no message (the API's 409).
     seated = sorted({
         p["power"] for p in players
-        if p.get("seated", p.get("user_id") is not None) and p.get("power") != power
+        if p.get("seated", p.get("user_id") is not None) and p.get("power") != power and not p.get("out")
     })
     buttons = [_btn(f"✉️ {p.title()}", game_id, "msg", p) for p in seated if p in POWERS]
     rows = [buttons[i:i + 3] for i in range(0, len(buttons), 3)]
@@ -570,6 +605,9 @@ async def handle_awaited_text(update: Update, context: ContextTypes.DEFAULT_TYPE
     user = update.effective_user
     text = update.message.text or ""
     game_id = awaiting["game_id"]
+    if awaiting["kind"] == "compose" and time.time() - float(awaiting.get("at", 0)) > COMPOSE_TTL_SECONDS:
+        context.user_data.pop(AWAITING, None)  # abandoned: this text is not for it (EP1)
+        return False
     if awaiting["kind"] == "join_password":
         try:
             await update.message.delete()  # keep the password out of the chat history

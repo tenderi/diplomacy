@@ -192,6 +192,23 @@ class TestRelayedMessages:
         assert r.status_code == 200, r.text
         assert probe.by_recipient()[anna] == [f"New private message in game {game_id} from {label}: Ally?"]
 
+    def test_the_dms_carry_reply_buttons(self, client):
+        """EP3: a private message offers a Reply to its sender; a broadcast one to everyone."""
+        game_id, anna, bert, _nick = _game(client, anonymous=False)
+        with OutboxProbe() as probe:
+            client.post(f"/games/{game_id}/message", json=_as(bert, recipient_power="FRANCE", text="Ally?"))
+        (row,) = [r for r in probe.rows() if str(r["telegram_id"]) == str(anna)]
+        flat = [(b["text"], b["callback_data"]) for line in row["payload"]["buttons"] for b in line]
+        assert flat == [
+            ("✉️ Reply to Germany", f"g|{game_id}|msg|GERMANY|n"),
+            ("💬 Messages", f"g|{game_id}|msgs|n"),
+            ("🎮 Game menu", f"g|{game_id}|hub|n"),
+        ]
+        with OutboxProbe() as probe:
+            client.post(f"/games/{game_id}/broadcast", json=_as(bert, text="Peace"))
+        (row,) = [r for r in probe.rows() if str(r["telegram_id"]) == str(anna)]
+        assert row["payload"]["buttons"][0] == [{"text": "📣 Reply to everyone", "callback_data": f"g|{game_id}|msg|ALL|n"}]
+
     @pytest.mark.parametrize("anonymous", [True, False])
     def test_a_broadcast_names_the_sender_by_power(self, client, anonymous):
         game_id, anna, bert, bert_nick = _game(client, anonymous=anonymous)

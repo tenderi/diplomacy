@@ -54,15 +54,15 @@ def send_diplomatic_message(
     if anonymous:
         endpoint, body = f"/games/{game_id}/broadcast", {"telegram_id": user_id, "text": text, "anonymous": True}
         what = f"rumour in game {game_id}"
-        done = f"🕵️ Rumour spread in game {game_id}: nobody is told it came from you."
+        done = f"🕵️ Rumour spread in game {game_id}: nobody is told it came from you. {_excerpt(text)}"
     elif recipient_power:
         endpoint, body = f"/games/{game_id}/message", {
             "telegram_id": user_id, "recipient_power": recipient_power, "text": text,
         }
-        what, done = f"message to {recipient_power} in game {game_id}", f"Message sent to {recipient_power} in game {game_id}."
+        what, done = f"message to {recipient_power} in game {game_id}", f"Message sent to {recipient_power} in game {game_id}: {_excerpt(text)}"
     else:
         endpoint, body = f"/games/{game_id}/broadcast", {"telegram_id": user_id, "text": text}
-        what, done = f"broadcast in game {game_id}", f"Broadcast sent in game {game_id}."
+        what, done = f"broadcast in game {game_id}", f"Broadcast sent in game {game_id}: {_excerpt(text)}"
     # Reliable: the message is written to the durable outbox before the
     # attempt, so an unreachable server queues it rather than losing it.
     outcome = api_post_reliable(endpoint, body, chat_id=chat_id, description=f"{what}: {_excerpt(text)}")

@@ -85,7 +85,7 @@ class TestMessages:
         endpoint, body = post.call_args[0]
         assert (endpoint, body) == ("/games/7/message", {"telegram_id": str(ME), "recipient_power": "GERMANY", "text": "Belgium is yours"})
         assert post.call_args[1]["chat_id"] == ME
-        assert reply == "Message sent to GERMANY in game 7."
+        assert reply == 'Message sent to GERMANY in game 7: "Belgium is yours"'
 
     def test_without_a_game_id_it_goes_to_the_current_game(self) -> None:
         with patch.object(bot_messages, "api_post_reliable", return_value=delivered()) as post:
@@ -159,7 +159,7 @@ class TestMessages:
         endpoint, body = post.call_args[0]
         assert (endpoint, body) == ("/games/7/broadcast", {"telegram_id": str(ME), "text": "Italy will stab", "anonymous": True})
         assert post.call_args[1]["description"] == 'rumour in game 7: "Italy will stab"'
-        assert reply == "🕵️ Rumour spread in game 7: nobody is told it came from you."
+        assert reply == '🕵️ Rumour spread in game 7: nobody is told it came from you. "Italy will stab"'
 
     def test_rumour_without_text_is_usage_not_a_send(self) -> None:
         with patch.object(bot_messages, "api_post_reliable") as post:
