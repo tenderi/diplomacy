@@ -31,7 +31,7 @@ from server.telegram_bot.games import (
     ready, notready, autoprocess, nickname,
 )
 from server.telegram_bot.hub import (
-    cancel, concede, find_game, game_command, games, games_list_callback, handle_game_callback,
+    cancel, clear_compose_on_other_input, concede, find_game, game_command, games, games_list_callback, handle_game_callback,
 )
 from server.telegram_bot.orders import (
     next_step_keyboard,
@@ -222,6 +222,10 @@ def register_handlers(app: Application) -> None:
     app.add_handler(CommandHandler("games", games))
     app.add_handler(CommandHandler("game", game_command))
     app.add_handler(CommandHandler("findgame", find_game))
+    # Group -1 runs first and never consumes the update: any other command or
+    # button abandons a half-written message (EP1).
+    app.add_handler(MessageHandler(filters.COMMAND, clear_compose_on_other_input), group=-1)
+    app.add_handler(CallbackQueryHandler(clear_compose_on_other_input), group=-1)
     app.add_handler(CommandHandler("cancel", cancel))
     app.add_handler(CommandHandler("status", status))
     app.add_handler(CommandHandler("players", players))
