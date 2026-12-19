@@ -1381,6 +1381,60 @@ describe('GameView — results panel (E4)', () => {
     expect(within(container).getByRole('option', { name: 'Spring 1901 movement' })).toBeInTheDocument()
   })
 
+  describe('a retreat phase the viewer is in (EQ2-EQ4)', () => {
+    const retreatState = {
+      ...activeMovementState,
+      phase: 'S1901R',
+      phase_type: 'RETREAT',
+      dislodged: [{ unit: { kind: 'F', power: 'FRANCE', location: 'BRE' }, attacker_origin: 'PIC', retreats: [] }],
+    }
+    const stuck = {
+      order: { type: 'HOLD', power: 'FRANCE', unit: 'BRE' },
+      result: 'DISLODGED', dislodged: true, retreat_options: [], power: 'FRANCE', order_str: 'F BRE H',
+    }
+    const other = { ...stuck, power: 'GERMANY', order_str: 'A MUN H', retreat_options: ['BOH'] }
+    const open = async (extra = {}) => {
+      vi.stubGlobal(
+        'fetch',
+        stubFetchActive(retreatState, francePlayers, {
+          lastResolution: { results: [stuck, other] },
+          ordersStatus: {
+            phase: 'S1901R', active_powers: [], submitted: [], missing: [], nothing_to_do: ['FRANCE'], ...extra,
+          },
+        })
+      )
+      const { container } = render(
+        <MemoryRouter initialEntries={['/games/10']}>
+          <AuthContext.Provider value={mockAuth}>
+            <Routes>
+              <Route path="/games/:gameId" element={<GameView />} />
+            </Routes>
+          </AuthContext.Provider>
+        </MemoryRouter>
+      )
+      await within(container).findByText(/was dislodged and has no legal retreat/)
+      return container
+    }
+
+    it('words the notes for this phase, and says why there is nothing to order', async () => {
+      const container = await open()
+      expect(
+        within(container).getByText('Your F BRE was dislodged and has no legal retreat; it will be disbanded.')
+      ).toBeInTheDocument()
+      expect(within(container).queryByText(/has nothing to order this phase/)).toBeNull()
+      expect(
+        within(container).getByText('This unit was dislodged; it has no legal retreat and is disbanded this phase.')
+      ).toBeInTheDocument()
+      expect(within(container).queryByText(/next phase/)).toBeNull()
+      const summary = within(container).getByText(/Other powers. results \(1\)/)
+      expect(summary.className).toContain('py-3')
+      fireEvent.click(summary)
+      expect(
+        within(container).getByText(/This unit was dislodged; retreat or disband it this phase — retreat options: /)
+      ).toBeInTheDocument()
+    })
+  })
+
   describe('a dislodged unit after the retreat phase has been played (EL1)', () => {
     const dislodged = {
       order: { type: 'HOLD', power: 'FRANCE', unit: 'BRE' },
@@ -1567,7 +1621,9 @@ describe('GameView — results panel (E4)', () => {
     expect(bar.className).toContain('sticky')
     expect(bar.className).toContain('bg-background')
     expect(bar.className).toContain('sm:hidden')
-    expect(btn.className).toContain('h-11')
+    expect(btn.className).toContain('h-10')
+    expect(bar.className).not.toContain('bg-background/')
+    expect(bar.className).toContain('py-1')
     expect(screen.queryByRole('dialog')).toBeNull()
     fireEvent.click(btn)
     expect(screen.getByRole('dialog', { name: /Map viewer: .*S1901M/ })).toBeInTheDocument()

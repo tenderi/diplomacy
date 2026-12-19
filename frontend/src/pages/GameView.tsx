@@ -4,6 +4,7 @@ import { useParams, Link } from 'react-router'
 import { toast } from 'sonner'
 import { apiJson, apiFetch, API_BASE, ApiError } from '@/api/client'
 import {
+  provinceLabel,
   provinceNamesFromResponse,
   type ProvinceInfo,
   type ProvinceNames,
@@ -231,10 +232,12 @@ function ResultsSection({
   resolution,
   myPower,
   provinceNames = {},
+  phaseType,
 }: {
   resolution: LastResolution | null
   myPower: string | null
   provinceNames?: ProvinceNames
+  phaseType?: PhaseType
 }) {
   if (!resolution || resolution.results.length === 0) return null
 
@@ -291,7 +294,7 @@ function ResultsSection({
             {title && <h3 className="text-sm font-medium mb-1">{title}</h3>}
             {myPower ? (
               mine.length > 0 ? (
-                <ResultList entries={mine} allResults={results} provinceNames={provinceNames} retreatPending={retreatPending} afterwards={afterwards} />
+                <ResultList entries={mine} allResults={results} provinceNames={provinceNames} retreatPending={retreatPending} inRetreatPhase={retreatPending && phaseType === 'RETREAT'} afterwards={afterwards} />
               ) : title === 'Retreats' ? null : (
                 // A retreat phase the viewer took no part in needs no sentence of its own:
                 // the others' retreats below already say that one ran.
@@ -307,11 +310,11 @@ function ResultsSection({
             ) : null}
             {others.length > 0 && (
               <details className="mt-3">
-                <summary className="cursor-pointer text-sm font-medium text-muted-foreground">
+                <summary className="cursor-pointer py-3 text-sm font-medium text-muted-foreground sm:py-0">
                   Other powers&apos; results ({others.length})
                 </summary>
                 <div className="mt-2">
-                  <ResultList entries={others} allResults={results} showPower provinceNames={provinceNames} retreatPending={retreatPending} afterwards={afterwards} />
+                  <ResultList entries={others} allResults={results} showPower provinceNames={provinceNames} retreatPending={retreatPending} inRetreatPhase={retreatPending && phaseType === 'RETREAT'} afterwards={afterwards} />
                 </div>
               </details>
             )}
@@ -810,6 +813,12 @@ export default function GameView() {
   const iAmOut = !!myPower && players.find((p) => p.power === myPower)?.out === true
   const iHaveSubmitted = !!(myPower && ordersStatus?.submitted.includes(myPower))
   const iHaveNothingToDo = !!(myPower && ordersStatus?.nothing_to_do?.includes(myPower))
+  /** A retreat phase where the viewer's dislodged units all lack a retreat: nothing to
+   * order, but not a quiet turn. */
+  const stuckDislodged =
+    iHaveNothingToDo && state?.phase_type === 'RETREAT'
+      ? (state.dislodged ?? []).filter((d) => d.unit.power.toLowerCase() === myPower?.toLowerCase() && d.retreats.length === 0)
+      : []
   /** The Orders panel is shown (the power has something to order this phase): on a
    * phone it goes above the map. Not tied to "not yet submitted", so it stays put on Submit. */
   const hasOrdersPanel = !!(
@@ -1338,7 +1347,11 @@ export default function GameView() {
                 )}
               >
                 {iHaveNothingToDo
-                  ? `${myPower} has nothing to order this phase.`
+                  ? stuckDislodged.length > 0
+                    ? stuckDislodged
+                        .map((d) => `Your ${d.unit.kind} ${provinceLabel(d.unit.location, provinceNames)} was dislodged and has no legal retreat; it will be disbanded.`)
+                        .join(' ')
+                    : `${myPower} has nothing to order this phase.`
                   : iHaveSubmitted
                     ? `Your orders are in for ${myPower}.`
                     : (
@@ -1426,6 +1439,7 @@ export default function GameView() {
           resolution={resolution}
           myPower={myPower ?? null}
           provinceNames={provinceNames}
+          phaseType={state?.phase_type}
         />
         {gameId && state && (
           <PreviousTurns gameId={gameId} phase={state.phase} myPower={myPower ?? null} provinceNames={provinceNames} />
@@ -1625,12 +1639,12 @@ export default function GameView() {
               // same full-screen viewer, and closing it leaves the scroll position alone.
               <div
                 data-testid="map-pill-bar"
-                className="sticky bottom-0 z-30 -mx-4 mt-2 border-t border-border bg-background/95 px-4 py-2 sm:hidden"
+                className="sticky bottom-0 z-30 -mx-4 mt-2 border-t border-border bg-background px-4 py-1 sm:hidden"
               >
               <button
                 type="button"
                 onClick={() => setMapPeek(true)}
-                className="ml-auto flex h-11 min-w-[5.5rem] items-center justify-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground shadow-lg"
+                className="ml-auto flex h-10 min-w-[5.5rem] items-center justify-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground shadow-lg"
               >
                 Map
               </button>

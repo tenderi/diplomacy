@@ -560,6 +560,7 @@ export function ResultList({
   showPower = false,
   provinceNames = {},
   retreatPending = true,
+  inRetreatPhase = false,
   allResults,
   afterwards,
 }: {
@@ -569,6 +570,9 @@ export function ResultList({
   provinceNames?: ProvinceNames
   /** False once the retreat phase has been played: the forward-looking advice is stale. */
   retreatPending?: boolean
+  /** The viewer is in the retreat phase these (movement) results led to: the dislodged
+   * unit's note is about this phase, not a future one. */
+  inRetreatPhase?: boolean
   /** The retreat phase's results when `entries` are the movement phase's before it:
    * a dislodged unit's row then says what became of it. */
   afterwards?: OrderResultEntry[]
@@ -602,12 +606,19 @@ export function ResultList({
             )}
             {r.dislodged && retreatPending && (
               <p className="mt-1 text-amber-700 dark:text-amber-400">
-                This unit was dislodged and must retreat or disband next phase
-                {r.retreat_options.length > 0
-                  ? ` — retreat options: ${r.retreat_options
-                      .map((opt) => provinceLabel(opt, provinceNames))
-                      .join(', ')}.`
-                  : ' — no legal retreat is available; it will be disbanded.'}
+                {inRetreatPhase
+                  ? r.retreat_options.length > 0
+                    ? `This unit was dislodged; retreat or disband it this phase — retreat options: ${r.retreat_options
+                        .map((opt) => provinceLabel(opt, provinceNames))
+                        .join(', ')}.`
+                    : 'This unit was dislodged; it has no legal retreat and is disbanded this phase.'
+                  : `This unit was dislodged and must retreat or disband next phase${
+                      r.retreat_options.length > 0
+                        ? ` — retreat options: ${r.retreat_options
+                            .map((opt) => provinceLabel(opt, provinceNames))
+                            .join(', ')}.`
+                        : ' — no legal retreat is available; it will be disbanded.'
+                    }`}
               </p>
             )}
           </li>

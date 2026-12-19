@@ -60,6 +60,14 @@ describe('PreviousTurns', () => {
     expect(select.classList.contains('h-10')).toBe(true)
   })
 
+  it('makes the other-powers disclosure a 44px tap target on phones (EQ4)', async () => {
+    stub({ resolutions })
+    const { container } = render(<PreviousTurns gameId="7" phase="S1903M" myPower="FRANCE" />)
+    const summary = await within(container).findByText(/Other powers. results \(\d+\)/)
+    expect(summary.className).toContain('py-3')
+    expect(summary.className).toContain('sm:py-0')
+  })
+
   it('lists the turns before the newest, newest first, and shows the selected one', async () => {
     stub({ resolutions })
     const { container } = render(<PreviousTurns gameId="7" phase="S1903M" myPower="FRANCE" />)
