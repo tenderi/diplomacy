@@ -17,28 +17,11 @@
 ## Status
 
 - **Last updated:** 2026-12-19.
-- **Open tracks:** EP (bot messaging and order-walk UX, from the 2026-12-19 sweep); F (a human playing the game end to end — the first play-throughs are
+- **Open tracks:** F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
   task's write-up goes in its commit message, not here.
-
-# Track EP — Bot messaging and order-walk UX
-
-From the 2026-12-19 bot UX sweep (code reading).
-
-- [x] EP1 — An abandoned compose prompt stays armed: `hub.py` sets `AWAITING` kind `compose`,
-      and only a reply-keyboard label, `/cancel` or the next typed text clears it, so a
-      player who taps "✉️ FRANCE", walks away and later types an order sends it as a
-      message. Expire it and clear it on any other hub action or order command.
-- [x] EP2 — The compose prompt has no Cancel / Game menu buttons.
-- [x] EP3 — An incoming private-message DM has no "Reply" button.
-- [x] EP4 — The recipient buttons offer eliminated and conceded powers (409 only after typing).
-- [x] EP5 — The message-sent confirmation doesn't quote what was sent.
-- [ ] EP6 — Order-walk replies for rejected / queued / nothing-to-submit / moved-on (and the
-      single-order path's failures) end with no next-step buttons (`orders.py`).
-- [ ] EP7 — Walk result texts go out with `parse_mode='Markdown'` without escaping server
-      notes and errors (latent "can't parse entities").
 
 # Track F — Manual acceptance (maintainer)
 

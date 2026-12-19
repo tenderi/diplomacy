@@ -1405,7 +1405,7 @@ async def submit_order_walk(send: Sender, context: ContextTypes.DEFAULT_TYPE, ch
     walk = active_walk(context, game_id)
     clearing = bool(walk and not walk["chosen"] and walk.get("replace") and walk.get("prior"))
     if walk is None or (not walk["chosen"] and not clearing):
-        await send("⚠️ Nothing to submit. Start again with /orderall.")
+        await send("⚠️ Nothing to submit. Start again with /orderall.", reply_markup=next_step_keyboard(game_id))
         return
     try:
         phase_now = (api_get(f"/games/{game_id}/state") or {}).get("phase")
@@ -1415,7 +1415,8 @@ async def submit_order_walk(send: Sender, context: ContextTypes.DEFAULT_TYPE, ch
         _end_walk(context, game_id)
         await send(
             f"⏰ Game {game_id} moved on to {phase_text(phase_now)} while you were choosing, so these orders "
-            f"no longer apply. Start again with /orderall {game_id}."
+            f"no longer apply. Start again with /orderall {game_id}.",
+            reply_markup=next_step_keyboard(game_id),
         )
         return
     order_list = [walk["chosen"][s] for s in walk["steps"] if s in walk["chosen"]]
@@ -1429,9 +1430,9 @@ async def submit_order_walk(send: Sender, context: ContextTypes.DEFAULT_TYPE, ch
             description=f"clearing orders for game {game_id} ({power})",
         )
         if cleared.status == "queued":
-            await send(queued_reply(cleared))
+            await send(escape_markdown(queued_reply(cleared)), reply_markup=next_step_keyboard(game_id))
         elif cleared.status == "rejected":
-            await send(f"❌ Error clearing orders: {cleared.error}")
+            await send(f"❌ Error clearing orders: {escape_markdown(str(cleared.error))}", reply_markup=next_step_keyboard(game_id))
         else:
             await send(
                 "✅ Your earlier builds or disbands are cleared; nothing is ordered for this phase.",
@@ -1456,17 +1457,17 @@ async def submit_order_walk(send: Sender, context: ContextTypes.DEFAULT_TYPE, ch
         description=_orders_description(game_id, power, order_list),
     )
     if outcome.status == "queued":
-        await send(queued_reply(outcome))
+        await send(escape_markdown(queued_reply(outcome)), reply_markup=next_step_keyboard(game_id))
         return
     if outcome.status == "rejected":
-        await send(f"❌ Error submitting orders: {outcome.error}")
+        await send(f"❌ Error submitting orders: {escape_markdown(str(outcome.error))}", reply_markup=next_step_keyboard(game_id))
         return
     results = (outcome.response or {}).get("results", [])
     extra = ""
     if (outcome.response or {}).get("auto_processed"):
         extra = "\n\n⚡ That completed the turn -- it has been processed."
     await send(
-        _orders_received(results, game_id, power, user_id, processed=bool(extra)) + extra,
+        escape_markdown(_orders_received(results, game_id, power, user_id, processed=bool(extra))) + extra,
         reply_markup=InlineKeyboardMarkup([[
             InlineKeyboardButton("📋 My orders", callback_data=f"g|{game_id}|view"),
             InlineKeyboardButton("🎮 Game menu", callback_data=f"g|{game_id}|hub"),
@@ -1797,19 +1798,19 @@ async def submit_interactive_order(query: Any, game_id: str, order_text: str, ph
         chat_id=query.from_user.id,
         description=_orders_description(game_id, power, [order_text]),
     )
-    if outcome.status == "queued":
-        await query.edit_message_text(queued_reply(outcome))
-        return
-    if outcome.status == "rejected":
-        await query.edit_message_text(f"❌ Error submitting order: {outcome.error}")
-        return
-
-    results = (outcome.response or {}).get("results", [])
     next_steps = InlineKeyboardMarkup([
         [InlineKeyboardButton("🎯 Another unit", callback_data=f"g|{game_id}|one"),
          InlineKeyboardButton("📋 My orders", callback_data=f"g|{game_id}|view")],
         [InlineKeyboardButton("🎮 Game menu", callback_data=f"g|{game_id}|hub")],
     ])
+    if outcome.status == "queued":
+        await query.edit_message_text(queued_reply(outcome), reply_markup=next_steps)
+        return
+    if outcome.status == "rejected":
+        await query.edit_message_text(f"❌ Error submitting order: {outcome.error}", reply_markup=next_steps)
+        return
+
+    results = (outcome.response or {}).get("results", [])
     if results and results[0]["success"]:
         extra = ""
         note = results[0].get("note") or replaced_here
