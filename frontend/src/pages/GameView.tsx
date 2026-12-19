@@ -281,7 +281,7 @@ function ResultsSection({
           )}
         </div>
       )}
-      {blocks.map(({ title, results, retreatPending, afterwards }) => {
+      {blocks.map(({ title, results, retreatPending, afterwards }, index) => {
         const mine = myPower ? results.filter((r) => r.power === myPower) : []
         const others = results
           .filter((r) => r.power !== myPower)
@@ -299,11 +299,12 @@ function ResultsSection({
                   {noResultsText(myPower, results)}
                 </p>
               )
-            ) : (
+            ) : index === 0 ? (
+              // Said once per section, not under every phase heading.
               <p className="text-sm text-muted-foreground mb-2">
                 Join a power to see how its orders resolved.
               </p>
-            )}
+            ) : null}
             {others.length > 0 && (
               <details className="mt-3">
                 <summary className="cursor-pointer text-sm font-medium text-muted-foreground">

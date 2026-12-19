@@ -143,4 +143,11 @@ describe('PreviousTurns', () => {
     const { container } = render(<PreviousTurns gameId="7" phase="S1903M" myPower={null} />)
     expect(await within(container).findByText('Join a power to see how its orders resolved.')).toBeInTheDocument()
   })
+
+  it('tells a viewer without a power to join one once, not under each phase heading', async () => {
+    stub({ resolutions: withRetreat })
+    const { container } = render(<PreviousTurns gameId="7" phase="S1902M" myPower={null} />)
+    await within(container).findByRole('heading', { name: 'Retreats' })
+    expect(within(container).getAllByText('Join a power to see how its orders resolved.')).toHaveLength(1)
+  })
 })
