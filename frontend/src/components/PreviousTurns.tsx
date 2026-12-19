@@ -92,9 +92,10 @@ export default function PreviousTurns({
           </option>
         ))}
       </select>
-      {entry.turns.map((part) => (
+      {entry.turns.map((part, index) => (
         <TurnResults
           key={part.key}
+          first={index === 0}
           title={entry.turns.length > 1 ? (part.phase.endsWith('R') ? 'Retreats' : 'Movement') : null}
           results={part.resolution.results}
           afterwards={part.phase.endsWith('M') && entry.turns.length > 1 ? entry.turns[1].resolution.results : undefined}
@@ -107,12 +108,14 @@ export default function PreviousTurns({
 }
 
 function TurnResults({
+  first,
   title,
   results,
   afterwards,
   myPower,
   provinceNames,
 }: {
+  first: boolean
   title: string | null
   results: OrderResultEntry[]
   afterwards?: OrderResultEntry[]
@@ -132,9 +135,9 @@ function TurnResults({
         ) : title === 'Retreats' ? null : (
           <p className="text-sm text-muted-foreground mb-2">{noResultsText(myPower, results)}</p>
         )
-      ) : (
+      ) : first ? (
         <p className="text-sm text-muted-foreground mb-2">Join a power to see how its orders resolved.</p>
-      )}
+      ) : null}
       {others.length > 0 && (
         <details className="mt-3">
           <summary className="cursor-pointer text-sm font-medium text-muted-foreground">
