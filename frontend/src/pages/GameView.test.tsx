@@ -1427,7 +1427,7 @@ describe('GameView — results panel (E4)', () => {
       ).toBeInTheDocument()
       expect(within(container).queryByText(/next phase/)).toBeNull()
       const summary = within(container).getByText(/Other powers. results \(1\)/)
-      expect(summary.className).toContain('min-h-11')
+      expect(summary.className).toContain('py-3')
       fireEvent.click(summary)
       expect(
         within(container).getByText(/This unit was dislodged; retreat or disband it this phase — retreat options: /)

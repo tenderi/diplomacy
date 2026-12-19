@@ -140,7 +140,7 @@ function TurnResults({
       ) : null}
       {others.length > 0 && (
         <details className="mt-3">
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-muted-foreground sm:min-h-0">
+          <summary className="cursor-pointer py-3 text-sm font-medium text-muted-foreground sm:py-0">
             Other powers&apos; results ({others.length})
           </summary>
           <div className="mt-2">
