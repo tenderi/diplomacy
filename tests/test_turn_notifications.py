@@ -131,6 +131,10 @@ def test_manual_and_deadline_triggers_notify_the_same_players() -> None:
     assert caller_tg not in manual_recipients, "the caller was notified twice"
 
     # --- deadline trigger, fresh game, same shape ------------------------
+    # process_due_deadlines processes every overdue game in the database, and an
+    # earlier test on this xdist worker may have left one behind; its players'
+    # notifications would land in the probe below. Process those first.
+    process_due_deadlines(datetime.datetime.now(datetime.timezone.utc))
     game_id2, row_id2, users2 = _seeded_game(client)
     past = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=1)
     api_shared.db_service.update_game_deadline(row_id2, past)
