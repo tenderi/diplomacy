@@ -80,10 +80,21 @@ def test_hub_lists_a_partial_power_only_under_only_some_units_ordered() -> None:
     assert "✏️ *Only some units ordered:* ITALY\n" in text
 
 
-def test_demo_examples_do_not_pit_a_unit_against_another_of_its_own() -> None:
-    assert "A BER - KIE" not in DEMO_EXAMPLE_ORDERS
-    assert "• `A BER - SIL` (Army move)" in DEMO_EXAMPLE_ORDERS
-    assert "• `A MUN S A BER - SIL` (Support)" in DEMO_EXAMPLE_ORDERS
+def test_demo_examples_are_legal_orders_on_the_opening_board() -> None:
+    import re
+
+    from engine.map_loader import load_standard_map
+    from engine.orders.parser import parse_order
+    from engine.orders.validation import validate
+    from server.game_service import _initial_state
+
+    map_data = load_standard_map()
+    state = _initial_state(map_data)
+    examples = re.findall(r"`([^`]+)`", DEMO_EXAMPLE_ORDERS)
+    assert examples == ["A BER - SIL", "A MUN - RUH", "F KIE - DEN", "A BER H", "A MUN S A BER - SIL"]
+    for text in examples:
+        result = validate(parse_order(text, power="GERMANY", map=map_data), state, map_data)
+        assert result.ok, f"{text}: {result.reason}"
 
 
 def test_move_button_names_the_destination_like_a_retreat() -> None:

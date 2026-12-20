@@ -208,8 +208,7 @@ DEMO_EXAMPLE_ORDERS = """• `A BER - SIL` (Army move)
 • `A MUN - RUH` (Army move)
 • `F KIE - DEN` (Fleet move)
 • `A BER H` (Hold)
-• `A MUN S A BER - SIL` (Support)
-• `F KIE C A BER - DEN` (Convoy)"""
+• `A MUN S A BER - SIL` (Support)"""
 
 DEMO_UNITS = """• `A BER` (Army in Berlin)
 • `A MUN` (Army in Munich)
