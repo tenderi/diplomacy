@@ -373,6 +373,39 @@ def test_every_seated_player_sees_the_new_game_straight_away() -> None:
         assert [str(g["game_id"]) for g in client.get(f"/users/{telegram_id}/games", headers=bot).json()["games"]] == [game_id]
 
 
+def test_a_queue_game_runs_itself_once_all_seven_have_ordered() -> None:
+    """Nobody created a queue game and it has no deadline, so it must process itself:
+    auto_process is on, and the seventh set of orders ends Spring 1901."""
+    client = BotTestClient(app)
+    ids = [_register(client, f"a{i}") for i in range(WAITING_LIST_SIZE)]
+    for telegram_id in ids[:-1]:
+        _join(client, telegram_id)
+    result = _join(client, ids[-1])
+    game_id = str(result["game_id"])
+    bot = {"X-Bot-Secret": "test_bot_secret_for_tests"}
+
+    assert client.get(f"/games/{game_id}/orders_status").json()["auto_process"] is True
+    units = client.get(f"/games/{game_id}/state").json()["units_by_power"]
+    by_power = {
+        power: [f"{u['kind']} {u['location']} H" for u in units[power]]
+        for power in result["assignments"]
+    }
+    owner = result["assignments"]
+    last = None
+    for power, orders in by_power.items():
+        resp = client.post(
+            "/games/set_orders",
+            json={"telegram_id": owner[power], "game_id": game_id, "power": power, "orders": orders},
+            headers=bot,
+        )
+        assert resp.status_code == 200, resp.text
+        last = resp.json()
+        if power != list(by_power)[-1]:
+            assert last["auto_processed"] == 0
+    assert last is not None and last["auto_processed"] == 1
+    assert client.get(f"/games/{game_id}/state").json()["phase"] == "F1901M"
+
+
 def test_a_quit_and_join_at_turn_0_does_not_announce_the_start_again() -> None:
     """DO3: the fill's "created"/"now full" DMs are the start announcement, so a
     player who quits before the first turn and is replaced does not make the

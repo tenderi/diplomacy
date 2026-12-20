@@ -111,7 +111,12 @@ def try_fill_waiting_list() -> Optional[Dict[str, Any]]:
             for (telegram_id, user_id), power in zip(shuffled, POWERS)
         ]
 
-        game_id = game_service.create_game(map_name="standard")
+        game_id = game_service.create_game(
+            map_name="standard",
+            # Nobody created this game, so nobody can press "Process turn", and it has
+            # no deadline: without auto-processing a table that has all ordered waits for ever.
+            auto_process=True,
+        )
         row = db_service.get_game_by_game_id(str(game_id))
         if row is None:
             raise RuntimeError(f"game {game_id} was created but cannot be read back")
