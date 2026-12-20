@@ -38,7 +38,8 @@ _VERB_EMOJI = {"H": "🛑", "-": "➡️", "S": "🤝", "C": "🚢", "R": "↩�
 # cached for the process. Empty until the first successful fetch; every consumer
 # falls back to the bare code, which is what the bot showed before G2.
 #
-# **Only single-province button labels get a name.** Full order strings stay in
+# **Only single-province button labels get a name** (a retreat, a build, a disband, a
+# unit's plain move). Full order strings stay in
 # codes: Telegram truncates a button label past 60 characters (`_order_label`
 # already clamps at that), and "Army Marseilles supports Army Paris → Burgundy"
 # does not fit while `A MAR S A PAR - BUR` does. Names go where a code alone is
@@ -148,6 +149,11 @@ def _order_label(order_str: str) -> str:
         label = f"{_VERB_EMOJI['R']} Retreat to {_location_label(parts[3])}"
     elif order_str.startswith("BUILD "):
         label = f"🏗️ {order_str}"
+    elif len(parts) >= 4 and parts[2] == "-" and parts[3].split("/")[0] in province_names():
+        # A unit's own menu already names the unit, so a move reads like a retreat:
+        # "Move to Serbia (SER)". Without names (map fetch failed) it stays "A BUD - SER".
+        by_convoy = " (by convoy)" if parts[4:] in (["VIA"], ["VIA", "CONVOY"]) else ""
+        label = f"{_VERB_EMOJI['-']} Move to {_location_label(parts[3])}{by_convoy}"
     else:
         emoji = _VERB_EMOJI.get(_order_verb(order_str), "")
         shown = order_str

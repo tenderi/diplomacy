@@ -192,7 +192,7 @@ def resolve_game_and_power(user_id: str, game_id: Optional[str] = None) -> tuple
     if not games:
         raise GameContextError(
             "❌ You're not in any games!\n\n"
-            "\U0001f4a1 Find one with /findgame, or try a demo from /start."
+            "\U0001f4a1 Find one, or try a solo demo, with /findgame (or \U0001f3b2 Find a game)."
         )
 
     if len(games) == 1:

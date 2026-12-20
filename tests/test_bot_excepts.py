@@ -40,7 +40,7 @@ def test_players_programming_bug_is_not_swallowed() -> None:
 
 def test_quit_with_a_non_numeric_game_id_still_answers() -> None:
     reply = _run(bot_games.quit, *_command(args=["abc"]))
-    assert reply == "Quit error: invalid literal for int() with base 10: 'abc'"
+    assert reply == "Game ids are numbers, like /quit 7. You wrote 'abc'."
 
 
 def test_map_outage_reply_is_exact() -> None:
