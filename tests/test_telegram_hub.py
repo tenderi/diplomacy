@@ -137,7 +137,9 @@ class TestGameMenu:
 
 class TestWritingAMessage:
     def test_tap_a_power_then_just_type(self, two_games) -> None:
-        _query, context = _press("g|3|msg|FRANCE")
+        players = [{"power": "FRANCE", "seated": True, "out": False}]
+        with patch("server.telegram_bot.hub.api_get", return_value=players):
+            _query, context = _press("g|3|msg|FRANCE")
         assert {k: v for k, v in context.user_data[AWAITING].items() if k != "at"} == {
             "kind": "compose", "game_id": "3", "recipient": "FRANCE"}
 
@@ -152,6 +154,19 @@ class TestWritingAMessage:
         assert endpoint == "/games/3/message" and body["recipient_power"] == "FRANCE" and body["text"] == "Lepanto?"
         assert update.message.reply_text.call_args[0][0] == 'Message sent to FRANCE in game 3: "Lepanto?"'
         assert AWAITING not in context.user_data
+
+    def test_reply_to_a_power_that_is_out_says_so_instead_of_asking_for_text(self, two_games) -> None:
+        players = [{"power": "FRANCE", "seated": True, "out": True}]
+        with patch("server.telegram_bot.hub.api_get", return_value=players):
+            query, context = _press("g|3|msg|FRANCE|n")
+        assert AWAITING not in context.user_data
+        assert query.message.reply_text.call_args[0][0] == (
+            "France is out of game 3 and can no longer receive messages.")
+
+    def test_compose_still_opens_when_the_players_list_is_unreachable(self, two_games) -> None:
+        with patch("server.telegram_bot.hub.api_get", side_effect=requests.ConnectionError("down")):
+            _query, context = _press("g|3|msg|FRANCE")
+        assert context.user_data[AWAITING]["recipient"] == "FRANCE"
 
     def test_everyone_is_a_broadcast(self, two_games) -> None:
         _query, context = _press("g|3|msg|ALL")
