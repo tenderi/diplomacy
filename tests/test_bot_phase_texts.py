@@ -39,6 +39,7 @@ def test_processturn_warning_is_phase_aware(phase: str, fate: str) -> None:
     update.message.reply_text = AsyncMock()
     status = {"missing": ["GERMANY"], "phase": phase}
     with patch("server.telegram_bot.orders.resolve_game_and_power", return_value=("1", "FRANCE")), \
+         patch("server.telegram_bot.orders.fetch_user_games", return_value=[{"game_id": "1", "is_creator": True}]), \
          patch("server.telegram_bot.orders.api_get", return_value=status):
         asyncio.run(processturn(update, context))
     assert f"Processing now: {fate}. Continue?" in update.message.reply_text.call_args[0][0]

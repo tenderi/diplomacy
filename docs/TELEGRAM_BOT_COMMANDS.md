@@ -27,7 +27,7 @@ Most players never need to type a command after `/start`:
 Commands act on your **current game**, so the game id is only needed to switch: it is the
 game you last opened in the game menu, named in a command, joined, or tapped a notification
 button for. `/game <id>` switches explicitly. With only one game, that game is always
-current. (`/deadline`, `/quit`, `/replace`, `/dummy` and `/autoprocess` still take the id
+current. (`/deadline`, `/quit`, `/replace` and `/dummy` still take the id
 first, because a bare number there would be ambiguous.)
 
 ## Getting started
@@ -82,7 +82,7 @@ the browser), as long as the web account has not joined a game yet.
 | `/deadline <game_id> schedule <days> <HH:MM> [timezone]` | A deadline every week at those times, e.g. `schedule mon,wed,fri 16:00 Europe/Helsinki` (days may be names, ranges such as `mon-fri`, or `daily`; separate groups with different times by `;`, e.g. `mon-fri 18:00; sun 12:00`). The timezone is an IANA name and defaults to UTC. Every phase, retreats and builds included, is then due at the next slot at least an hour away, armed when the game fills and after each turn. A one-off `/deadline <game_id> <hours>` still overrides the current phase only. Everyone is told. |
 | `/deadline <game_id> schedule off` | Stop the weekly schedule. The current deadline stays; later phases get none unless someone sets one. |
 | ⏰ Deadline (game menu) | Propose 12h / 24h / 48h / no deadline to a majority vote, vote ✅/❌ on a pending proposal, or withdraw your own. (`/deadline <game_id> propose <hours\|clear> [vote_hours]`, `vote <yes\|no>` and `withdraw` do the same by typing.) |
-| `/autoprocess <game_id> on\|off` | Any player: process each turn the moment every power with something to order has sent an order **for every unit that must act** (to keep a unit still, order it to hold) (civil-disorder powers are never waited on), unless someone is `/notready`. A deadline still applies. Off by default. |
+| `/autoprocess [game_id] on\|off` | Any player: process each turn the moment every power with something to order has sent an order **for every unit that must act** (to keep a unit still, order it to hold) (civil-disorder powers are never waited on), unless someone is `/notready`. A deadline still applies. Off by default. |
 | `/notready [game_id]` | Ask the table to wait before the turn auto-processes ("I'm still negotiating"). Lasts until `/ready` or the end of the phase. Never stops a deadline. |
 | `/ready [game_id]` | Lower your wait flag; if everything else is in, the turn is processed at once. |
 | `/dummy <game_id> <power> [off]` | Game creator only: leave an empty seat to civil disorder (it holds, disbands when it must, is never waited on and never votes), or add `off` to open it for a player again. Only an empty seat can be left to civil disorder, and at least one seat stays for a player. |
@@ -103,7 +103,7 @@ your units have orders.
 | `/myorders [game_id]` | Show your submitted orders for the current phase. |
 | `/clearorders [game_id]`, `/clear [game_id]` | Clear your submitted orders so you can resubmit. |
 | `/orderhistory [game_id]` | Orders from previous turns, grouped by turn and power. |
-| `/processturn [game_id]` | **The game's creator only** (the ⚙️ Process turn now button): adjudicate the current phase now. Refused while any power is neither taken nor a `/dummy` (the reply names them). Otherwise, if some powers haven't submitted, asks for confirmation first (their units would hold). Everyone else's turns end at the deadline, or when all orders are in with auto-process on. |
+| `/processturn [game_id]` | **The game's creator only** (the ⚙️ Process turn now button): adjudicate the current phase now. Refused while any power is neither taken nor a `/dummy` (the reply names them). Otherwise, if some powers haven't submitted, asks for confirmation first (their units would hold). Anyone else is not offered the button; the reply says what will move the turn on (the deadline, or auto-process once all orders are in). |
 
 Separate multiple orders with semicolons. The buttons are the easiest route — they only ever
 offer orders that are legal in the current phase, including retreats and builds.
@@ -135,7 +135,7 @@ Parsing is case-insensitive and accepts the usual province abbreviations and ali
 | `/broadcast [game_id] <text>` | Message all players. Also posted to the linked channel, if any. |
 | `/rumour [game_id] <text>` (or `/rumor`) | A broadcast that names nobody: every player and the game's group read it, and nobody is told who sent it. Your own rumours show as "🕵️ Rumour (you, FRANCE)" to you only. |
 | `/messages [game_id]` | Broadcasts plus private messages to and from you, each line showing when (in UTC, e.g. `5 Oct 14:03`) and which power sent it. |
-| `/queue` | Whether the game server is reachable, and your orders/messages still waiting to be delivered to it, with the time you sent each. |
+| `/queue` | Whether the game server is reachable, and your orders/messages still waiting to be delivered to it, with the time you sent each, and the last few finished ones: ✅ accepted, ⚠️ some orders refused, ❌ refused. |
 
 A message (private, broadcast or rumour) can be at most 3500 characters, and an empty one
 isn't sent: the bot says why instead.
