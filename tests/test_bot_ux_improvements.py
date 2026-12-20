@@ -414,7 +414,7 @@ class TestProcessTurnConfirmation:
     @patch("server.telegram_bot.orders.api_get")
     @patch("server.telegram_bot.game_context.api_get")
     def test_processturn_asks_confirmation_when_orders_missing(self, mock_ctx_get, mock_orders_get):
-        mock_ctx_get.return_value = {"games": [{"game_id": "1", "power": "FRANCE"}]}
+        mock_ctx_get.return_value = {"games": [{"game_id": "1", "power": "FRANCE", "is_creator": True}]}
         mock_orders_get.return_value = {"submitted": ["FRANCE"], "missing": ["GERMANY", "ITALY"]}
         update, context, message = _make_update_and_context(args=["1"])
 
@@ -433,7 +433,7 @@ class TestProcessTurnConfirmation:
         self, mock_ctx_get, mock_orders_get, mock_post
     ):
         """BA6: a confirm would only lead to the API's 409; show that at once."""
-        mock_ctx_get.return_value = {"games": [{"game_id": "1", "power": "FRANCE"}]}
+        mock_ctx_get.return_value = {"games": [{"game_id": "1", "power": "FRANCE", "is_creator": True}]}
         mock_orders_get.return_value = {"submitted": [], "missing": ["FRANCE"], "unseated": ["TURKEY"]}
         mock_post.side_effect = ApiError("1 power is unseated (TURKEY): seat players or mark them as dummies.")
         update, context, message = _make_update_and_context(args=["1"])
@@ -451,7 +451,7 @@ class TestProcessTurnConfirmation:
     def test_processturn_proceeds_directly_when_nothing_missing(
         self, mock_ctx_get, mock_orders_get, mock_post
     ):
-        mock_ctx_get.return_value = {"games": [{"game_id": "1", "power": "FRANCE"}]}
+        mock_ctx_get.return_value = {"games": [{"game_id": "1", "power": "FRANCE", "is_creator": True}]}
 
         def orders_get_side(endpoint, *a, **kw):
             if endpoint.endswith("/orders_status"):
@@ -480,13 +480,63 @@ class TestProcessTurnConfirmation:
     @patch("server.telegram_bot.game_context.api_get")
     def test_processturn_sends_the_phase_it_read(self, mock_ctx_get, mock_get, mock_post):
         """DD6: with nothing missing the command still pins the status' phase."""
-        mock_ctx_get.return_value = {"games": [{"game_id": "1", "power": "FRANCE"}]}
+        mock_ctx_get.return_value = {"games": [{"game_id": "1", "power": "FRANCE", "is_creator": True}]}
         mock_get.return_value = {"missing": [], "phase": "S1901M"}
         mock_post.return_value = {"status": "ok"}
         update, context, _message = _make_update_and_context(args=["1"])
         asyncio.run(processturn(update, context))
         assert mock_post.call_args[0] == (
             "/games/1/process_turn", {"telegram_id": "12345", "expected_phase_code": "S1901M"}
+        )
+
+    @patch("server.telegram_bot.orders.api_post")
+    @patch("server.telegram_bot.orders.api_get")
+    @patch("server.telegram_bot.game_context.api_get")
+    def test_non_creator_is_told_what_moves_the_turn_on_instead_of_a_button(self, mock_ctx_get, mock_get, mock_post):
+        mock_ctx_get.return_value = {"games": [{"game_id": "1", "power": "FRANCE", "is_creator": False}]}
+
+        def get(path, **_kw):
+            if path.endswith("/orders_status"):
+                return {"missing": ["GERMANY"], "phase": "S1901M", "auto_process": True}
+            return {"deadline": None}
+
+        mock_get.side_effect = get
+        update, context, message = _make_update_and_context(args=["1"])
+        asyncio.run(processturn(update, context))
+        mock_post.assert_not_called()
+        message.reply_text.assert_called_once_with(
+            "Only the game's creator can end a turn early. Game 1's turn moves on "
+            "as soon as every player has sent orders (still waiting on GERMANY)."
+        )
+
+    @patch("server.telegram_bot.orders.api_post")
+    @patch("server.telegram_bot.orders.api_get")
+    @patch("server.telegram_bot.game_context.api_get")
+    def test_non_creator_with_no_autoprocess_and_no_deadline(self, mock_ctx_get, mock_get, mock_post):
+        mock_ctx_get.return_value = {"games": [{"game_id": "1", "power": "FRANCE"}]}
+        mock_get.side_effect = lambda path, **_kw: {"missing": []} if path.endswith("/orders_status") else {"deadline": None}
+        update, context, message = _make_update_and_context(args=["1"])
+        asyncio.run(processturn(update, context))
+        mock_post.assert_not_called()
+        message.reply_text.assert_called_once_with(
+            "Only the game's creator can end a turn early. Game 1's turn moves on "
+            "when the game's creator processes it: it has no deadline and auto-processing is off."
+        )
+
+    @patch("server.telegram_bot.orders.api_get")
+    @patch("server.telegram_bot.game_context.api_get")
+    def test_non_creator_is_told_the_deadline(self, mock_ctx_get, mock_get):
+        mock_ctx_get.return_value = {"games": [{"game_id": "1", "power": "FRANCE"}]}
+        mock_get.side_effect = lambda path, **_kw: (
+            {"missing": [], "auto_process": True} if path.endswith("/orders_status")
+            else {"deadline": "2030-01-02T14:00:00+00:00"}
+        )
+        update, context, message = _make_update_and_context(args=["1"])
+        asyncio.run(processturn(update, context))
+        text = message.reply_text.call_args[0][0]
+        assert text.startswith(
+            "Only the game's creator can end a turn early. Game 1's turn moves on as soon as every player "
+            "has sent orders or when the deadline passes, 2030-01-02 14:00 UTC"
         )
 
     def test_phase_moved_409_shows_the_message_and_game_menu(self):

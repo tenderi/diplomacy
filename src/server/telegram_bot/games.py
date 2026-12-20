@@ -513,14 +513,22 @@ async def autoprocess(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     if not user or not update.message:
         return
     args = context.args or []
-    if len(args) != 2 or args[1].lower() not in ("on", "off"):
+    if len(args) not in (1, 2) or args[-1].lower() not in ("on", "off"):
         await update.message.reply_text(
-            "Usage: /autoprocess <game_id> on|off\n"
+            "Usage: /autoprocess [game_id] on|off\n"
             "On: each turn is processed as soon as every player has sent orders, "
             "unless someone has used /notready."
         )
         return
-    game_id, enabled = args[0], args[1].lower() == "on"
+    try:
+        game_id, _power = resolve_game_and_power(str(user.id), args[0] if len(args) == 2 else None)
+    except GameContextError as e:
+        await update.message.reply_text(e.message)
+        return
+    except requests.RequestException as e:
+        await update.message.reply_text(f"Could not change the game: {e}")
+        return
+    enabled = args[-1].lower() == "on"
     try:
         result = api_post(f"/games/{game_id}/auto_process", {"enabled": enabled, "telegram_id": str(user.id)})
     except requests.RequestException as e:
@@ -951,7 +959,7 @@ async def players(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 _DUMMY_USAGE = (
     "Usage: /dummy <game_id> <power> [off]\n"
     "Leave an empty seat to civil disorder (it holds, and disbands when it must), "
-    "or add `off` to open it for a player again. Only the game's creator can."
+    "or add off to open it for a player again. Only the game's creator can."
 )
 
 
@@ -962,7 +970,7 @@ async def dummy(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     args = context.args or []
     if len(args) not in (2, 3) or (len(args) == 3 and args[2].lower() != "off"):
-        await update.message.reply_text(_DUMMY_USAGE, parse_mode='Markdown')
+        await update.message.reply_text(_DUMMY_USAGE)
         return
     game_id, power = args[0], args[1].upper()
     make_dummy = len(args) == 2

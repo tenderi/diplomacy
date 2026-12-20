@@ -24,6 +24,15 @@ def _update(args: list[str] | None = None):
 
 
 class TestDummyCommand:
+    def test_usage_is_plain_text_so_telegram_can_send_it(self):
+        update, context, message = _update(["7"])
+        asyncio.run(dummy(update, context))
+        message.reply_text.assert_called_once_with(
+            "Usage: /dummy <game_id> <power> [off]\n"
+            "Leave an empty seat to civil disorder (it holds, and disbands when it must), "
+            "or add off to open it for a player again. Only the game's creator can."
+        )
+
     @patch("server.telegram_bot.games.api_post")
     def test_marks_a_seat_as_dummy(self, mock_post):
         mock_post.return_value = {"status": "ok", "dummy_powers": ["ITALY"]}

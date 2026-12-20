@@ -48,7 +48,8 @@ def test_ready_that_unblocks_the_turn_says_so(mock_ctx_get, mock_post):
 
 
 @patch("server.telegram_bot.games.api_post")
-def test_autoprocess_on(mock_post):
+@patch("server.telegram_bot.game_context.api_get", return_value=_ONE_GAME)
+def test_autoprocess_on(_ctx, mock_post):
     mock_post.return_value = {"status": "ok", "auto_process": True, "auto_processed": 0}
     update, context, message = _update(["7", "ON"])
     asyncio.run(autoprocess(update, context))
@@ -57,12 +58,23 @@ def test_autoprocess_on(mock_post):
 
 
 @patch("server.telegram_bot.games.api_post")
-@pytest.mark.parametrize("args", [[], ["7"], ["7", "maybe"]])
+@pytest.mark.parametrize("args", [[], ["maybe"], ["7", "maybe"], ["7", "on", "x"]])
 def test_autoprocess_usage(mock_post, args):
     update, context, message = _update(args)
     asyncio.run(autoprocess(update, context))
     mock_post.assert_not_called()
-    assert "Usage" in message.reply_text.call_args[0][0]
+    assert message.reply_text.call_args[0][0].startswith("Usage: /autoprocess [game_id] on|off\n")
+
+
+@patch("server.telegram_bot.games.api_post")
+@patch("server.telegram_bot.game_context.api_get")
+def test_autoprocess_without_a_game_id_uses_the_current_game(mock_ctx_get, mock_post):
+    mock_ctx_get.return_value = _ONE_GAME
+    mock_post.return_value = {"status": "ok", "auto_process": False}
+    update, context, message = _update(["off"])
+    asyncio.run(autoprocess(update, context))
+    mock_post.assert_called_once_with("/games/7/auto_process", {"enabled": False, "telegram_id": "12345"})
+    message.reply_text.assert_called_once_with("Game 7 no longer processes turns automatically.")
 
 
 @patch("server.telegram_bot.games.api_get")

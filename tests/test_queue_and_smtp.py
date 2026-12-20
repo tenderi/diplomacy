@@ -124,3 +124,24 @@ def test_smtp_without_tls_or_credentials_skips_both(fake_smtp: type[_FakeSMTP], 
     assert [c[0] for c in smtp.calls] == ["connect", "sendmail", "quit"]
     assert smtp.calls[0][1] == ("smtp.test", 25, 30)
     assert smtp.calls[1][1][0] == "noreply@diplomacy"
+
+
+def test_queue_marks_a_delivered_write_the_api_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """set_orders answers 200 with a verdict per order; a refusal is not a success."""
+    outbox = reset_outbox_for_tests(tmp_path / "outbox.sqlite3")
+    bad = outbox.enqueue(555, "/a", {}, "order A WAR H")
+    mixed = outbox.enqueue(555, "/b", {}, "orders A PAR H; A MAR H")
+    good = outbox.enqueue(555, "/c", {}, "order A BUR H")
+    outbox.mark_delivered(bad.id, {"results": [{"order": "A WAR H", "success": False, "error": "x"}]})
+    outbox.mark_delivered(mixed.id, {"results": [{"success": True}, {"success": False}]})
+    outbox.mark_delivered(good.id, {"results": [{"success": True}]})
+    lines = _queue_text(monkeypatch).splitlines()[-3:]
+
+    def label(e) -> str:
+        return outbox.get(e.id).sent_at_label()
+
+    assert lines == [
+        f"• ✅ #{good.id} {label(good)}: order A BUR H",
+        f"• ⚠️ #{mixed.id} {label(mixed)}: orders A PAR H; A MAR H -- 1 of 2 orders rejected",
+        f"• ❌ #{bad.id} {label(bad)}: order A WAR H -- rejected",
+    ]

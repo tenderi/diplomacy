@@ -20,7 +20,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 
 from .api_client import ApiError, api_get, api_post, api_post_reliable, queued_reply
-from .game_context import GameContextError, group_read_game, in_group, resolve_game_and_power
+from .game_context import GameContextError, fetch_user_games, group_read_game, in_group, resolve_game_and_power
 from .utils import eliminated_note, escape_markdown, game_end_line, game_over_note, lobby_text, phase_label, phase_text
 
 logger = logging.getLogger("diplomacy.telegram_bot.orders")
@@ -689,6 +689,15 @@ async def processturn(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         orders_status = None
 
     missing = orders_status.get("missing", []) if orders_status else []
+    # Only the game's creator may end a turn early; anyone else is told what
+    # will move it on, not offered a button that ends in a refusal.
+    try:
+        is_creator = any(str(g["game_id"]) == str(game_id) and g.get("is_creator") for g in fetch_user_games(user_id))
+    except requests.RequestException:
+        is_creator = True  # unknown: let the API decide, as before
+    if not is_creator:
+        await update.message.reply_text(_turn_moves_on_text(game_id, orders_status, missing))
+        return
     # With an empty seat the API refuses the turn whatever is missing (BA6):
     # go straight to it, so the player reads that refusal, not a confirm.
     if missing and not (orders_status or {}).get("unseated"):
@@ -708,6 +717,22 @@ async def processturn(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     await run_process_turn(
         update.message.reply_text, game_id, user_id, (orders_status or {}).get("phase") or None
     )
+
+
+def _turn_moves_on_text(game_id: str, orders_status: Optional[dict[str, Any]], missing: list[str]) -> str:
+    """For a player who may not end the turn early: what will move it on."""
+    from .games import format_deadline  # local: games is a sibling command module
+    ways = []
+    if (orders_status or {}).get("auto_process"):
+        ways.append("as soon as every player has sent orders" + (f" (still waiting on {', '.join(missing)})" if missing else ""))
+    try:
+        deadline = (api_get(f"/games/{game_id}/deadline") or {}).get("deadline")
+    except requests.RequestException:
+        deadline = None
+    if deadline:
+        ways.append(f"when the deadline passes, {format_deadline(deadline)}")
+    fate = " or ".join(ways) if ways else "when the game's creator processes it: it has no deadline and auto-processing is off"
+    return f"Only the game's creator can end a turn early. Game {game_id}'s turn moves on {fate}."
 
 
 def adjustment_duty(data: dict[str, Any], pending: Optional[list[str]] = None) -> str:

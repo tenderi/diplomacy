@@ -429,6 +429,21 @@ async def stop_background_loops(app: Application) -> None:
 # /queue
 # ---------------------------------------------------------------------------
 
+def _finished_mark(e: Any) -> tuple[str, str]:
+    """``/queue``'s mark for a finished entry: delivered is not the same as
+    accepted, since ``set_orders`` answers 200 with a per-order verdict."""
+    if e.state != "delivered":
+        return "❌", ""
+    results = (e.response or {}).get("results")
+    if isinstance(results, list) and results:
+        ok = sum(1 for r in results if r.get("success"))
+        if ok == 0:
+            return "❌", " -- rejected"
+        if ok < len(results):
+            return "⚠️", f" -- {len(results) - ok} of {len(results)} orders rejected"
+    return "✅", ""
+
+
 async def queue_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Show this player's queued writes and the last few finished ones."""
     user = update.effective_user
@@ -456,7 +471,7 @@ async def queue_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     if recent:
         lines.append("\n🕘 Recently finished:")
         for e in recent:
-            mark = "✅" if e.state == "delivered" else "❌"
-            lines.append(f"• {mark} #{e.id} {e.sent_at_label()}: {e.description}")
+            mark, note = _finished_mark(e)
+            lines.append(f"• {mark} #{e.id} {e.sent_at_label()}: {e.description}{note}")
 
     await update.message.reply_text("\n".join(lines))

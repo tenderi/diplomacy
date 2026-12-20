@@ -30,7 +30,8 @@ def test_myorders_programming_bug_is_not_swallowed() -> None:
 
 
 def test_processturn_orders_status_outage_falls_back_to_processing() -> None:
-    with patch("server.telegram_bot.game_context.api_get", return_value=MY_GAMES), \
+    creator = {"games": [{**MY_GAMES["games"][0], "is_creator": True}]}
+    with patch("server.telegram_bot.game_context.api_get", return_value=creator), \
          patch("server.telegram_bot.orders.api_get", side_effect=DOWN), \
          patch("server.telegram_bot.orders.api_post", side_effect=DOWN):
         reply = _run(bot_orders.processturn, *_command(args=["7"]))

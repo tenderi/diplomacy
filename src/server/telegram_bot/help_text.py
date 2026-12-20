@@ -187,7 +187,8 @@ a notification about -- so the game id is only needed to switch games.
 • `/deadline <id>` - Show it; `/deadline <id> <hours|clear>` - set or remove it. To put a change to a vote, use ⏰ Deadline in the game menu
 • `/deadline <id> schedule mon,wed,fri 16:00 [Europe/Helsinki]` - A deadline every week at those times (`schedule off` stops it)
 • `/draw` / `/nodraw` - Vote to end the game as a draw; votes last until the phase is processed
-• Game creator: `/autoprocess <id> on|off`, `/dummy <id> <power> [off]`, and ⚙️ Process turn now in the game menu
+• `/autoprocess [id] on|off` - Process each turn as soon as everyone has ordered (any player in the game can switch it)
+• Game creator: `/dummy <id> <power> [off]`, and ⚙️ Process turn now in the game menu
 
 *🔧 Other*
 • `/feedback <text>` - Report a problem or an idea to the maintainer (your current game is attached)
