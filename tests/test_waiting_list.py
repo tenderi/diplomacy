@@ -138,6 +138,13 @@ def test_filling_the_queue_notifies_everyone_in_it() -> None:
     powers = [_assigned_power(messages) for messages in notified.values()]
     assert len(set(powers)) == WAITING_LIST_SIZE, powers
     assert result["assignments"] and set(result["assignments"]) == set(powers)
+    # One DM per player, not a "created" and then a "now full" back to back.
+    game_id = result["game_id"]
+    for telegram_id, messages in notified.items():
+        power = next(p for p, t in result["assignments"].items() if t == telegram_id)
+        assert messages == [
+            f"🎮 Game {game_id} is full and ready! You've been assigned {power}. Good luck to all players."
+        ]
 
 
 def test_queue_is_emptied_by_a_successful_fill() -> None:

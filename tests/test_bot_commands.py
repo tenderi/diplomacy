@@ -215,9 +215,9 @@ class TestSeats:
             )
         post.assert_called_once_with("/games/7/quit", {"telegram_id": str(ME), "game_id": 7})
 
-    def test_quit_shows_the_servers_refusal(self) -> None:
+    def test_quit_explains_the_servers_refusal(self) -> None:
         with patch.object(bot_games, "api_post", side_effect=_http_error(404, "Player not found in game")):
-            assert _run(bot_games.quit, *_command(["7"])) == "Quit error: Player not found in game"
+            assert _run(bot_games.quit, *_command(["7"])) == "You are not in Game 7."
 
     @pytest.mark.parametrize(("handler", "args", "usage"), [
         (bot_games.quit, [], "Usage: /quit <game_id>"),

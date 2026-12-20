@@ -308,7 +308,9 @@ def status_text(game_id: str, power: Optional[str], user_id: str, *, title: Opti
     except requests.RequestException:
         orders_status = None
     if orders_status:
-        submitted = orders_status.get("submitted", [])
+        # ``incomplete`` is a subset of ``submitted``; list each power once, under the more specific line.
+        partial = set(orders_status.get("incomplete") or [])
+        submitted = [p for p in orders_status.get("submitted", []) if p not in partial]
         missing = orders_status.get("missing", [])
         idle = orders_status.get("nothing_to_do", [])
         text += (
@@ -361,6 +363,11 @@ def status_text(game_id: str, power: Optional[str], user_id: str, *, title: Opti
     return text
 
 
+def _is_demo(view: Any) -> bool:
+    """A demo game's dummies are played by the simple AI, not left to civil disorder."""
+    return isinstance(view, dict) and view.get("map_name") == "demo"
+
+
 def _players_block(game_id: str, view: dict) -> str:
     """The seat list a group's /status appends ("" when there is none)."""
     try:
@@ -369,7 +376,7 @@ def _players_block(game_id: str, view: dict) -> str:
         seats = None
     dummies = (view.get("dummy_powers") or []) if isinstance(view, dict) else []
     if seats or dummies:
-        return "\n👥 *Players*\n" + "\n".join(seat_lines(seats or [], dummies)) + "\n"
+        return "\n👥 *Players*\n" + "\n".join(seat_lines(seats or [], dummies, _is_demo(view))) + "\n"
     return ""
 
 
@@ -866,7 +873,7 @@ async def deadline(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         )
 
 
-def seat_lines(players_list: list, dummies: list) -> list[str]:
+def seat_lines(players_list: list, dummies: list, demo: bool = False) -> list[str]:
     """One Markdown line per power, shared by /players and a group's /status.
 
     Every power gets a line, in alphabetical order: the API lists only the
@@ -884,7 +891,7 @@ def seat_lines(players_list: list, dummies: list) -> list[str]:
         if player.get('out'):
             lines.append(f"🏳️ *{power}* - out (conceded or eliminated)")
         elif not seated:
-            lines.append(f"🤖 *{power}* - civil disorder" if power in dummies else f"⬜ *{power}* - open")
+            lines.append(f"🤖 *{power}* - {'computer' if demo else 'civil disorder'}" if power in dummies else f"⬜ *{power}* - open")
         else:
             status_emoji = "✅" if player.get('is_active', True) else "❌"
             if player.get('nickname'):
@@ -941,7 +948,7 @@ async def players(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.message.reply_text(f"No players found in game {game_id}.")
         return
 
-    lines = [f"👥 *Players in Game {game_id}*\n", *seat_lines(players_list, dummies)]
+    lines = [f"👥 *Players in Game {game_id}*\n", *seat_lines(players_list, dummies, _is_demo(state))]
     mine = next((p for p in players_list if my_power and p.get('power') == my_power), None)
     if mine and mine.get('user_id') is not None and not mine.get('nickname'):
         lines.append(
@@ -1218,6 +1225,26 @@ async def join(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(join_game(user, game_id, power, password))
 
 
+def _seat_error_text(verb: str, game_id: str, error: Exception, power: str = "") -> str:
+    """Player-ready words for the API's common /quit and /replace refusals; the
+    server's own text, behind "<Verb> error:", for any other."""
+    detail = str(error)
+    if isinstance(error, ValueError):  # int(game_id)
+        return f"Game ids are numbers, like /{verb} 7. You wrote {game_id!r}."
+    known = {
+        "Player not found in game": f"You are not in Game {game_id}.",
+        "Power not found in game": f"Game {game_id} has no such power.",
+        "You are not authorized to quit this power.": f"That power is not yours in Game {game_id}.",
+        "Power is already assigned to a user.": f"{power} is held by a player; only a vacant seat can be taken over.",
+        "Power is not inactive": f"{power} is not vacant; only a seat whose player has left can be taken over.",
+        "User is already in the game": f"You already have a seat in Game {game_id}.",
+    }
+    for prefix, text in known.items():
+        if detail.startswith(prefix):
+            return text
+    return f"{verb.capitalize()} error: {detail}"
+
+
 async def quit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle /quit command - quit a game."""
     user = update.effective_user
@@ -1244,7 +1271,7 @@ async def quit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         else:
             await update.message.reply_text(f"Failed to quit: {result.get('message', 'Unknown error')}")
     except (requests.RequestException, ValueError) as e:  # ValueError: a non-numeric game id
-        await update.message.reply_text(f"Quit error: {e}")
+        await update.message.reply_text(_seat_error_text("quit", game_id, e))
 
 
 async def replace(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1272,7 +1299,7 @@ async def replace(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         else:
             await update.message.reply_text(f"Failed to replace: {result.get('message', 'Unknown error')}")
     except requests.RequestException as e:
-        await update.message.reply_text(f"Replace error: {e}")
+        await update.message.reply_text(_seat_error_text("replace", game_id, e, power))
 
 
 async def _answer(update: Update, text: str, parse_mode: Optional[str] = None) -> None:

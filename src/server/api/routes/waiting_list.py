@@ -31,7 +31,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from .auth import require_bot_secret
-from ..shared import db_service, game_buttons, game_service, logger, notify_players, notify_user
+from ..shared import db_service, game_buttons, game_service, logger, notify_user
 from ...response_cache import invalidate_cache
 
 router = APIRouter()
@@ -144,15 +144,14 @@ def try_fill_waiting_list() -> Optional[Dict[str, Any]]:
         # Their notification's game-menu button reads this list.
         invalidate_cache(f"users/{telegram_id}")
     for telegram_id, _user_id, power in assignments:
+        # One DM per player: the fill is the game's start announcement, so it
+        # says the game exists, is full and which power is theirs (it used to be
+        # two DMs back to back).
         _notify(
             telegram_id,
-            f"🎮 Game {game_id} created! You've been assigned {power}.",
+            f"🎮 Game {game_id} is full and ready! You've been assigned {power}. Good luck to all players.",
             str(game_id),
         )
-    try:
-        notify_players(int(row.id), f"Game {game_id} is now full. Good luck to all players.", buttons=game_buttons(game_id))
-    except Exception:  # noqa: BLE001 -- boundary: the game is committed; a failed notification must not undo it
-        logger.exception("Failed to post game-full notification for %s", game_id)
 
     logger.info(
         "Created game %s from the waiting list with %d players", game_id, len(assignments)

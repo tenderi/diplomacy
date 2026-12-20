@@ -204,12 +204,11 @@ a notification about -- so the game id is only needed to switch games.
 
 # Germany's opening position, used by the demo game in both `admin.py` (the
 # start-demo reply) and `app.py` (the demo_help callback).
-DEMO_EXAMPLE_ORDERS = """• `A BER - KIE` (Army move)
-• `A MUN - BOH` (Army move)
+DEMO_EXAMPLE_ORDERS = """• `A BER - SIL` (Army move)
+• `A MUN - RUH` (Army move)
 • `F KIE - DEN` (Fleet move)
 • `A BER H` (Hold)
-• `A BER S A MUN - KIE` (Support)
-• `F KIE C A BER - DEN` (Convoy)"""
+• `A MUN S A BER - SIL` (Support)"""
 
 DEMO_UNITS = """• `A BER` (Army in Berlin)
 • `A MUN` (Army in Munich)

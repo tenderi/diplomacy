@@ -52,7 +52,7 @@ def test_concede_without_a_game_says_so() -> None:
     update, context = _command([])
     with patch("server.telegram_bot.game_context.api_get", return_value={"games": []}):
         asyncio.run(hub.concede(update, context))
-    assert update.message.reply_text.call_args[0][0] == "❌ You're not in any games!\n\n💡 Find one with /findgame, or try a demo from /start."
+    assert update.message.reply_text.call_args[0][0] == "❌ You're not in any games!\n\n💡 Find one, or try a solo demo, with /findgame (or 🎲 Find a game)."
 
 
 def test_confirmed_concede_posts_and_reports() -> None:
