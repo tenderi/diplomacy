@@ -12,4 +12,14 @@ describe('Toaster', () => {
     await waitFor(() => expect(document.querySelector('[data-sonner-toaster]')).not.toBeNull())
     expect(document.querySelector('[data-sonner-toaster]')?.className).toContain('max-sm:!w-auto')
   })
+
+  it('offsets toasts below the header on phones', async () => {
+    render(<Toaster position="top-center" />)
+    act(() => {
+      toast.success('hello')
+    })
+    await waitFor(() => expect(document.querySelector('[data-sonner-toaster]')).not.toBeNull())
+    const el = document.querySelector('[data-sonner-toaster]') as HTMLElement
+    expect(el.style.getPropertyValue('--mobile-offset-top')).toBe('72px')
+  })
 })

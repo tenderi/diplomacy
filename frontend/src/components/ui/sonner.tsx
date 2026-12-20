@@ -5,6 +5,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme="light"
+      // Phones: start below the header (about 4.1rem tall) so a toast never hides its Menu
+      // button; the top edge also keeps clear of the sticky bottom Map bar.
+      mobileOffset={{ top: 72, left: 16, right: 16 }}
       className="toaster group max-sm:!w-auto"
       icons={{
         success: (
