@@ -331,6 +331,15 @@ async def handle_game_callback(query: Any, context: ContextTypes.DEFAULT_TYPE, d
     elif action == "msgs":
         await _show_messages(send, user_id, game_id, power)
     elif action == "msg":
+        if arg in POWERS and _power_is_out(game_id, arg):
+            # A Reply button on an old DM can outlive its sender: don't ask for
+            # text the API would refuse with a 409 (a conceded or eliminated power).
+            await send(
+                f"{arg.title()} is out of game {game_id} and can no longer receive messages.",
+                reply_markup=InlineKeyboardMarkup([[_btn("✉️ Messages", game_id, "msgs"), _btn("🎮 Game menu", game_id, "hub")]]),
+                parse_mode=None,
+            )
+            return
         context.user_data[AWAITING] = {"kind": "compose", "game_id": game_id, "recipient": arg, "at": time.time()}
         who = {"ALL": "everyone", RUMOUR: "everyone, as an anonymous rumour"}.get(arg or "", arg)
         await send(
@@ -450,6 +459,15 @@ async def _send_map(query: Any, game_id: str, power: str) -> None:
     if not legal or _order_row(game_id, legal):
         row.insert(0, _btn("📝 Enter orders", game_id, "all"))
     await query.message.reply_photo(photo=BytesIO(img), caption=caption, reply_markup=InlineKeyboardMarkup([row]))
+
+
+def _power_is_out(game_id: str, power: str) -> bool:
+    """True when ``power`` has conceded or been eliminated; False if the API can't say."""
+    try:
+        players = api_get(f"/games/{game_id}/players") or []
+    except requests.RequestException:
+        return False  # the API still refuses the message itself
+    return any(p.get("power") == power and p.get("out") for p in players)
 
 
 async def _show_messages(send: Sender, user_id: str, game_id: str, power: str) -> None:
