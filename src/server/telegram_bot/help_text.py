@@ -192,6 +192,7 @@ a notification about -- so the game id is only needed to switch games.
 
 *🔧 Other*
 • `/feedback <text>` - Report a problem or an idea to the maintainer (your current game is attached)
+• `/nickname [name]` - Your nickname (shown next to your power); `/link <code>` - link a web account
 • `/queue` - Orders/messages waiting for the game server, if it is unreachable
 • `/rules`, `/examples` - Order syntax reference
 • `/cancel` - Stop writing a message or password

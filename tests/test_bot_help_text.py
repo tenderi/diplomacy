@@ -251,3 +251,13 @@ def test_every_not_accepted_form_comes_with_a_form_that_parses() -> None:
 def test_help_names_the_movement_seasons_as_the_game_does() -> None:
     assert "*Movement* (Spring/Fall): Submit movement, support, convoy orders" in help_text.RULES_TEXT
     assert "Autumn" not in help_text.RULES_TEXT
+
+
+def test_help_fits_in_one_telegram_message() -> None:
+    """Telegram refuses a message over 4096 characters, and /help is sent as one."""
+    assert len(help_text.HELP_TEXT) <= 4096
+
+
+def test_help_lists_the_account_commands() -> None:
+    assert "`/nickname [name]`" in help_text.HELP_TEXT
+    assert "`/link <code>`" in help_text.HELP_TEXT
