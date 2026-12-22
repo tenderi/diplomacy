@@ -171,11 +171,15 @@ jobs:
         run: pip install --no-deps --require-hashes -r requirements.txt
 
       # Every lock: the dev environment and what each image installs.
+      # CVE-2026-137940 (Pillow ImageMath INT32_MIN / -1 crash) has no fixed
+      # release yet and is unreachable here: src/ never uses ImageMath and only
+      # opens PNGs CairoSVG rendered from our own SVG. fix_plan track ER drops
+      # this ignore once Pillow ships a fix.
       - name: Run pip-audit dependency check
         run: |
           for lock in requirements.txt requirements-api.txt requirements-bot.txt docker/docs-requirements.txt; do
             echo "== $lock"
-            pip-audit --require-hashes --disable-pip -r "$lock" --progress-spinner=off
+            pip-audit --require-hashes --disable-pip -r "$lock" --progress-spinner=off --ignore-vuln CVE-2026-137940
           done
 
       - name: Run bandit security check
