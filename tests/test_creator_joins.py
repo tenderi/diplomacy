@@ -188,3 +188,14 @@ class TestAPowerNoJoinCouldTake:
         r = client.post("/games/create", json={"map_name": "standard", "power": "FRANCE"}, headers=_BOT)
         assert r.status_code == 400
         assert r.json()["detail"] == "A power is taken by a player: send who is creating the game."
+
+
+def test_a_creator_who_fills_the_table_with_dummies_gets_one_dm(client: BotTestClient) -> None:
+    tg, _nick = _telegram_user(client, "Demo")
+    dummies = ["AUSTRIA", "ENGLAND", "GERMANY", "ITALY", "RUSSIA", "TURKEY"]
+    with OutboxProbe() as probe:
+        created = _create(client, tg, power="france", dummy_powers=dummies)
+    game_id = str(created["game_id"])
+    assert probe.by_recipient()[tg] == [
+        f"Game {game_id} has started! You play FRANCE. It is Spring 1901 movement: orders are due."
+    ]

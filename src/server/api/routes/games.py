@@ -1157,9 +1157,6 @@ def _join(
         return {"status": "already_joined", "player_id": e.player_id, "power": e.power}
     # Notification logic (only if user has telegram_id)
     telegram_id_val = getattr(user, "telegram_id", None)
-    if telegram_id_val:
-        hidden = " It is anonymous: the other players know you only as your power." if is_anonymous(game_id) else ""
-        notify_user(telegram_id_val, f"You have joined game {game_id} as {power}.{hidden}", game_buttons(game_id))
     # Get player model for return value
     player_model = db_service.get_player_by_game_id_and_power(game_id=game_id, power=power)
     player_id = player_model.id if player_model else user.id
@@ -1178,14 +1175,20 @@ def _join(
     except Exception:  # noqa: BLE001 -- boundary: the write is committed; a notification is a side effect
         scheduler_logger.exception("Failed to notify players of join event")
     # Game start notification
+    announced = False
     try:
         game = db_service.get_game_by_id(int(game_id)) if isinstance(game_id, int) else db_service.get_game_by_game_id(str(game_id))  # type: ignore
         # Dummies fill their seats too (W9): 5 humans + 2 dummies is a full game.
         # The start is announced once per game, whichever write completed the table.
         if game is not None:
-            api_shared.announce_game_started(str(game_id), int(game.id))
+            announced = api_shared.announce_game_started(str(game_id), int(game.id))
     except Exception:  # noqa: BLE001 -- boundary: the write is committed; a notification is a side effect
         scheduler_logger.exception("Failed to notify game start")
+    if telegram_id_val and not announced:
+        # The joiner who fills the table gets the "has started" DM instead: it
+        # says everything this one does.
+        hidden = " It is anonymous: the other players know you only as your power." if is_anonymous(game_id) else ""
+        notify_user(telegram_id_val, f"You have joined game {game_id} as {power}.{hidden}", game_buttons(game_id))
     invalidate_cache(f"games/{str(game_id)}")
     if telegram_id_val:
         # The bot resolves "which game am I in" from this list right after a join.
