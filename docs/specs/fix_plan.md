@@ -10,18 +10,28 @@
 >   silently.
 > - **When a track completes, delete its section.** The commit message and the pull request
 >   carry the write-up (what was wrong, what changed, the evidence); `git log` is the
->   history. Track letters run in sequence; the next free one is **ER**.
+>   history. Track letters run in sequence; the next free one is **ES**.
 > - Other sessions may be working in parallel: fetch and rebase on `origin/main` before
 >   opening a PR, and take the next free version tag and track letter from `origin/main`.
 
 ## Status
 
-- **Last updated:** 2026-12-19.
-- **Open tracks:** F (a human playing the game end to end — the first play-throughs are
+- **Last updated:** 2026-12-22.
+- **Open tracks:** ER (drop a temporary pip-audit ignore), F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
   task's write-up goes in its commit message, not here.
+
+# Track ER — Pillow CVE-2026-137940 ignore
+
+The `security` job's pip-audit ignores CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9: an ImageMath
+integer divide of `INT32_MIN` by `-1` crashes). Pillow had no fixed release when it was
+published, and the code is unreachable here: `src/` never calls ImageMath and only opens PNGs
+that CairoSVG rendered from our own SVG.
+
+- [ ] Once Pillow releases a fix: bump it in the `.in`/`.txt` locks and remove
+      `--ignore-vuln CVE-2026-137940` from `.github/workflows/test.yml`.
 
 # Track F — Manual acceptance (maintainer)
 
