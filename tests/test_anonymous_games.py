@@ -232,3 +232,20 @@ class TestRelayedMessages:
         logged = client.get(f"/games/{game_id}/messages", params={"telegram_id": anna}, headers={"X-Bot-Secret": BOT_SECRET}).json()["messages"]
         assert [(m["sender_power"], m["sender_name"], m["text"]) for m in logged] == [("GERMANY", bert_nick, "Ally?")]
         assert isinstance(logged[0]["sender_user_id"], int)
+
+
+class TestStartedDmCarriesAnonymity:
+    def test_the_started_dm_of_an_anonymous_game_says_so(self, client):
+        a, b = _telegram_user(client, "Anna")[0], _telegram_user(client, "Cleo")[0]
+        game_id = str(client.post(
+            "/games/create",
+            json={"map_name": "standard", "anonymous": True, "dummy_powers": ["AUSTRIA", "ENGLAND", "GERMANY", "RUSSIA", "TURKEY"], **_as(a)},
+            headers=_BOT,
+        ).json()["game_id"])
+        assert client.post(f"/games/{game_id}/join", json=_as(a, power="FRANCE")).status_code == 200
+        with OutboxProbe() as probe:
+            assert client.post(f"/games/{game_id}/join", json=_as(b, power="ITALY")).status_code == 200
+        assert probe.by_recipient()[b] == [
+            f"Game {game_id} has started! You play ITALY. It is Spring 1901 movement: orders are due. "
+            f"It is anonymous: the other players know you only as your power."
+        ]

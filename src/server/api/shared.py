@@ -1490,11 +1490,12 @@ def announce_game_started(game_id: str, numeric_game_id: int) -> bool:
         if first is not None
         else ""
     )
+    hidden = " It is anonymous: the other players know you only as your power." if is_anonymous(game_id) else ""
     for telegram_id, powers in db_service.get_player_powers_by_telegram_id(numeric_game_id).items():
         notify_user(
             telegram_id,
             f"Game {game_id} has started! You play {' and '.join(powers)}. "
-            f"It is {phase}: orders are due.{due}",
+            f"It is {phase}: orders are due.{due}{hidden}",
             game_buttons(game_id),
         )
     post_to_game_group(
