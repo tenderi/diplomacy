@@ -574,10 +574,12 @@ class TestSeatTimeout:
     async def test_a_seated_connection_may_idle_past_it(
         self, server: DaideServer, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(session_mod, "SEAT_TIMEOUT_SECONDS", 0.2, raising=False)
+        # The whole handshake (NME to HLO) must fit inside the seat timeout: ~55 ms
+        # here, but 355 ms on a loaded CI runner, so the margin is generous.
+        monkeypatch.setattr(session_mod, "SEAT_TIMEOUT_SECONDS", 1.0, raising=False)
         conn = await _connect(server)
         await _nme(conn)
-        await asyncio.sleep(0.4)
+        await asyncio.sleep(1.5)
         await _send(conn[1], t.MAP)
         assert (await _recv_tokens(conn[0]))[0] == t.MAP
         conn[1].close()

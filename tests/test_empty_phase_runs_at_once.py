@@ -98,7 +98,7 @@ def test_a_trapped_retreat_phase_runs_straight_after_the_movement(
     # The group, too, gets one post, for the phase that needs orders, telling it what
     # the folded retreat phase did (#414).
     assert posted == [
-        "The turn has been processed. Fall 1901 movement: new orders are due -- send them to me in private.\n"
+        "The turn has been processed. Fall 1901 movement: send your new orders to me in private. No deadline is set.\n"
         "FRANCE: A BEL was dislodged and had nowhere to retreat: it was disbanded.",
     ]
 
@@ -353,7 +353,7 @@ def test_the_group_gets_one_post_for_the_fold(client: TestClient) -> None:
         (
             "channel_text",
             f"🔔 Turn Processed - Game {game_id}\n"
-            "The turn has been processed. Fall 1901 movement: new orders are due -- send them to me in private.\n"
+            "The turn has been processed. Fall 1901 movement: send your new orders to me in private. No deadline is set.\n"
             "FRANCE: A BEL was dislodged and had nowhere to retreat: it was disbanded.",
             None,
         ),
@@ -423,7 +423,7 @@ def test_a_folded_adjustment_is_one_post_too(client: TestClient) -> None:
     assert [kind for kind, _m, _p in rows] == ["channel_text", "channel_map", "channel_map"]
     assert rows[0][1] == (
         f"🔔 Turn Processed - Game {game_id}\n"
-        "The turn has been processed. Spring 1902 movement: new orders are due -- send them to me in private.\n"
+        "The turn has been processed. Spring 1902 movement: send your new orders to me in private. No deadline is set.\n"
         "ITALY was 1 disband short, so A TUS was disbanded (civil disorder)."
     )
     assert rows[1:] == [

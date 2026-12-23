@@ -26,6 +26,10 @@ class _Repo:
     def __init__(self, state: GameState, pending: dict[str, list[str]]) -> None:
         self.state_json = state_to_dict(state)
         self.pending = pending
+        self.meta: dict[str, Any] = {}
+
+    def get_meta(self, _game_id: str) -> dict[str, Any]:
+        return self.meta
 
     def get_state_json(self, _game_id: str) -> dict[str, Any]:
         return self.state_json
@@ -112,7 +116,23 @@ def test_a_merged_pick_replaces_the_stored_order_for_that_unit() -> None:
     assert [e["order"] for e in out["orders"]] == ["F EDI H", "A LON - YOR"]
     assert out["notes"] == []
     alone = svc.order_notes("1", "ENGLAND", ["A LON - YOR"])
-    assert alone["notes"] == [{"kind": "warning", "code": "unordered", "text": "F EDI has no order, so it will hold"}]
+    assert alone["notes"] == [{"kind": "warning", "code": "unordered", "text": "F EDI has no order, so it will hold", "unit": "F EDI"}]
+
+
+def test_the_unordered_note_says_auto_processing_waits_when_nothing_else_will_process() -> None:
+    svc, repo = _service({"ENGLAND": ["A LON H"]})
+    repo.meta = {"auto_process": True, "deadline": None}
+    waits = {
+        "kind": "warning",
+        "code": "unordered",
+        "text": "F EDI has no order, and auto-processing waits until every unit has one",
+        "unit": "F EDI",
+    }
+    assert svc.order_notes("1", "ENGLAND")["notes"] == [waits]
+    repo.meta = {"auto_process": True, "deadline": object()}  # a deadline will process it
+    assert svc.order_notes("1", "ENGLAND")["notes"][0]["text"] == "F EDI has no order, so it will hold"
+    repo.meta = {"auto_process": False, "deadline": None}
+    assert svc.order_notes("1", "ENGLAND")["notes"][0]["text"] == "F EDI has no order, so it will hold"
 
 
 def test_sandbox_results_carry_notes_too() -> None:

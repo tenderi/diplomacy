@@ -1028,12 +1028,21 @@ def notify_turn_processed(
     if game_ended:
         channel_text = processed
     elif phase_type == "MOVEMENT":
-        channel_text = f"{processed} {label}: new orders are due -- send them to me in private."
+        if no_deadline is not None:
+            channel_text = f"{processed} {label}: send your new orders to me in private.{no_deadline}"
+        else:
+            channel_text = f"{processed} {label}: new orders are due -- send them to me in private."
     elif duties:
-        channel_text = (
-            f"{processed} {label}: orders are due from {', '.join(sorted(duties))}"
-            f" -- send them to me in private."
-        )
+        if no_deadline is not None:
+            channel_text = (
+                f"{processed} {label}: orders are needed from {', '.join(sorted(duties))}"
+                f" -- send them to me in private.{no_deadline}"
+            )
+        else:
+            channel_text = (
+                f"{processed} {label}: orders are due from {', '.join(sorted(duties))}"
+                f" -- send them to me in private."
+            )
     else:
         channel_text = f"{processed} {label}: nobody has anything to order."
     group_lines = [civil_disorder_line(f"{power_label(game_id, p)} was", units) for p, units in sorted(disorder.items())]
@@ -1206,7 +1215,10 @@ def turn_message(
         )
     several = len(duties) > 1
     whose = f" for {_join_names(sorted(duties))}" if several else ""
-    lines = [f"{header} {label}: your orders are due{whose}."]
+    if no_deadline is not None:
+        lines = [f"{header} {label}: send your orders{whose}.{no_deadline}"]
+    else:
+        lines = [f"{header} {label}: your orders are due{whose}."]
     for power in sorted(duties):
         duty = duties[power]
         of = f" ({power})" if several else ""

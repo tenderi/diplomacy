@@ -97,7 +97,7 @@ def test_order_notes_explain_a_draft_and_show_only_the_players_own_orders() -> N
     after = client.post(url, json={**italy, "orders": ["A VEN - TRI", "A ROM - VEN"]})
     assert after.json() == before.json()
     assert after.json()["power"] == "ITALY"
-    assert after.json()["notes"] == [{"kind": "warning", "code": "unordered", "text": "F NAP has no order, so it will hold"}]
+    assert after.json()["notes"] == [{"kind": "warning", "code": "unordered", "text": "F NAP has no order, so it will hold", "unit": "F NAP"}]
 
     # merge lays a pick over the stored orders, as the bot submits it.
     assert client.post("/games/set_orders", json={**italy, "orders": ["A VEN H", "A ROM H", "F NAP H"]}).status_code == 200

@@ -52,7 +52,7 @@ def test_the_adjustment_dm_names_the_free_home_centres() -> None:
     by_power = {power: tg for power, (_h, tg) in zip(POWERS, users)}
     head = (
         f"The turn has been processed for game {game_id} because its deadline passed."
-        " Winter 1901 adjustments: your orders are due."
+        " Winter 1901 adjustments: send your orders. No deadline is set."
     )
     dms = _dms(probe)
     assert dms[by_power["FRANCE"]] == [head + "\nYou may build 2 units (free home centres: BRE, MAR, PAR)."]
@@ -85,7 +85,7 @@ def test_builds_waived_for_want_of_orders_are_announced() -> None:
         (
             GROUP,
             f"🔔 Turn Processed - Game {game_id}\n"
-            "The turn has been processed because its deadline passed. Spring 1902 movement: new orders are due -- send them to me in private.\n"
+            "The turn has been processed because its deadline passed. Spring 1902 movement: send your new orders to me in private. No deadline is set.\n"
             "FRANCE: 2 builds were waived: no orders came in.",
         )
     ]

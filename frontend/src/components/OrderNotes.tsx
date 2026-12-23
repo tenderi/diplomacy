@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react'
 import { apiJson } from '@/api/client'
 
-export type HelperNote = { kind: 'impossible' | 'warning'; code: string; text: string }
+export type HelperNote = { kind: 'impossible' | 'warning'; code: string; text: string; unit?: string }
 export type OrderNotesView = {
   orders: { order: string; ok: boolean; notes: HelperNote[] }[]
   notes: HelperNote[]
@@ -72,7 +72,7 @@ export function OrderNotes({
   }, [gameId, power, key])
 
   const notes = helperNotes(view).map((n) => {
-    const unit = n.code === 'unordered' ? incomplete.find((u) => n.text === `${u} has no order, so it will hold`) : undefined
+    const unit = n.code === 'unordered' ? incomplete.find((u) => n.unit === u) : undefined
     return unit ? { ...n, text: `${unit} is incomplete: choose a target` } : n
   })
   // A half-filled row with no finished order sends no draft, so the server says nothing.

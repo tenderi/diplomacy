@@ -64,7 +64,7 @@ def test_a_movement_phase_names_itself(client: TestClient, monkeypatch: pytest.M
             f"The turn has been processed for game {game_id}. Send your orders for Fall 1901 movement. No deadline is set.\n"
             f"Your results for Spring 1901 movement:\nNo orders, so {held[power]} held."
         ]
-    assert posted == ["The turn has been processed. Fall 1901 movement: new orders are due -- send them to me in private."]
+    assert posted == ["The turn has been processed. Fall 1901 movement: send your new orders to me in private. No deadline is set."]
 
 
 def test_a_retreat_phase_tells_the_dislodged_their_options_and_the_rest_to_wait(
@@ -104,12 +104,12 @@ def test_a_retreat_phase_tells_the_dislodged_their_options_and_the_rest_to_wait(
     messages = _by_power(probe, users)
     results = "Your results for Fall 1901 movement:"
     assert messages["ENGLAND"] == [
-        f"{head} your orders are due.\nYour A BEL was dislodged: it may retreat to PIC, or disband. With no order it is disbanded.\n"
+        f"{head} send your orders. No deadline is set.\nYour A BEL was dislodged: it may retreat to PIC, or disband. With no order it is disbanded.\n"
         f"{results}\nA BEL (no order) was dislodged by A RUH (GERMANY).\n"
         "F EDI held (no order).\nF LON held (no order).\nA LVP held (no order)."
     ]
     assert messages["GERMANY"] == [
-        f"{head} your orders are due.\n"
+        f"{head} send your orders. No deadline is set.\n"
         "Your A BUR was dislodged: it may retreat to GAS, PIC, RUH, or disband. With no order it is disbanded.\n"
         f"{results}\nA RUH - BEL succeeded.\nA HOL S A RUH - BEL succeeded.\nA BER held (no order).\n"
         "A BUR (no order) was dislodged by A PAR (FRANCE).\nF KIE held (no order).\nA MUN held (no order)."
@@ -131,8 +131,8 @@ def test_a_retreat_phase_tells_the_dislodged_their_options_and_the_rest_to_wait(
     for power in ("FRANCE", "ITALY", "AUSTRIA", "RUSSIA", "TURKEY"):
         assert buttons[power] == [["🗺 Map"], ["🎮 Game menu"]]
     assert posted == [
-        "The turn has been processed. Fall 1901 retreats: orders are due from ENGLAND, GERMANY"
-        " -- send them to me in private."
+        "The turn has been processed. Fall 1901 retreats: orders are needed from ENGLAND, GERMANY"
+        " -- send them to me in private. No deadline is set."
     ]
 
 
@@ -262,7 +262,7 @@ def test_a_processed_turn_says_a_vacant_powers_units_held(
         f"Your results for Spring 1901 movement:\nNo orders, so F BRE, A MAR and A PAR held.\n{line}"
     ]
     assert posted == [
-        f"The turn has been processed. Fall 1901 movement: new orders are due -- send them to me in private.\n{line}"
+        f"The turn has been processed. Fall 1901 movement: send your new orders to me in private. No deadline is set.\n{line}"
     ]
 
 

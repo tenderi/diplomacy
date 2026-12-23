@@ -16,7 +16,7 @@
 
 ## Status
 
-- **Last updated:** 2026-12-23. Player-facing text fixes from the first play-through (VIA CONVOY in turn DMs, the win condition in `/rules`, the auto-process wait on the movement note, no "orders are due" without a deadline) are done; the web order helper's per-unit "will hold" note does not yet mention the auto-process wait.
+- **Last updated:** 2026-12-23. Player-facing text fixes from the first play-through (VIA CONVOY in turn DMs, the win condition in `/rules`, the auto-process wait on the movement note and the web helper's note, no "orders are due" without a deadline, a same-site adjustment replacement reported) are done.
 - **Open tracks:** ER (drop a temporary pip-audit ignore), F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
