@@ -104,7 +104,7 @@ def test_making_the_only_owing_power_a_dummy_processes_the_phase(
     # The change first, then the turn it caused.
     assert probe.by_recipient()[tgs["ENGLAND"]] == [
         f"GERMANY in game {game_id} is now played by civil disorder.",
-        f"The turn has been processed for game {game_id}. Orders are due for Spring 1902 movement.",
+        f"The turn has been processed for game {game_id}. Send your orders for Spring 1902 movement. No deadline is set.",
     ]
     assert posted == [
         "The turn has been processed. Spring 1902 movement: new orders are due -- send them to me in private.",

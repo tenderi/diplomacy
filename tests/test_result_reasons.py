@@ -108,7 +108,7 @@ def test_a_convoy_broken_by_a_dislodged_fleet_names_the_fleet() -> None:
         {"ENGLAND": ["A LON - NWY VIA", "F NTH C A LON - NWY"], "GERMANY": ["F SKA - NTH", "F HEL S F SKA - NTH"]},
     )
     assert _outcomes(res)["ENGLAND"] == [
-        "A LON - NWY VIA failed: the convoy was broken when F NTH was dislodged.",
+        "A LON - NWY VIA CONVOY failed: the convoy was broken when F NTH was dislodged.",
         "F NTH C A LON - NWY failed; dislodged by F SKA (GERMANY).",
     ]
     assert _reasons(res) == {"A LON - NWY VIA": "F NTH was dislodged"}
@@ -138,13 +138,13 @@ def test_a_dislodged_fleet_off_the_route_is_not_blamed() -> None:
             "FRANCE": ["F BRE - MAO", "F GAS S F BRE - MAO"],
         },
     )
-    assert "A LON - NWY VIA failed: no convoy route." in _outcomes(res)["ENGLAND"]
+    assert "A LON - NWY VIA CONVOY failed: no convoy route." in _outcomes(res)["ENGLAND"]
     assert _reasons(res) == {}
 
 
 def test_a_convoy_with_no_fleet_ordered_keeps_no_convoy_route() -> None:
     res = _resolve({"A LON": "ENGLAND", "F NTH": "ENGLAND"}, {"ENGLAND": ["A LON - NWY VIA", "F NTH H"]})
-    assert "A LON - NWY VIA failed: no convoy route." in _outcomes(res)["ENGLAND"]
+    assert "A LON - NWY VIA CONVOY failed: no convoy route." in _outcomes(res)["ENGLAND"]
     assert _reasons(res) == {}
 
 

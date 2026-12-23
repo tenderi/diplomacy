@@ -198,8 +198,8 @@ def test_the_last_unseated_power_made_a_dummy_starts_the_game_with_one_dm_per_pl
         resp = client.post(f"/games/{game_id}/dummies", json={"power": "TURKEY", "dummy": True}, headers=creator)
         assert resp.status_code == 200, resp.text
     assert _start_dms(probe) == {
-        a: [f"Game {game_id} has started! You play ENGLAND. It is Spring 1901 movement: orders are due."],
-        b: [f"Game {game_id} has started! You play FRANCE. It is Spring 1901 movement: orders are due."],
+        a: [f"Game {game_id} has started! You play ENGLAND. It is Spring 1901 movement: send your orders. No deadline is set."],
+        b: [f"Game {game_id} has started! You play FRANCE. It is Spring 1901 movement: send your orders. No deadline is set."],
     }
     buttons = [r["payload"]["buttons"] for r in probe.rows() if "has started!" in r["message"]]
     assert all(btns[0][0]["callback_data"] == f"g|{game_id}|all|n" for btns in buttons)

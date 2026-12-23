@@ -2419,6 +2419,8 @@ def _outcome_line(r: dict[str, Any], results: list[dict[str, Any]]) -> Optional[
         return f"{text.removeprefix('BUILD ')} was built."
     if kind == "WAIVE":
         return None
+    if text.endswith(" VIA"):  # the engine's canonical convoyed move; players are taught "VIA CONVOY"
+        text += " CONVOY"
     gloss = {
         "OK": "succeeded",
         "BOUNCE": "bounced",

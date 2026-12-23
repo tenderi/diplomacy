@@ -61,7 +61,7 @@ def test_a_movement_phase_names_itself(client: TestClient, monkeypatch: pytest.M
     }
     for power in REQUIRED_POWERS[1:]:
         assert messages[power] == [
-            f"The turn has been processed for game {game_id}. Orders are due for Fall 1901 movement.\n"
+            f"The turn has been processed for game {game_id}. Send your orders for Fall 1901 movement. No deadline is set.\n"
             f"Your results for Spring 1901 movement:\nNo orders, so {held[power]} held."
         ]
     assert posted == ["The turn has been processed. Fall 1901 movement: new orders are due -- send them to me in private."]
@@ -258,7 +258,7 @@ def test_a_processed_turn_says_a_vacant_powers_units_held(
     line = "ITALY's seat is vacant: its units held."
     messages = _by_power(probe, users)
     assert messages["FRANCE"] == [
-        f"The turn has been processed for game {game_id}. Orders are due for Fall 1901 movement.\n"
+        f"The turn has been processed for game {game_id}. Send your orders for Fall 1901 movement. No deadline is set.\n"
         f"Your results for Spring 1901 movement:\nNo orders, so F BRE, A MAR and A PAR held.\n{line}"
     ]
     assert posted == [
@@ -282,7 +282,7 @@ def test_a_power_that_ordered_before_quitting_is_not_said_to_have_held(
     with OutboxProbe() as probe:
         assert client.post(f"/games/{game_id}/process_turn", headers=users[0][0]).status_code == 200
     assert _by_power(probe, users)["FRANCE"] == [
-        f"The turn has been processed for game {game_id}. Orders are due for Fall 1901 movement.\n"
+        f"The turn has been processed for game {game_id}. Send your orders for Fall 1901 movement. No deadline is set.\n"
         "Your results for Spring 1901 movement:\nNo orders, so F BRE, A MAR and A PAR held."
     ]
 

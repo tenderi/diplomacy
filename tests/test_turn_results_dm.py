@@ -99,11 +99,11 @@ def test_movement_then_retreat_results(client: TestClient, monkeypatch: pytest.M
     _order(client, game_id, tg, "AUSTRIA", ["F TRI R ALB"])
     messages, posted = _process(client, game_id, users, monkeypatch)
     assert messages["AUSTRIA"] == [
-        f"The turn has been processed for game {game_id}. Orders are due for Fall 1901 movement.\n"
+        f"The turn has been processed for game {game_id}. Send your orders for Fall 1901 movement. No deadline is set.\n"
         "Your results for Spring 1901 retreats:\nF TRI retreated to ALB."
     ]
     # Nobody else had a unit in the retreat phase: their DM is unchanged.
-    assert messages["FRANCE"] == [f"The turn has been processed for game {game_id}. Orders are due for Fall 1901 movement."]
+    assert messages["FRANCE"] == [f"The turn has been processed for game {game_id}. Send your orders for Fall 1901 movement. No deadline is set."]
     assert posted == ["The turn has been processed. Fall 1901 movement: new orders are due -- send them to me in private."]
 
 
@@ -142,7 +142,7 @@ def test_fall_centres_then_adjustment_results(client: TestClient, monkeypatch: p
     _order(client, game_id, tg, "FRANCE", ["BUILD A PAR", "BUILD F BRE", "WAIVE"])
     _order(client, game_id, tg, "GERMANY", ["D A SIL"])
     messages, posted = _process(client, game_id, users, monkeypatch)
-    head = f"The turn has been processed for game {game_id}. Orders are due for Spring 1902 movement."
+    head = f"The turn has been processed for game {game_id}. Send your orders for Spring 1902 movement. No deadline is set."
     assert messages["FRANCE"] == [
         f"{head}\nYour results for Winter 1901 adjustments:\nA PAR was built.\nF BRE was built.\n1 build was waived."
     ]

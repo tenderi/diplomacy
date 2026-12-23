@@ -100,7 +100,7 @@ def test_a_folded_adjustment_hands_the_line_to_the_next_phase_dm() -> None:
     head = f"The turn has been processed for game {game_id} because its deadline passed."
     dms = _dms(probe)
     assert dms[by_power["ITALY"]] == [
-        f"{head} Orders are due for Spring 1902 movement."
+        f"{head} Send your orders for Spring 1902 movement. No deadline is set."
         + _RESULTS
         + "\nYour 1 build is waived: no free home supply centre."
         + _NOT_ORDERED

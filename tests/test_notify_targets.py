@@ -79,12 +79,12 @@ def test_a_power_eliminated_by_the_turn_is_announced_once_and_a_conceded_one_get
     assert dms[by_power["TURKEY"]] == [f"{head}\n{out}\n{idle}"]
     results = "Your results for Fall 1901 movement:"
     assert dms[by_power["FRANCE"]] == [
-        f"{head} Orders are due for Spring 1902 movement.\n{results}\n"
+        f"{head} Send your orders for Spring 1902 movement. No deadline is set.\n{results}\n"
         f"A TUS - ROM succeeded.\nA PAR held (no order).\nCentres: +ROM (now 2).\n{out}\n{idle}"
     ]
     for power, unit in (("ENGLAND", "A LON"), ("GERMANY", "A BER"), ("RUSSIA", "A MOS"), ("AUSTRIA", "A VIE")):
         assert dms[by_power[power]] == [
-            f"{head} Orders are due for Spring 1902 movement.\n{results}\n{unit} held (no order).\n{out}\n{idle_for(power)}"
+            f"{head} Send your orders for Spring 1902 movement. No deadline is set.\n{results}\n{unit} held (no order).\n{out}\n{idle_for(power)}"
         ]
     assert len(dms) == 7
     group = [r["message"] for r in probe.rows() if r["kind"] == "channel_text"]
@@ -148,7 +148,7 @@ def test_a_failed_elimination_read_still_sends_every_turn_dm(monkeypatch: pytest
 
     assert _dms(probe) == {
         tg: [
-            f"{head} Orders are due for Fall 1901 movement.\n"
+            f"{head} Send your orders for Fall 1901 movement. No deadline is set.\n"
             f"Your results for Spring 1901 movement:\nNo orders, so {held[power]} held.\n"
             + _names_line([n for n in sorted(held) if n != power])
         ]

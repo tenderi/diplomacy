@@ -197,5 +197,5 @@ def test_a_creator_who_fills_the_table_with_dummies_gets_one_dm(client: BotTestC
         created = _create(client, tg, power="france", dummy_powers=dummies)
     game_id = str(created["game_id"])
     assert probe.by_recipient()[tg] == [
-        f"Game {game_id} has started! You play FRANCE. It is Spring 1901 movement: orders are due."
+        f"Game {game_id} has started! You play FRANCE. It is Spring 1901 movement: send your orders. No deadline is set."
     ]
