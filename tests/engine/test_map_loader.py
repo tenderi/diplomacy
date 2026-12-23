@@ -208,3 +208,18 @@ def test_impassable_switzerland_has_no_alias(m):
 def test_split_coast_aliases_map_to_base(m):
     assert m.aliases["bul/ec"] == "BUL"
     assert m.aliases["bul/sc"] == "BUL"
+
+
+def test_coast_aliases_come_from_the_map_lines(m):
+    # `Bulgaria (east coast) = bul/ec ... bul/nc ...`: every coast spelling on a
+    # coast-qualified line names that line's coast, both bracket forms folded
+    # to `name/xx`.
+    assert m.coast_aliases["bul/nc"] == Location("BUL", "EC")
+    assert m.coast_aliases["bulgaria/nc"] == Location("BUL", "EC")
+    assert m.coast_aliases["bul/ec"] == Location("BUL", "EC")
+    assert m.coast_aliases["bulgaria/sc"] == Location("BUL", "SC")
+    assert m.coast_aliases["stpetersburg/nc"] == Location("STP", "NC")
+    assert "bul(nc)" not in m.coast_aliases
+    assert {loc for loc in m.coast_aliases.values()} == {
+        loc for p in sorted(m.provinces) for loc in m.fleet_locations(p) if loc.coast
+    }

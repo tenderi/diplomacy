@@ -535,3 +535,62 @@ class TestUnknownCoast:
             "FRANCE", Location("MAO"), Location("SPA", "NC")
         )
 
+
+
+class TestCoastAliases:
+    """The `.map` file's coast spellings parse: some boards call Bulgaria's east
+    coast the north coast, so ``maps/standard.map`` lists ``bul/nc`` and friends
+    on the east-coast line. The parser used to split the coast off and refuse
+    ``NC`` as not a coast of BUL."""
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("F CON - BUL/NC", Move("TURKEY", Location("CON"), Location("BUL", "EC"))),
+            ("F CON - BUL(NC)", Move("TURKEY", Location("CON"), Location("BUL", "EC"))),
+            ("F CON - BULGARIA/NC", Move("TURKEY", Location("CON"), Location("BUL", "EC"))),
+            ("f con - bulgaria(nc)", Move("TURKEY", Location("CON"), Location("BUL", "EC"))),
+            ("F CON - BULG/NC", Move("TURKEY", Location("CON"), Location("BUL", "EC"))),
+            ("F AEG - BULGARIA/SC", Move("TURKEY", Location("AEG"), Location("BUL", "SC"))),
+            ("F NAO - SPAIN(NC)", Move("TURKEY", Location("NAO"), Location("SPA", "NC"))),
+            ("F BUL/NC H", Hold("TURKEY", Location("BUL", "EC"))),
+            ("F BUL/NC - BLA", Move("TURKEY", Location("BUL", "EC"), Location("BLA"))),
+            ("F BUL(NC) R RUM", Retreat("TURKEY", Location("BUL", "EC"), Location("RUM"))),
+            ("F BLA R BUL/NC", Retreat("TURKEY", Location("BLA"), Location("BUL", "EC"))),
+            ("D F BUL/NC", Disband("TURKEY", Location("BUL", "EC"))),
+            ("BUILD F BUL/NC", Build("TURKEY", Location("BUL", "EC"), UnitKind.FLEET)),
+            ("F BLA S F BUL/NC", SupportHold("TURKEY", Location("BLA"), Location("BUL", "EC"))),
+            (
+                "F BLA S F CON - BUL/NC",
+                SupportMove("TURKEY", Location("BLA"), Location("CON"), Location("BUL", "EC")),
+            ),
+            # An army ignores the coast, as for any coast the province has.
+            ("A SER - BUL/NC", Move("TURKEY", Location("SER"), Location("BUL"))),
+            ("A SER - BULGARIA(NC)", Move("TURKEY", Location("SER"), Location("BUL"))),
+            ("A BUL/NC H", Hold("TURKEY", Location("BUL"))),
+            (
+                "A GRE S A SER - BUL/NC",
+                SupportMove("TURKEY", Location("GRE"), Location("SER"), Location("BUL")),
+            ),
+        ],
+    )
+    def test_map_coast_spellings_resolve(self, m, text, expected):
+        order = parse_order(text, power="TURKEY", map=m)
+        assert order == expected
+        # Equality compares the coast too, but say it outright.
+        assert format_order(order) == format_order(expected)
+
+    @pytest.mark.parametrize(
+        ("text", "message"),
+        [
+            # Only the map's spellings alias: a coast it lists nowhere is still a typo.
+            ("F CON - BUL/WC", "WC is not a coast of BUL (BUL/EC or BUL/SC)"),
+            ("F GOL - SPA/EC", "EC is not a coast of SPA (SPA/NC or SPA/SC)"),
+            ("A SER - BULGARIA/WC", "unknown province: 'BULGARIA'"),
+            ("F BRE/NC H", "NC is not a coast of BRE (BRE has no coasts)"),
+        ],
+    )
+    def test_coasts_the_map_does_not_list_are_still_refused(self, m, text, message):
+        with pytest.raises(OrderParseError) as exc:
+            parse_order(text, power="TURKEY", map=m)
+        assert str(exc.value) == message

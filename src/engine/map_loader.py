@@ -67,6 +67,20 @@ def _split_token(token: str) -> tuple[str, Optional[str]]:
     return token.upper(), None
 
 
+_ALIAS_COAST_RE = re.compile(r"^([^/()]+)(?:/(\w+)|\((\w+)\))$")
+
+
+def _split_alias_spelling(spelling: str) -> tuple[str, Optional[str]]:
+    """Split an alias spelling ``bul/nc`` or ``bul(nc)`` into ``("BUL", "NC")``.
+
+    A spelling with no coast (``bulgaria``) returns ``("BULGARIA", None)``.
+    """
+    match = _ALIAS_COAST_RE.match(spelling)
+    if not match:
+        return spelling.upper(), None
+    return match.group(1).upper(), (match.group(2) or match.group(3)).upper()
+
+
 @dataclass(frozen=True)
 class _RawEntry:
     """One parsed ``ABUTS`` line, before adjacency graphs are built."""
@@ -100,6 +114,9 @@ class MapData:
     initial_ownership: dict[str, str]  # home SC province → owning power
     start_year: int
     start_season: Season
+    # Every coast-qualified alias spelling, as lower-case "name/xx", → the fleet
+    # location it names: "bulgaria/nc" → BUL/EC, "spa/sc" → SPA/SC.
+    coast_aliases: dict[str, Location] = field(default_factory=dict)
     _army_adj: dict[str, frozenset[str]] = field(default_factory=dict)
     _fleet_adj: dict[Location, frozenset[Location]] = field(default_factory=dict)
     _split_coasts: dict[str, tuple[str, ...]] = field(default_factory=dict)
@@ -232,19 +249,27 @@ def load_map(path: str | Path) -> MapData:
     # provinces (Switzerland) resolve to nothing and are dropped.
     aliases: dict[str, str] = {}
     display_names: dict[str, str] = {}
+    coast_aliases: dict[str, Location] = {}
     for lhs, spellings in alias_groups:
         canonical: Optional[str] = None
-        canonical_is_bare = False
+        canonical_coast: Optional[str] = None
         for spelling in spellings:
-            base, coast = _split_token(spelling)
+            base, coast = _split_alias_spelling(spelling)
             if base in defined:
                 canonical = base
-                canonical_is_bare = coast is None
+                canonical_coast = coast
                 break
         if canonical is None:
             continue
+        canonical_is_bare = canonical_coast is None
         for spelling in spellings:
             aliases[spelling.lower()] = canonical
+            # A coast-qualified group ("Bulgaria (east coast) = bul/ec ...
+            # bul/nc ...") names one coast, whatever coast a spelling in it
+            # writes (some boards call BUL/EC the north coast).
+            name, coast = _split_alias_spelling(spelling)
+            if canonical_coast is not None and coast is not None:
+                coast_aliases[f"{name}/{coast}".lower()] = Location(canonical, canonical_coast)
         # Display name: take it only from the *bare* province line. Split-coast
         # provinces have three lines each -- "Bulgaria (east coast)",
         # "Bulgaria (south coast)", "Bulgaria" -- and all three resolve to BUL,
@@ -311,6 +336,7 @@ def load_map(path: str | Path) -> MapData:
         home_centers=home_centers,
         aliases=aliases,
         display_names=display_names,
+        coast_aliases=coast_aliases,
         starting_units=frozenset(starting_units),
         initial_ownership=dict(initial_ownership),
         start_year=start_year,
