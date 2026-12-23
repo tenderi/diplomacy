@@ -346,8 +346,10 @@ class TestGeneralMalformed:
         with pytest.raises(OrderParseError, match=message):
             parse_order(text, power="ENGLAND", map=m)
 
-    def test_a_coast_on_a_single_coast_province_is_dropped(self, m):
-        assert parse_order("F BRE/NC - MAO", power="FRANCE", map=m) == Move("FRANCE", Location("BRE"), Location("MAO"))
+    def test_a_coast_on_a_single_coast_province_is_refused(self, m):
+        with pytest.raises(OrderParseError) as exc:
+            parse_order("F BRE/NC - MAO", power="FRANCE", map=m)
+        assert str(exc.value) == "NC is not a coast of BRE (BRE has no coasts)"
 
 
 # ---------------------------------------------------------------------------
@@ -469,6 +471,16 @@ class TestUnknownCoast:
             ("F AEG R BUL/XX", "TURKEY", "XX is not a coast of BUL (BUL/EC or BUL/SC)"),
             ("F WES S F MAO - SPA/XX", "FRANCE", "XX is not a coast of SPA (SPA/NC or SPA/SC)"),
             ("F LYO S F SPA/XX", "FRANCE", "XX is not a coast of SPA (SPA/NC or SPA/SC)"),
+            # A fleet is refused any coast on a province with none.
+            ("F MAO - BRE/XX", "FRANCE", "XX is not a coast of BRE (BRE has no coasts)"),
+            ("F BRE/NC H", "FRANCE", "NC is not a coast of BRE (BRE has no coasts)"),
+            ("F BRE(NC) - MAO", "FRANCE", "NC is not a coast of BRE (BRE has no coasts)"),
+            ("F NTH - NWY/SC", "ENGLAND", "SC is not a coast of NWY (NWY has no coasts)"),
+            ("F AEG R CON/NC", "TURKEY", "NC is not a coast of CON (CON has no coasts)"),
+            ("D F KIE/EC", "GERMANY", "EC is not a coast of KIE (KIE has no coasts)"),
+            ("BUILD F BRE/NC", "FRANCE", "NC is not a coast of BRE (BRE has no coasts)"),
+            ("F ENG S F BRE/NC", "FRANCE", "NC is not a coast of BRE (BRE has no coasts)"),
+            ("F ENG S F MAO - BRE/NC", "FRANCE", "NC is not a coast of BRE (BRE has no coasts)"),
             # An army is refused a coast its province lacks, wherever it is
             # named: its own location, a move, a retreat, a supported or a
             # convoyed army.
@@ -523,7 +535,3 @@ class TestUnknownCoast:
             "FRANCE", Location("MAO"), Location("SPA", "NC")
         )
 
-    def test_single_coast_province_still_drops_it(self, m):
-        assert parse_order("F MAO - BRE/XX", power="FRANCE", map=m) == Move(
-            "FRANCE", Location("MAO"), Location("BRE")
-        )

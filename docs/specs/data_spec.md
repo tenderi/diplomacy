@@ -72,10 +72,10 @@ retreat-phase: `Retreat`, `Disband`; adjustment-phase: `Build`, `Disband` (share
 All `Location`-typed fields, not strings — there is no separate "target province name"
 field to keep in sync with a `Location`. A support-to-hold may end in a hold word (`H`,
 `HOLD`, `HOLDS`); `F BRE S A PAR H` parses to the same order as `F BRE S A PAR`. A coast
-is written `PROV/XX` or `PROV(XX)`; on a fleet at or into a split-coast province it must
-be one of that province's coasts, or the order is a parse error (`parse error: XX is not a
-coast of SPA (SPA/NC or SPA/SC)`), and a fleet's coast on a single-coast province is
-dropped. An army ignores a coast its province has (`A GAS - SPA/NC` is `A GAS - SPA`, DATC
+is written `PROV/XX` or `PROV(XX)`; on a fleet it must be one of the province's coasts,
+or the order is a parse error (`parse error: XX is not a coast of SPA (SPA/NC or SPA/SC)`;
+on a province with no coasts, `F BRE/NC H` is `parse error: NC is not a coast of BRE (BRE
+has no coasts)`). An army ignores a coast its province has (`A GAS - SPA/NC` is `A GAS - SPA`, DATC
 6.B.12's preferred outcome) but is refused one it lacks, wherever the army is named (its
 own location, a move or retreat destination, a supported or convoyed army):
 `A RUM - SER/SC` is `parse error: SC is not a coast of SER (SER has no coasts)`, and

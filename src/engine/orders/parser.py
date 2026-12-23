@@ -16,9 +16,9 @@ Design notes:
   separate alias table in this module.
 - Coasts are recognised in both ``PROV/XX`` and ``PROV(XX)`` spellings. An
   army ignores a coast the province has (DATC 6.B.12: ``A GAS - SPA/NC``) but
-  is refused one it lacks (``A RUM - SER/SC``, ``A SPA/XX H``); a fleet's coast
-  on a single-coast province is dropped. A fleet coast the split-coast
-  province does not have (``SPA/XX``, ``SPA/EC``) is an ``OrderParseError``. A fleet order naming a
+  is refused one it lacks (``A RUM - SER/SC``, ``A SPA/XX H``). A fleet coast
+  the province does not have (``SPA/XX``, ``SPA/EC``, ``BRE/NC``) is an
+  ``OrderParseError``. A fleet order naming a
   split-coast province with no
   coast parses; ``orders/validation.py`` infers the coast when only one is
   reachable and refuses the order as ambiguous when two are.
@@ -172,13 +172,10 @@ def _parse_location(token: str, map: MapData, *, fleet: bool) -> Location:
             # for a fleet: ``A RUM - SER/SC``, ``A SPA/XX H``.
             _refuse_unknown_coast(canonical, coast, map)
             coast = None
-        elif not map.is_split_coast(canonical):
-            # A coast on a single-coast province is meaningless; drop it.
-            coast = None
         else:
-            # ``SPA/XX`` or ``SPA/EC`` names no coast the province has: a typo,
-            # refused here rather than handed to ``Location`` (which raises a
-            # bare ValueError on anything but NC/SC/EC/WC).
+            # ``SPA/XX``, ``SPA/EC`` or ``BRE/NC`` names no coast the province
+            # has: a typo, refused here rather than handed to ``Location``
+            # (which raises a bare ValueError on anything but NC/SC/EC/WC).
             _refuse_unknown_coast(canonical, coast, map)
         # Otherwise keep the coast as written. Whether it is reachable is decided
         # by validation (one legality path).
