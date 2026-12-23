@@ -74,7 +74,7 @@ def test_an_unbuildable_power_is_told_while_another_power_still_owes_builds() ->
         "\nYour 1 build is waived: no free home supply centre." + _TAIL
     ]
     assert dms[by_power["ENGLAND"]] == [
-        f"{head} your orders are due.\nYou may build 1 unit (free home centres: LVP).\n"
+        f"{head} send your orders. No deadline is set.\nYou may build 1 unit (free home centres: LVP).\n"
         "Your results for Fall 1901 movement:\nNo orders, so F EDI and A LON held." + _NOT_ORDERED_ENGLAND
     ]
 

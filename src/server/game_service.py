@@ -15,7 +15,7 @@ import random
 from collections import Counter
 from dataclasses import replace
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 
 from persistence.game_repo import PhaseInputsChangedError, StaleGameError
 from engine.adjudicator.retreats import compute_retreat_options
@@ -237,6 +237,8 @@ class GameService:
 
         # The stored orders ``_make_room`` pushed out, filled in by ``store``.
         dropped: list[str] = []
+        # The stored adjustment orders a new one for the same site or unit replaced.
+        swapped: list[tuple[str, str]] = []  # (new order, old order)
         # The stored orders a fully refused replacement left in place.
         kept_orders: list[str] = []
         # With ``keep_stored``: how many of ``accepted`` fit beside the stored
@@ -245,6 +247,7 @@ class GameService:
 
         def store(pending: dict[str, list[str]]) -> dict[str, list[str]]:
             dropped.clear()
+            swapped.clear()
             kept_orders.clear()
             fit.clear()
             new_orders = accepted
@@ -260,6 +263,13 @@ class GameService:
                     key = _order_key(parsed)
                     if key is None or key not in accepted_keys:
                         kept.append(existing)
+                    elif adjusting and existing not in accepted:
+                        new = next(
+                            (a for a in accepted if (p := self._parse_stored(a, power)) is not None and _order_key(p) == key),
+                            None,
+                        )
+                        if new is not None:
+                            swapped.append((new, existing))
                 if adjusting and keep_stored:
                     room = max(slots - len(kept), 0)
                     fit.extend((room, len(kept)))
@@ -280,7 +290,9 @@ class GameService:
         # One locked read-modify-write, and only if the phase these orders were
         # validated against is still the live one (StaleGameError otherwise).
         stored = self._repo.modify_pending_orders(game_id, store, expected_phase_code=state.phase_name)
-        self._attach_notes(state, power, results, stored.get(power, []))
+        self._attach_notes(
+            state, power, results, stored.get(power, []), self._waits_for_every_unit(game_id)
+        )
         if not merge and not accepted and kept_orders:
             # Nothing in the replacement was accepted, so the stored orders were
             # left alone; no accepted result exists to carry the news, so the
@@ -291,8 +303,9 @@ class GameService:
             )
         elif merge and fit:
             _refuse_surplus(results, len(accepted), fit[0], fit[1], state, power, slots)
+            _report_replaced(results, [], state, power, slots, swapped)
         elif merge:
-            _report_replaced(results, dropped, state, power, slots)
+            _report_replaced(results, dropped, state, power, slots, swapped)
         return results
 
     def _check_orders(
@@ -411,7 +424,12 @@ class GameService:
         return results, accepted, accepted_keys
 
     def _attach_notes(
-        self, state: GameState, power: str, results: list[dict[str, Any]], own: list[str]
+        self,
+        state: GameState,
+        power: str,
+        results: list[dict[str, Any]],
+        own: list[str],
+        waits_for_units: bool = False,
     ) -> None:
         """Give each result its helper ``notes`` (``server.order_notes``), computed
         against ``own`` -- the power's whole stored order set after this write --
@@ -421,7 +439,7 @@ class GameService:
         that could carry it, or says none can); one the player's own convoy
         orders already carry has none."""
         refused = [r["order"] for r in results if not r["ok"]]
-        helper = order_notes(self._map, state, power, [*own, *refused])
+        helper = order_notes(self._map, state, power, [*own, *refused], waits_for_units=waits_for_units)
         by_order: dict[str, list[dict[str, str]]] = {}
         for entry in helper["orders"]:
             by_order.setdefault(entry["order"], entry["notes"])
@@ -469,7 +487,13 @@ class GameService:
             own = kept + list(orders)
         else:
             own = list(orders)
-        return order_notes(self._map, game.state, power, own)
+        return order_notes(self._map, game.state, power, own, waits_for_units=self._waits_for_every_unit(game_id))
+
+    def _waits_for_every_unit(self, game_id: str) -> bool:
+        """Auto-process is on and no deadline would process the turn anyway, so
+        it waits for an explicit order for every unit (``_orders_complete``)."""
+        meta = self._repo.get_meta(game_id) or {}
+        return bool(meta.get("auto_process")) and meta.get("deadline") is None
 
     def _make_room(self, kept: list[str], n_new: int, slots: int, power: str) -> tuple[list[str], list[str]]:
         """Trim a power's stored adjustment orders so that, with ``n_new`` new
@@ -2054,7 +2078,12 @@ def _refuse_surplus(
 
 
 def _report_replaced(
-    results: list[dict[str, Any]], dropped: list[str], state: GameState, power: str, slots: int
+    results: list[dict[str, Any]],
+    dropped: list[str],
+    state: GameState,
+    power: str,
+    slots: int,
+    swapped: Sequence[tuple[str, str]] = (),
 ) -> None:
     """Tell the player which stored adjustment orders the new ones pushed out.
 
@@ -2065,9 +2094,20 @@ def _report_replaced(
     form) and ``note`` (``"replaced BUILD F BRE (you may build 1)"``); the
     dropped orders go to the accepted new orders in order, any surplus to the
     last. Results that displaced nothing are left as they were.
+
+    ``swapped`` holds ``(new stored order, old stored order)`` for each stored
+    order a new one for the same build site or unit replaced (``BUILD F NAP`` over
+    ``BUILD A NAP``): that result names it in ``replaced`` first.
     """
     accepted = [r for r in results if r["ok"] and "superseded_by" not in r]
-    if not dropped or not accepted:
+    if not accepted:
+        return
+    for new, old in swapped:
+        for r in accepted:
+            if r.get("stored") == new:
+                r.setdefault("replaced", []).append(old)
+                break
+    if not dropped and not swapped:
         return
     for i, old in enumerate(dropped):
         accepted[min(i, len(accepted) - 1)].setdefault("replaced", []).append(old)

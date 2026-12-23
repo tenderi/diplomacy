@@ -107,7 +107,7 @@ def test_making_the_only_owing_power_a_dummy_processes_the_phase(
         f"The turn has been processed for game {game_id}. Send your orders for Spring 1902 movement. No deadline is set.",
     ]
     assert posted == [
-        "The turn has been processed. Spring 1902 movement: new orders are due -- send them to me in private.",
+        "The turn has been processed. Spring 1902 movement: send your new orders to me in private. No deadline is set.",
     ]
 
 

@@ -623,7 +623,10 @@ form kept for an accepted order (`F SPA R POR` -> `F SPA/SC R POR`; `null` when 
 bot echoes it in place of the typed text, and `replaced` lists the stored orders that
 accepted order pushed out (stored form, oldest first; `[]` when none) and `note` says so
 (`replaced BUILD F BRE (you may build 1)`, or `you must disband N` for disbands; `null`
-when nothing was replaced). The pushed-out orders go to the submission's accepted orders
+when nothing was replaced). In an adjustment phase a merged order for the same build
+site or unit as a stored one (`BUILD F NAP` over `BUILD A NAP`) replaces it and says so
+the same way (`replaced BUILD A NAP (you may build 1)`); the identical order again says
+nothing. The pushed-out orders go to the submission's accepted orders
 in turn. The bot appends the note to the order's line
 (`✅ BUILD A PAR replaced BUILD F BRE (you may build 1)`), in the immediate reply and in
 the delivery DM of a queued submission; the interactive pick adds
@@ -701,7 +704,10 @@ gives them: `order_notes(map, state, power, orders)` takes the board and the pow
   `same_destination` (two own units into one province; it names the support that would
   take the province instead, `F BLA S A GAL - RUM`, when this unit could legally give it), `own_unit_support` (a support
   for an attack on the player's own unit, DATC 6.D.10). Set notes: `unordered` (a unit
-  with no order holds; a dislodged one is disbanded), `builds_left`, `disbands_left`.
+  with no order holds; a dislodged one is disbanded; it carries `unit`, the unit's label
+  (`A PAR`). In a movement phase of an `auto_process` game with no deadline, nothing
+  processes the turn until every unit has an order, so the text says "A PAR has no order,
+  and auto-processing waits until every unit has one" instead of "...so it will hold"), `builds_left`, `disbands_left`.
 
 **Nothing may reveal another power's pending orders**: the function has no input for
 them, and `GameService.order_notes` reads only the requesting power's stored orders. A

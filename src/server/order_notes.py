@@ -68,7 +68,7 @@ def own_unit_support_note(kind: str, location: Location) -> str:
 
 
 def order_notes(
-    map: MapData, state: GameState, power: str, orders: Sequence[str]
+    map: MapData, state: GameState, power: str, orders: Sequence[str], *, waits_for_units: bool = False
 ) -> dict[str, Any]:
     """Helper notes for ``power``'s own ``orders`` in the current phase.
 
@@ -86,7 +86,10 @@ def order_notes(
     whether the order passes validation (an order that does not parse has
     ``ok`` false and no notes -- its parse error says enough). ``notes`` at the
     top level is about the set as a whole (units left without an order, builds
-    or disbands not yet given).
+    or disbands not yet given). A movement phase's note for a unit with no order
+    carries that unit as ``unit`` (``"A PAR"``); with ``waits_for_units`` (auto-process
+    on and no deadline: nothing processes the turn until every unit is ordered)
+    it says so instead of promising a hold.
     """
     power = power.upper()
     if state.status is GameStatus.COMPLETED:
@@ -116,7 +119,7 @@ def order_notes(
             else:
                 own[key] = order
 
-    ctx = _Context(map, state, power, kinds, own)
+    ctx = _Context(map, state, power, kinds, own, waits_for_units)
     entries = []
     for raw, order, ok in parsed:
         notes: list[dict[str, str]] = []
@@ -210,7 +213,9 @@ class _Context:
         power: str,
         kinds: dict[str, str],
         own: dict[str, Order],
+        waits_for_units: bool = False,
     ) -> None:
+        self.waits_for_units = waits_for_units
         self.map = map
         self.state = state
         self.power = power
@@ -612,10 +617,17 @@ class _Context:
             return None
         return unit, self.own.get(province) or Hold(self.power, unit.location)
 
+    def _doing_nothing(self) -> str:
+        """What a unit with no order will do, as the end of a sentence: it holds, unless
+        auto-processing waits for an explicit order for every unit."""
+        if self.waits_for_units:
+            return "has no order, and auto-processing waits until every unit has one"
+        return "has no order, so it will hold"
+
     def _doing(self, unit: Unit, theirs: Order) -> str:
         """What the player's own ``unit`` is ordered to do, as the end of a sentence."""
         if unit.province not in self.own:
-            return "has no order, so it will hold"
+            return self._doing_nothing()
         if isinstance(theirs, Hold):
             return "is ordered to hold"
         if isinstance(theirs, Move):
@@ -697,8 +709,9 @@ class _Context:
     def set_notes(self, waives: int) -> list[dict[str, str]]:
         phase = self.state.phase_type
         if phase is PhaseType.MOVEMENT:
+            fate = self._doing_nothing()
             return [
-                _note(WARNING, "unordered", f"{self.label(u)} has no order, so it will hold")
+                {**_note(WARNING, "unordered", f"{self.label(u)} {fate}"), "unit": self.label(u)}
                 for u in sorted(self.state.units_of(self.power), key=lambda u: u.province)
                 if u.province not in self.own
             ]

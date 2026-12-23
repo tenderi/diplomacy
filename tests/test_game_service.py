@@ -904,6 +904,29 @@ class TestMergedAdjustmentOrders:
         service.restore_snapshot(gid, state_to_dict(state), phase_code="W1901A")
         return gid
 
+    def test_a_build_sent_over_another_for_the_same_site_says_it_replaced_it(self, service):
+        """BUILD F KIE over a stored BUILD A KIE came back with ``replaced: []`` and no
+        note: the player was not told the earlier build was dropped."""
+        gid = self._germany_one_build(service)
+        assert service.submit_orders(gid, "GERMANY", ["BUILD A KIE"], merge=True)[0].get("replaced") is None
+        result = service.submit_orders(gid, "GERMANY", ["BUILD F KIE"], merge=True)[0]
+        assert result["ok"] is True
+        assert result["replaced"] == ["BUILD A KIE"]
+        assert result["note"] == "replaced BUILD A KIE (you may build 1)"
+        assert service.pending_orders_view(gid)["GERMANY"] == ["BUILD F KIE"]
+        # The same order again changes nothing and says nothing.
+        again = service.submit_orders(gid, "GERMANY", ["BUILD F KIE"], merge=True)[0]
+        assert "replaced" not in again and "note" not in again
+
+    def test_a_kept_stored_build_replaced_at_the_same_site_is_reported_too(self, service):
+        """DAIDE's ``keep_stored`` path also drops a stored build for the same site."""
+        gid = self._germany_one_build(service)
+        service.submit_orders(gid, "GERMANY", ["BUILD A KIE"], merge=True)
+        result = service.submit_orders(gid, "GERMANY", ["BUILD F KIE"], merge=True, keep_stored=True)[0]
+        assert result["ok"] is True
+        assert result["replaced"] == ["BUILD A KIE"]
+        assert result["note"] == "replaced BUILD A KIE (you may build 1)"
+
     def test_a_waive_sent_after_a_build_replaces_it(self, service):
         """BUILD F KIE then WAIVE was stored as both: the build happened and
         the waive was VOID. The later order stands, as with build-after-waive."""

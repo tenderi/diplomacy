@@ -555,7 +555,7 @@ place the full picture exists.
 - retreat — to each dislodged power, every dislodged unit with its retreat options as the
   adjudicator computed them ("…Fall 1901 retreats: your orders are due.\nYour A BUR was
   dislodged: it may retreat to GAS, PIC, RUH, or disband. With no order it is disbanded.", or "…has nowhere to retreat: it
-  must disband."); a power whose dislodged units *all* have nowhere to retreat owes no order
+  must disband."); a retreat or adjustment phase with no deadline reads "…Fall 1901 retreats: send your orders. No deadline is set." in place of "your orders are due." (as for a movement phase; after a deadline-driven turn that cleared one, no second sentence: the "No deadline is set for …" paragraph says it); a power whose dislodged units *all* have nowhere to retreat owes no order
   (`phase_duties`' `forced_disbands`): its player is told to wait, plus "Your A BUR was
   dislodged and has nowhere to retreat: it is disbanded, no order needed.", and the channel
   post does not list it as due;
@@ -584,7 +584,7 @@ no player DM and no group post of its own: what that DM would have said about th
 it (the results block, a trapped unit's "has nowhere to retreat" notice, units removed) is
 folded into the DM for the phase that needs them, after its first line. The group, likewise,
 gets one post for the whole chain, as for any turn (`FoldCarry`): one text naming the phase
-that needs orders ("Fall 1901 movement: new orders are due …"), carrying the folded phases'
+that needs orders ("Fall 1901 movement: new orders are due …", or with no deadline "Fall 1901 movement: send your new orders to me in private. No deadline is set."; a retreat or adjustment phase reads "orders are due from X" or, with no deadline, "orders are needed from X -- send them to me in private. No deadline is set."), carrying the folded phases'
 group lines (each unit disbanded for want of a retreat — "FRANCE: A BEL was dislodged and had
 nowhere to retreat: it was disbanded." — the turn's disorder, eliminations, vacant/unordered
 lines), then two maps: the orders map of the turn the players ordered, and the board after

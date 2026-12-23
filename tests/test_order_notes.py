@@ -461,3 +461,11 @@ def test_an_army_ordered_to_its_own_province_is_told_to_hold() -> None:
     assert _notes(state, "FRANCE", "A PAR - PAR")["A PAR - PAR"] == [
         "A PAR is already in PAR: to stay there, order it to hold"
     ]
+
+
+def test_a_support_note_says_auto_processing_waits_when_nothing_else_will_process() -> None:
+    state = _state("FRANCE A PAR", "FRANCE A MAR")
+    out = order_notes(_MAP, state, "FRANCE", ["A MAR S A PAR - BUR"], waits_for_units=True)
+    assert [n["text"] for n in out["orders"][0]["notes"]] == [
+        "A MAR supports A PAR - BUR, but A PAR has no order, and auto-processing waits until every unit has one"
+    ]

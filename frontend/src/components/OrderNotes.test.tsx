@@ -78,12 +78,12 @@ describe('OrderNotes', () => {
   it('calls a half-filled unit incomplete instead of saying it will hold (DW3)', async () => {
     const view: OrderNotesView = {
       orders: [],
-      notes: [{ kind: 'warning', code: 'unordered', text: 'A BUD has no order, so it will hold' }],
+      notes: [{ kind: 'warning', code: 'unordered', unit: 'A BUD', text: 'A BUD has no order, and auto-processing waits until every unit has one' }],
     }
     vi.stubGlobal('fetch', vi.fn(() => respond(view)))
     render(<OrderNotes gameId="7" power="AUSTRIA" orders={['A VIE H']} incomplete={['A BUD']} />)
     expect(await screen.findByText('A BUD is incomplete: choose a target.')).toBeTruthy()
-    expect(screen.queryByText('A BUD has no order, so it will hold.')).toBeNull()
+    expect(screen.queryByText(/A BUD has no order/)).toBeNull()
   })
 
   it('shows the incomplete note even when no finished order was sent (DW3)', () => {

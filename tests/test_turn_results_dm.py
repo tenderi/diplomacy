@@ -87,13 +87,13 @@ def test_movement_then_retreat_results(client: TestClient, monkeypatch: pytest.M
         f"{wait}\n{results}\nA TYR - TRI succeeded.\nA VEN S A TYR - TRI succeeded.\nF NAP held (no order).\nA ROM held (no order)."
     ]
     assert messages["AUSTRIA"] == [
-        f"{head} your orders are due.\n"
+        f"{head} send your orders. No deadline is set.\n"
         "Your F TRI was dislodged: it may retreat to ADR, ALB, or disband. With no order it is disbanded.\n"
         f"{results}\nF TRI was dislodged by A TYR (ITALY).\nA BUD held (no order).\nA VIE held (no order)."
     ]
     # The group is told what is due, never anyone's results.
     assert posted == [
-        "The turn has been processed. Spring 1901 retreats: orders are due from AUSTRIA -- send them to me in private."
+        "The turn has been processed. Spring 1901 retreats: orders are needed from AUSTRIA -- send them to me in private. No deadline is set."
     ]
 
     _order(client, game_id, tg, "AUSTRIA", ["F TRI R ALB"])
@@ -104,7 +104,7 @@ def test_movement_then_retreat_results(client: TestClient, monkeypatch: pytest.M
     ]
     # Nobody else had a unit in the retreat phase: their DM is unchanged.
     assert messages["FRANCE"] == [f"The turn has been processed for game {game_id}. Send your orders for Fall 1901 movement. No deadline is set."]
-    assert posted == ["The turn has been processed. Fall 1901 movement: new orders are due -- send them to me in private."]
+    assert posted == ["The turn has been processed. Fall 1901 movement: send your new orders to me in private. No deadline is set."]
 
 
 def test_fall_centres_then_adjustment_results(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -127,7 +127,7 @@ def test_fall_centres_then_adjustment_results(client: TestClient, monkeypatch: p
     _order(client, game_id, tg, "GERMANY", ["A MUN - SIL"])
 
     messages, posted = _process(client, game_id, users, monkeypatch)
-    head = f"The turn has been processed for game {game_id}. Winter 1901 adjustments: your orders are due."
+    head = f"The turn has been processed for game {game_id}. Winter 1901 adjustments: send your orders. No deadline is set."
     results = "Your results for Fall 1901 movement:"
     assert messages["FRANCE"] == [
         f"{head}\nYou may build 3 units (free home centres: BRE, MAR, PAR).\n"
@@ -147,7 +147,7 @@ def test_fall_centres_then_adjustment_results(client: TestClient, monkeypatch: p
         f"{head}\nYour results for Winter 1901 adjustments:\nA PAR was built.\nF BRE was built.\n1 build was waived."
     ]
     assert messages["GERMANY"] == [f"{head}\nYour results for Winter 1901 adjustments:\nA SIL was disbanded."]
-    assert posted == ["The turn has been processed. Spring 1902 movement: new orders are due -- send them to me in private."]
+    assert posted == ["The turn has been processed. Spring 1902 movement: send your new orders to me in private. No deadline is set."]
 
 
 def test_the_caller_who_gets_no_dm_has_their_results_in_the_response(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
