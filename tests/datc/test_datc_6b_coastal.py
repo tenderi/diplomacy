@@ -266,10 +266,10 @@ def test_6b12_army_movement_with_coastal_specification():
     preferred outcome: a move is attempted (and succeeds) despite the
     superfluous coast.
 
-    KNOWN ENGINE LIMITATION: this engine's parser rejects any coast
-    specification on an army order's destination at *parse time*
-    (``OrderParseError``: "an army location may not specify a coast") --
-    it never reaches the adjudicator.
+    The engine takes the preferred outcome: the parser drops a coast the
+    province has from an army's order, so this is ``A GAS - SPA``. A coast
+    the province lacks (``A GAS - SPA/XX``, ``A RUM - SER/SC``) is a parse
+    error instead, as it is for a fleet.
     """
     h = Harness()
     h.units("FRANCE", "A GAS")
