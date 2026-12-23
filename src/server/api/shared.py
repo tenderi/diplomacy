@@ -864,6 +864,13 @@ def notify_turn_processed(
         )
     phase_type = duties_view["phase_type"]
     duties: dict[str, dict[str, Any]] = duties_view["duties"]
+    # The new phase has no deadline: the DM must not say orders are "due" at a time that
+    # does not exist. Where the message already says so in full, it is not said twice.
+    no_deadline: Optional[str] = None
+    if not next_deadline_text:
+        current = db_service.get_game_by_game_id(game_id)
+        if current is not None and current.deadline is None:
+            no_deadline = "" if deadline_cleared else " No deadline is set."
     # Units that held because a vacant seat's power ordered nothing (BL5).
     vacant_line = ""
     unordered_line = ""  # the group's full list; each DM leaves out its reader's own powers (CL2)
@@ -1004,7 +1011,7 @@ def notify_turn_processed(
                 continue
             body = (
                 "\n".join(
-                    ([turn_message(header, label, phase_type, {p: duties[p] for p in mine}, trapped, my_unbuildable)] if live else [header])
+                    ([turn_message(header, label, phase_type, {p: duties[p] for p in mine}, trapped, my_unbuildable, no_deadline)] if live else [header])
                     + earlier
                     + results_lines
                     + _turn_news_lines(my_waived)
@@ -1155,6 +1162,7 @@ def turn_message(
     duties: dict[str, dict[str, Any]],
     forced: Optional[dict[str, list[str]]] = None,
     unbuildable: Optional[dict[str, int]] = None,
+    no_deadline: Optional[str] = None,
 ) -> str:
     """The "turn processed" DM for one player, from ``GameService.phase_duties``
     restricted to the powers that player holds and owes orders for.
@@ -1175,8 +1183,15 @@ def turn_message(
     ``unbuildable`` (``phase_duties``' ``waived_builds`` for this player's powers) maps a
     power owed builds with no free home centre to their count: the player is told they are
     waived (CA2), not asked for anything.
+
+    ``no_deadline`` is ``None`` when the new phase has a deadline. Otherwise a movement
+    phase reads "Send your orders for <phase>." followed by this text (" No deadline is
+    set.", or "" where the message says so itself), not "Orders are due", which promises
+    a time that does not exist.
     """
     if phase_type == "MOVEMENT" and duties:
+        if no_deadline is not None:
+            return f"{header} Send your orders for {label}.{no_deadline}"
         return f"{header} Orders are due for {label}."
     forced = forced or {}
     if phase_type == "MOVEMENT":  # a power with centres but no unit
@@ -1490,12 +1505,13 @@ def announce_game_started(game_id: str, numeric_game_id: int) -> bool:
         if first is not None
         else ""
     )
+    orders = "orders are due" if first is not None else "send your orders. No deadline is set"
     hidden = " It is anonymous: the other players know you only as your power." if is_anonymous(game_id) else ""
     for telegram_id, powers in db_service.get_player_powers_by_telegram_id(numeric_game_id).items():
         notify_user(
             telegram_id,
             f"Game {game_id} has started! You play {' and '.join(powers)}. "
-            f"It is {phase}: orders are due.{due}{hidden}",
+            f"It is {phase}: {orders}.{due}{hidden}",
             game_buttons(game_id),
         )
     post_to_game_group(

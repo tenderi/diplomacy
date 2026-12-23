@@ -347,7 +347,22 @@ def unordered_note(game_id: str, power: str, user_id: str) -> str:
     if not missing:
         return ""
     fate = "disbanded unless you order a retreat" if phase_type == "RETREAT" else "holds"
-    return f"No order yet ({fate}): {', '.join(missing)}"
+    line = f"No order yet ({fate}): {', '.join(missing)}"
+    if phase_type == "MOVEMENT" and _waits_for_every_unit(game_id, user_id):
+        line += ". Auto-processing waits until every unit has an order, so send a hold (H) for any that should stay."
+    return line
+
+
+def _waits_for_every_unit(game_id: str, user_id: str) -> bool:
+    """Whether a movement turn is held up by units with no order: auto-process is on
+    (it waits for an explicit order for every unit) and no deadline would process it
+    anyway. A failed read says no, so the plain line stands."""
+    try:
+        if not api_get(f"/games/{game_id}/orders_status", telegram_id=user_id).get("auto_process"):
+            return False
+        return not (api_get(f"/games/{game_id}/deadline") or {}).get("deadline")
+    except requests.RequestException:
+        return False
 
 
 def display_order(order: Any) -> str:
@@ -362,7 +377,7 @@ def player_error(error: Any) -> str:
     a sentence with an example; anything else is shown as sent."""
     text = str(error)
     if text.startswith("parse error:"):
-        return f"Couldn't read that order: {text[len('parse error:'):].strip()}. Example: A PAR - BUR"
+        return f"Couldn't read that order: {text[len('parse error:'):].strip()}. Examples: A PAR - BUR, F BRE H"
     return text
 
 

@@ -73,7 +73,7 @@ def test_builds_waived_for_want_of_orders_are_announced() -> None:
 
     head = (
         f"The turn has been processed for game {game_id} because its deadline passed."
-        " Orders are due for Spring 1902 movement."
+        " Send your orders for Spring 1902 movement. No deadline is set."
     )
     by_power = {power: tg for power, (_h, tg) in zip(POWERS, users)}
     expected = {tg: [head] for tg in by_power.values()}

@@ -64,7 +64,7 @@ def _process(game_id: str, exclude: str | None = None, deadline: str | None = No
 def _expected(game_id: str, users: list[tuple[dict, str]], due: str = "") -> tuple[dict[str, list[str]], str]:
     head = (
         f"The turn has been processed for game {game_id} because its deadline passed."
-        " Orders are due for Spring 1902 movement."
+        + (" Orders are due for Spring 1902 movement." if due else " Send your orders for Spring 1902 movement. No deadline is set.")
     )
     by_power = {power: tg for power, (_h, tg) in zip(POWERS, users)}
     # The four powers with no unit and no centre are out (BS2): no "orders are due" DM.
@@ -132,7 +132,7 @@ def test_the_caller_who_processed_the_turn_still_hears_of_their_removals() -> No
     dms = _dms(probe)
     assert dms[by_power["FRANCE"]] == [
         f"The turn has been processed for game {game_id} because its deadline passed."
-        " Orders are due for Spring 1902 movement."
+        " Send your orders for Spring 1902 movement. No deadline is set."
         "\nYour results for Winter 1901 adjustments:"
         "\nYou were 2 disbands short, so F KIE and A MUN were disbanded (civil disorder)."
     ]

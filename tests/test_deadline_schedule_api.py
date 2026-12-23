@@ -172,7 +172,7 @@ def test_without_a_schedule_a_processed_turn_still_leaves_no_deadline():
     # BE1: the spent deadline is said to be gone, in the DM and the group post.
     assert probe.by_recipient()[telegram_id] == [
         f"The turn has been processed for game {game_id} because its deadline passed. "
-        "Orders are due for Fall 1901 movement.\nYour results for Spring 1901 movement:\n"
+        "Send your orders for Fall 1901 movement.\nYour results for Spring 1901 movement:\n"
         "No orders, so F BRE, A MAR and A PAR held.\n"
         "AUSTRIA, ENGLAND, GERMANY, ITALY, RUSSIA and TURKEY had not ordered: their units held.\n"
         "\nNo deadline is set for Fall 1901 movement. "

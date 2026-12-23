@@ -40,7 +40,7 @@ def test_movement_codes() -> None:
         _r("A BUR H", {"type": "HOLD", "power": "FRANCE", "unit": "BUR"}, "DISLODGED", dislodged=True),
     )
     assert out == {
-        "ENGLAND": ["A LON - BEL VIA failed: no convoy route.", "F NTH C A LON - BEL failed; dislodged by F NWG (GERMANY)."],
+        "ENGLAND": ["A LON - BEL VIA CONVOY failed: no convoy route.", "F NTH C A LON - BEL failed; dislodged by F NWG (GERMANY)."],
         "GERMANY": ["A KIE - BUR was invalid, so the unit held.", "A MUN S A KIE - BER was cut.", "F NWG - NTH succeeded."],
         # No successful move into BUR is stored: the attacker is left unnamed.
         "FRANCE": ["A BUR was dislodged."],

@@ -53,7 +53,7 @@ def test_parse_errors_read_as_a_sentence() -> None:
     ]
     assert bot_orders.format_order_results(results) == (
         "❌ GIBBERISH\n   Error: Couldn't read that order: expected unit kind 'A' or 'F', got 'GIBBERISH'. "
-        "Example: A PAR - BUR"
+        "Examples: A PAR - BUR, F BRE H"
     )
 
 

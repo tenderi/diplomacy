@@ -84,7 +84,7 @@ def test_a_trapped_retreat_phase_runs_straight_after_the_movement(
     # One snapshot per processed phase: the movement and the retreat.
     assert sorted(s.turn_number for s in db_service.get_game_snapshots_by_game_id(int(game_id))) == [0, 1, 2]
 
-    head = f"The turn has been processed for game {game_id}. Orders are due for Fall 1901 movement."
+    head = f"The turn has been processed for game {game_id}. Send your orders for Fall 1901 movement. No deadline is set."
     assert probe.by_recipient() == {
         e: [
             f"{head}\nYour results for Spring 1901 movement:\n"

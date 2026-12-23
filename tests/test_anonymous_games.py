@@ -246,6 +246,6 @@ class TestStartedDmCarriesAnonymity:
         with OutboxProbe() as probe:
             assert client.post(f"/games/{game_id}/join", json=_as(b, power="ITALY")).status_code == 200
         assert probe.by_recipient()[b] == [
-            f"Game {game_id} has started! You play ITALY. It is Spring 1901 movement: orders are due. "
+            f"Game {game_id} has started! You play ITALY. It is Spring 1901 movement: send your orders. No deadline is set. "
             f"It is anonymous: the other players know you only as your power."
         ]

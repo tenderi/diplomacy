@@ -35,7 +35,7 @@ def test_the_joiner_who_fills_the_table_gets_only_the_started_dm() -> None:
     dms = [(r["telegram_id"], r["message"]) for r in probe.rows() if r["kind"] == "dm"]
     for p, tg in users.items():
         mine = [m for t, m in dms if t == tg]
-        started = f"Game {game_id} has started! You play {p}. It is Spring 1901 movement: orders are due."
+        started = f"Game {game_id} has started! You play {p}. It is Spring 1901 movement: send your orders. No deadline is set."
         if p == "TURKEY":
             assert mine == [started]  # the seat that filled the table: one DM
         else:

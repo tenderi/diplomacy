@@ -93,7 +93,7 @@ def test_a_folded_phase_still_says_the_spent_deadline_is_gone(
     assert _phase(game_id) == "F1901M"
     assert _deadline(game_id) is None
     assert probe.by_recipient()[f] == [
-        f"The turn has been processed for game {game_id}. Orders are due for Fall 1901 movement.\n"
+        f"The turn has been processed for game {game_id}. Send your orders for Fall 1901 movement.\n"
         "Your results for Spring 1901 movement:\nA BEL was dislodged by A PIC (ENGLAND).\nA PAR held.\n"
         "Your A BEL was dislodged and has nowhere to retreat: it is disbanded, no order needed.\n"
         "\n" + NO_DEADLINE.format(g=game_id)

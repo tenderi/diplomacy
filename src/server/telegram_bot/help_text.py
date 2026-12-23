@@ -65,7 +65,7 @@ RULES_TEXT = f"""
 • 7 powers compete for control of Europe
 • Each turn has 3 phases: Movement, Retreat, Builds
 • Control supply centers to build units
-• Eliminate other powers to win
+• Win with 18 supply centres, or by an agreed draw
 
 *📝 Order Types:*
 • *Move:* `A PAR - BUR` (Army Paris moves to Burgundy)
