@@ -346,8 +346,10 @@ class TestGeneralMalformed:
         with pytest.raises(OrderParseError, match=message):
             parse_order(text, power="ENGLAND", map=m)
 
-    def test_a_coast_on_a_single_coast_province_is_dropped(self, m):
-        assert parse_order("F BRE/NC - MAO", power="FRANCE", map=m) == Move("FRANCE", Location("BRE"), Location("MAO"))
+    def test_a_coast_on_a_single_coast_province_is_refused(self, m):
+        with pytest.raises(OrderParseError) as exc:
+            parse_order("F BRE/NC - MAO", power="FRANCE", map=m)
+        assert str(exc.value) == "NC is not a coast of BRE (BRE has no coasts)"
 
 
 # ---------------------------------------------------------------------------
@@ -469,6 +471,32 @@ class TestUnknownCoast:
             ("F AEG R BUL/XX", "TURKEY", "XX is not a coast of BUL (BUL/EC or BUL/SC)"),
             ("F WES S F MAO - SPA/XX", "FRANCE", "XX is not a coast of SPA (SPA/NC or SPA/SC)"),
             ("F LYO S F SPA/XX", "FRANCE", "XX is not a coast of SPA (SPA/NC or SPA/SC)"),
+            # A fleet is refused any coast on a province with none.
+            ("F MAO - BRE/XX", "FRANCE", "XX is not a coast of BRE (BRE has no coasts)"),
+            ("F BRE/NC H", "FRANCE", "NC is not a coast of BRE (BRE has no coasts)"),
+            ("F BRE(NC) - MAO", "FRANCE", "NC is not a coast of BRE (BRE has no coasts)"),
+            ("F NTH - NWY/SC", "ENGLAND", "SC is not a coast of NWY (NWY has no coasts)"),
+            ("F AEG R CON/NC", "TURKEY", "NC is not a coast of CON (CON has no coasts)"),
+            ("D F KIE/EC", "GERMANY", "EC is not a coast of KIE (KIE has no coasts)"),
+            ("BUILD F BRE/NC", "FRANCE", "NC is not a coast of BRE (BRE has no coasts)"),
+            ("F ENG S F BRE/NC", "FRANCE", "NC is not a coast of BRE (BRE has no coasts)"),
+            ("F ENG S F MAO - BRE/NC", "FRANCE", "NC is not a coast of BRE (BRE has no coasts)"),
+            # An army is refused a coast its province lacks, wherever it is
+            # named: its own location, a move, a retreat, a supported or a
+            # convoyed army.
+            ("A RUM - SER/SC", "RUSSIA", "SC is not a coast of SER (SER has no coasts)"),
+            ("A MAR - SPA/XX", "FRANCE", "XX is not a coast of SPA (SPA/NC or SPA/SC)"),
+            ("A GAS - SPA/EC", "FRANCE", "EC is not a coast of SPA (SPA/NC or SPA/SC)"),
+            ("A SPA/XX H", "FRANCE", "XX is not a coast of SPA (SPA/NC or SPA/SC)"),
+            ("A PAR/NC H", "FRANCE", "NC is not a coast of PAR (PAR has no coasts)"),
+            ("A BUL/XX R RUM", "TURKEY", "XX is not a coast of BUL (BUL/EC or BUL/SC)"),
+            ("A SER R BUL/WC", "TURKEY", "WC is not a coast of BUL (BUL/EC or BUL/SC)"),
+            ("D A BUL/XX", "TURKEY", "XX is not a coast of BUL (BUL/EC or BUL/SC)"),
+            ("A SER S A BUL/XX", "TURKEY", "XX is not a coast of BUL (BUL/EC or BUL/SC)"),
+            ("A GRE S A SER - BUL/XX", "TURKEY", "XX is not a coast of BUL (BUL/EC or BUL/SC)"),
+            ("F ION S A TUN - NAP/SC", "ITALY", "SC is not a coast of NAP (NAP has no coasts)"),
+            ("F MAO C A POR/XX - BRE", "FRANCE", "XX is not a coast of POR (POR has no coasts)"),
+            ("F MAO C A BRE - SPA/XX", "FRANCE", "XX is not a coast of SPA (SPA/NC or SPA/SC)"),
         ],
     )
     def test_refused_with_the_coasts_it_has(self, m, text, power, message):
@@ -476,12 +504,34 @@ class TestUnknownCoast:
             parse_order(text, power=power, map=m)
         assert str(exc.value) == message
 
-    def test_army_still_ignores_any_coast(self, m):
-        assert parse_order("A GAS - SPA/XX", power="FRANCE", map=m) == Move(
-            "FRANCE", Location("GAS"), Location("SPA")
+    @pytest.mark.parametrize(
+        ("text", "power", "expected"),
+        [
+            # DATC 6.B.12: a coast the province has is ignored on an army.
+            ("A GAS - SPA/NC", "FRANCE", Move("FRANCE", Location("GAS"), Location("SPA"))),
+            ("A MAR - SPA(SC)", "FRANCE", Move("FRANCE", Location("MAR"), Location("SPA"))),
+            ("A SPA/NC H", "FRANCE", Hold("FRANCE", Location("SPA"))),
+            ("A BUL/EC R RUM", "TURKEY", Retreat("TURKEY", Location("BUL"), Location("RUM"))),
+            (
+                "A SER S A BUL/SC - GRE",
+                "TURKEY",
+                SupportMove("TURKEY", Location("SER"), Location("BUL"), Location("GRE")),
+            ),
+            (
+                "F MAO C A BRE - SPA/NC",
+                "FRANCE",
+                Convoy("FRANCE", Location("MAO"), Location("BRE"), Location("SPA")),
+            ),
+        ],
+    )
+    def test_army_still_ignores_a_coast_the_province_has(self, m, text, power, expected):
+        assert parse_order(text, power=power, map=m) == expected
+
+    def test_fleet_coasts_still_parse(self, m):
+        assert parse_order("F SPA/NC H", power="FRANCE", map=m) == Hold(
+            "FRANCE", Location("SPA", "NC")
+        )
+        assert parse_order("F MAO - SPA/NC", power="FRANCE", map=m) == Move(
+            "FRANCE", Location("MAO"), Location("SPA", "NC")
         )
 
-    def test_single_coast_province_still_drops_it(self, m):
-        assert parse_order("F MAO - BRE/XX", power="FRANCE", map=m) == Move(
-            "FRANCE", Location("MAO"), Location("BRE")
-        )
