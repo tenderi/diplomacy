@@ -79,7 +79,17 @@ has no coasts)`). An army ignores a coast its province has (`A GAS - SPA/NC` is 
 6.B.12's preferred outcome) but is refused one it lacks, wherever the army is named (its
 own location, a move or retreat destination, a supported or convoyed army):
 `A RUM - SER/SC` is `parse error: SC is not a coast of SER (SER has no coasts)`, and
-`A SPA/XX H` is `parse error: XX is not a coast of SPA (SPA/NC or SPA/SC)`. Grammar/parsing lives in `orders/parser.py`;
+`A SPA/XX H` is `parse error: XX is not a coast of SPA (SPA/NC or SPA/SC)`. A
+province+coast spelling listed on one of `maps/standard.map`'s coast lines resolves to
+that line's coast before this check (`MapData.coast_aliases`, built by `map_loader.py`
+from the `=` lines, the only alias source): some boards call Bulgaria's east coast the
+north coast, so `BUL/NC`, `BUL(NC)`, `BULGARIA/NC` and `bulgaria(nc)` are all BUL/EC
+(`F CON - BUL/NC` is `F CON - BUL/EC`; `A SER - BUL/NC` is `A SER - BUL`), and
+`BULGARIA/SC`, `SPAIN/NC` and `STPETERSBURG/SC` parse although `BULGARIA` alone is no
+alias. The written name is looked up first, then its canonical code (`BULG/NC` is
+`BUL/NC`). A coast no line lists is still refused (`F CON - BUL/WC`). Every string
+`server/legal_orders.py` offers, and every `simple_ai` order through `format_order`,
+parses back to the same order (`tests/test_order_string_roundtrip.py`). Grammar/parsing lives in `orders/parser.py`;
 legality (not just grammar) in `orders/validation.py`; adjudication semantics for each
 type in `adjudication.md`.
 

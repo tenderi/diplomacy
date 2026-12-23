@@ -14,7 +14,9 @@ Design notes:
 - Province names are resolved through ``MapData.aliases`` (lower-cased
   lookup) with a fallback to an already-canonical uppercase code. There is no
   separate alias table in this module.
-- Coasts are recognised in both ``PROV/XX`` and ``PROV(XX)`` spellings. An
+- Coasts are recognised in both ``PROV/XX`` and ``PROV(XX)`` spellings, and
+  a coast the map's alias lines name otherwise resolves to its coast
+  (``MapData.coast_aliases``: ``BULGARIA/NC`` is ``BUL/EC``). An
   army ignores a coast the province has (DATC 6.B.12: ``A GAS - SPA/NC``) but
   is refused one it lacks (``A RUM - SER/SC``, ``A SPA/XX H``). A fleet coast
   the province does not have (``SPA/XX``, ``SPA/EC``, ``BRE/NC``) is an
@@ -164,7 +166,20 @@ def _parse_location(token: str, map: MapData, *, fleet: bool) -> Location:
     never carry a coast).
     """
     name, coast = _split_coast_token(token)
-    canonical = _normalize_province(name, map)
+    # A province+coast spelling the map's alias lines list resolves to the
+    # location it names: ``BULGARIA/NC`` and ``BUL(NC)`` are BUL/EC
+    # (``maps/standard.map``'s Bulgaria line). The written name is tried
+    # first (``bulgaria`` alone is no alias), then its canonical code (so
+    # ``BULG/NC`` is ``BUL/NC`` is BUL/EC).
+    aliased = map.coast_aliases.get(f"{name}/{coast}".lower()) if coast else None
+    if aliased is not None:
+        canonical, coast = aliased.province, aliased.coast
+    else:
+        canonical = _normalize_province(name, map)
+        if coast is not None:
+            aliased = map.coast_aliases.get(f"{canonical}/{coast}".lower())
+            if aliased is not None:
+                coast = aliased.coast
     if coast is not None:
         if not fleet:
             # An army ignores a coast the province has (DATC 6.B.12: ``A GAS -
