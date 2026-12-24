@@ -452,7 +452,13 @@ def _reset_province_name_cache():
 
 @pytest.fixture(autouse=True)
 def _forget_current_games():
-    """Forget every player's remembered "current game" before each test.
+    """Forget every player's remembered "current game" and cached game list before each test.
+
+    Also clears the per-user games cache (``user_games_cache``: what
+    ``game_context.fetch_user_games`` falls back to and ``resolve_game_and_power``
+    reads) and ``notifications._photo_file_ids``. A test that mocks only part of a
+    handler's API calls must fail on its own, not pass because an earlier test
+    warmed one of these.
 
     The bot keeps it in its SQLite file, which is shared by the whole session
     (``DIPLOMACY_BOT_DATA_DIR`` above), and bot tests reuse the same fake
@@ -466,6 +472,13 @@ def _forget_current_games():
         return
     if bot_outbox._outbox is not None:
         bot_outbox._outbox._conn.execute("DELETE FROM current_game")
+        bot_outbox._outbox._conn.execute("DELETE FROM user_games_cache")
+    try:
+        from server.telegram_bot import notifications
+    except ImportError:
+        pass
+    else:
+        notifications._photo_file_ids.clear()
     yield
 
 
