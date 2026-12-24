@@ -164,7 +164,10 @@ def test_without_a_schedule_a_processed_turn_still_leaves_no_deadline():
     france_id = int(client.get("/auth/me", headers=users["FRANCE"]).json()["id"])
     api_shared.db_service.set_user_telegram_id(france_id, telegram_id)
     posted: list[str] = []
-    with patch.object(api_shared, "_post_turn_to_channel", lambda _g, text, *_a: posted.append(text)):
+    with patch.object(api_shared, "_post_turn_to_channel", lambda g, text, *_a: posted.append(text) if str(g) == game_id else None):
+        # process_due_deadlines sweeps every due game in the database, so the
+        # group post is filtered to this game: other tests' leftover games must
+        # not leak into the assertion.
         with OutboxProbe() as probe:
             api_shared.process_due_deadlines(datetime.now(timezone.utc))
     assert client.get(f"/games/{game_id}/state").json()["phase"] == "F1901M"
