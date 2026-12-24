@@ -42,7 +42,25 @@ def test_processturn_warning_is_phase_aware(phase: str, fate: str) -> None:
          patch("server.telegram_bot.orders.fetch_user_games", return_value=[{"game_id": "1", "is_creator": True}]), \
          patch("server.telegram_bot.orders.api_get", return_value=status):
         asyncio.run(processturn(update, context))
-    assert f"Processing now: {fate}. Continue?" in update.message.reply_text.call_args[0][0]
+    text = update.message.reply_text.call_args[0][0]
+    assert f"Still waiting on: GERMANY. If you process now, {fate}." in text
+    assert text.endswith("Continue?")
+
+
+def test_processturn_names_the_caller_as_you() -> None:
+    update, context = Mock(), Mock()
+    context.args = ["1"]
+    update.effective_user = Mock(id=12345)
+    update.message.reply_text = AsyncMock()
+    status = {"missing": ["GERMANY"], "waiting": ["GERMANY"], "phase": "S1901M"}
+    with patch("server.telegram_bot.orders.resolve_game_and_power", return_value=("1", "GERMANY")), \
+         patch("server.telegram_bot.orders.fetch_user_games", return_value=[{"game_id": "1", "is_creator": True}]), \
+         patch("server.telegram_bot.orders.api_get", return_value=status):
+        asyncio.run(processturn(update, context))
+    text = update.message.reply_text.call_args[0][0]
+    assert "You haven't ordered yet: if you process now, your units will hold." in text
+    assert "you asked to wait" in text
+    assert "GERMANY" not in text
 
 
 @pytest.mark.parametrize("phase_type", ["MOVEMENT", "RETREAT", "ADJUSTMENT"])

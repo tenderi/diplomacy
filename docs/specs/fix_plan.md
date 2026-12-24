@@ -16,48 +16,12 @@
 
 ## Status
 
-- **Last updated:** 2026-12-24. Track ES1-ES10 (typed order entry, the bot's game menu and game commands, full province names) are done. Player-facing text fixes from the first play-through (VIA CONVOY in turn DMs, the win condition in `/rules`, the auto-process wait on the movement note and the web helper's note, no "orders are due" without a deadline, a same-site adjustment replacement reported) are done.
-- **Open tracks:** ES (bot play-through findings, 2026-12-24), ER (drop a temporary pip-audit ignore), F (a human playing the game end to end — the first play-throughs are
+- **Last updated:** 2026-12-24. Track ES (the bot play-through findings: typed order entry, the game menu and commands, full province names) is done.
+- **Open tracks:** ER (drop a temporary pip-audit ignore), F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
   task's write-up goes in its commit message, not here.
-
-# Track ES — Bot play-through findings (2026-12-24)
-
-A play-through that drove the bot's command and callback handlers against a local API
-(a demo game through a retreat, a winter build and a draw; a two-human game; stale
-buttons; typos) found these.
-
-Order entry (`telegram_bot/orders.py`):
-- [x] ES1. Orders pasted one per line fail: only `;` splits them, and the error echoes the
-      lines joined together ("unexpected trailing tokens"). Split on newlines too.
-- [x] ES2. The `/orders` reply that completes a turn doesn't say so (the order walk and the
-      winter path add "That completed the turn").
-- [x] ES3. In a retreat or adjustment phase, a power with nothing to order gets the generic
-      "a hold order is not accepted during the retreat phase" reply. Say it has nothing
-      to order this phase.
-- [x] ES4. `A BER S F KIE` is echoed back as `A BER S A KIE` (the unit kind in a support or
-      convoy target is re-rendered from the order, not from the board).
-
-Game menu and game commands (`telegram_bot/hub.py`, `games.py`):
-- [x] ES5. A single `/draw` ends a solo demo at once, without confirmation. Ask for
-      confirmation when the vote would end the game.
-- [x] ES6. "Process turn now" in a demo says "Still waiting on: GERMANY … GERMANY asked to
-      wait" to the GERMANY player. Name the caller as "you", and don't offer "Wait for me"
-      when the caller is the game's only human.
-- [x] ES7. `/concede` in a finished game asks the confirm question, then fails. Refuse it
-      up front.
-- [x] ES8. `/deadline 24` with a current game is read as game 24 ("You are not in game
-      24"). When the number isn't a game the player is in, show the right syntax for
-      their current game.
-- [x] ES9. A demo start sends the bot's "Demo game N started!" reply and then the outbox
-      "Game N has started!" DM: one of them is redundant.
-
-Orders parser (engine, `maps/standard.map` / `map_loader.py`):
-- [x] ES10. Full province names don't parse (`A BER - silesia`, `A MUN - Burgundy`), though
-      abbreviations like `burg` and `baltic` do and the buttons show full names. Accept
-      each province's full name as an alias (multi-word names written without spaces).
 
 # Track ER — Pillow CVE-2026-137940 ignore
 
