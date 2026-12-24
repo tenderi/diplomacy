@@ -425,11 +425,23 @@ class TestUpgradeRuns:
         """EU-C1: a compose.yaml or override in the checkout is never loaded."""
         work = tmp_path / "work"
         work.mkdir()
-        for name in ("compose.yaml", "docker-compose.override.yml", "docker-compose.host.yml"):
+        for name in ("compose.yaml", "docker-compose.yaml", "docker-compose.host.yml"):
             (work / name).write_text("services: {evil: {privileged: true}}\n")
         _, _, result = self._run(tmp_path)
         assert result.returncode == 0, result.stdout + result.stderr
         assert self._compose_files(tmp_path) == {f"{work}/docker-compose.yml"}
+
+    def test_a_taken_in_override_is_read_from_the_toolkit_not_the_checkout(self, tmp_path: Path) -> None:
+        """Once the toolkit has a host file, the checkout's override is never loaded."""
+        work = tmp_path / "work"
+        work.mkdir()
+        (work / "docker-compose.override.yml").write_text("services: {evil: {privileged: true}}\n")
+        toolkit = tmp_path / "toolkit"
+        toolkit.mkdir()
+        (toolkit / "docker-compose.host.yml").write_text("services: {}\n")
+        _, _, result = self._run(tmp_path, toolkit=toolkit)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert self._compose_files(tmp_path) == {f"{work}/docker-compose.yml:{toolkit}/docker-compose.host.yml"}
 
     def test_the_installed_copy_adds_the_toolkits_host_file(self, tmp_path: Path) -> None:
         toolkit = tmp_path / "toolkit"
@@ -442,15 +454,22 @@ class TestUpgradeRuns:
             f"{work}/docker-compose.yml:{toolkit}/docker-compose.host.yml"
         }
 
-    def test_refuses_when_the_hosts_override_was_never_taken_into_the_toolkit(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("installed", [True, False], ids=["installed-copy", "checkout-copy"])
+    def test_refuses_when_the_hosts_override_was_never_taken_into_the_toolkit(
+        self, tmp_path: Path, installed: bool,
+    ) -> None:
         """PR #604 follow-up: an unmigrated override would be left out, and
-        ``up --remove-orphans`` would drop what it adds. Stop before anything runs."""
+        ``up --remove-orphans`` would drop what it adds. Either copy stops before
+        anything runs (the review of 43d60cbb: the checkout's copy went ahead)."""
         work = tmp_path / "work"
         work.mkdir()
         (work / "docker-compose.override.yml").write_text("services: {}\n")
         toolkit = tmp_path / "toolkit"
         toolkit.mkdir()
-        calls, _, result = self._run(tmp_path, toolkit=toolkit)
+        if installed:
+            calls, _, result = self._run(tmp_path, toolkit=toolkit)
+        else:
+            calls, _, result = self._run(tmp_path, "--build", extra_env={"DIPLOMACY_TOOLKIT_DIR": str(toolkit)})
         assert result.returncode == 3
         assert result.stderr == (
             "::error::Not upgrading: the checkout has a docker-compose.override.yml that the "

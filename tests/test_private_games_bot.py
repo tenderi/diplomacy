@@ -5,7 +5,7 @@ Thin-client tests: every HTTP call is mocked (see test_deadline_command.py).
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import DEFAULT, AsyncMock, Mock, patch
 
 import pytest
 from telegram.error import BadRequest
@@ -210,7 +210,9 @@ _USAGE = {
 
 
 def _no_api():
-    return patch.multiple(api_client.requests, get=Mock(), post=Mock(), delete=Mock())
+    """The HTTP transport, mocked. ``DEFAULT`` makes ``patch.multiple`` hand back
+    the mocks it creates (given explicit mocks, it returns an empty dict)."""
+    return patch.multiple(api_client.requests, get=DEFAULT, post=DEFAULT, delete=DEFAULT)
 
 
 @pytest.mark.parametrize("command", [join, replace], ids=["join", "replace"])
@@ -223,7 +225,8 @@ def test_an_invalid_game_id_still_deletes_the_password(command):
     message.delete.assert_awaited_once()
     assert [c.args[0] for c in message.reply_text.await_args_list] == [_USAGE[command]]
     assert "example-password" not in _USAGE[command]
-    assert [name for name, m in transport.items() if m.called] == []
+    assert sorted(transport) == ["delete", "get", "post"]
+    assert [name for name, m in sorted(transport.items()) if m.called] == []
 
 
 @pytest.mark.parametrize("command", [join, replace], ids=["join", "replace"])

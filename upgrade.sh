@@ -67,10 +67,13 @@ if [ "$HERE" = "$PWD" ] && [ -f "$INSTALLED/docker-compose.host.yml" ]; then
         "sudo $INSTALLED/upgrade.sh${1:+ $*}" >&2
     exit 3
 fi
-if [ "$HERE" != "$PWD" ] && [ ! -f "$HERE/docker-compose.host.yml" ] && [ -f docker-compose.override.yml ]; then
+# Either copy: an override the toolkit has not taken in would be left out too.
+# The toolkit is this directory for the installed copy, $INSTALLED for the checkout's.
+if [ "$HERE" != "$PWD" ]; then toolkit="$HERE"; else toolkit="$INSTALLED"; fi
+if [ ! -f "$toolkit/docker-compose.host.yml" ] && [ -f docker-compose.override.yml ]; then
     echo "::error::Not upgrading: the checkout has a docker-compose.override.yml that the" \
         "toolkit has not taken in, so it would be left out. Review it, then run" \
-        "sudo ./install.sh --toolkit (it becomes $HERE/docker-compose.host.yml)." >&2
+        "sudo ./install.sh --toolkit (it becomes $toolkit/docker-compose.host.yml)." >&2
     exit 3
 fi
 
