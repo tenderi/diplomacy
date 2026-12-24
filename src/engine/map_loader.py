@@ -68,6 +68,9 @@ def _split_token(token: str) -> tuple[str, Optional[str]]:
 
 
 _ALIAS_COAST_RE = re.compile(r"^([^/()]+)(?:/(\w+)|\((\w+)\))$")
+# Splits a full province name into its words: "Mid-Atlantic Ocean" ->
+# mid, atlantic, ocean (any run of non-alphanumerics separates).
+_NAME_SEPARATOR_RE = re.compile(r"[^a-z0-9]+")
 
 
 def _split_alias_spelling(spelling: str) -> tuple[str, Optional[str]]:
@@ -117,6 +120,10 @@ class MapData:
     # Every coast-qualified alias spelling, as lower-case "name/xx", → the fleet
     # location it names: "bulgaria/nc" → BUL/EC, "spa/sc" → SPA/SC.
     coast_aliases: dict[str, Location] = field(default_factory=dict)
+    # The multi-word full names, as lower-case word tuples: ("north", "sea").
+    # The parser joins such a phrase into its spaceless alias ("northsea")
+    # before tokenizing, so ``F LON - North Sea`` parses.
+    name_phrases: tuple[tuple[str, ...], ...] = ()
     _army_adj: dict[str, frozenset[str]] = field(default_factory=dict)
     _fleet_adj: dict[Location, frozenset[Location]] = field(default_factory=dict)
     _split_coasts: dict[str, tuple[str, ...]] = field(default_factory=dict)
@@ -250,6 +257,7 @@ def load_map(path: str | Path) -> MapData:
     aliases: dict[str, str] = {}
     display_names: dict[str, str] = {}
     coast_aliases: dict[str, Location] = {}
+    name_phrases: list[tuple[str, ...]] = []
     for lhs, spellings in alias_groups:
         canonical: Optional[str] = None
         canonical_coast: Optional[str] = None
@@ -277,6 +285,22 @@ def load_map(path: str | Path) -> MapData:
         # would render plain BUL as "Bulgaria (east coast)".
         if canonical_is_bare and lhs and canonical not in display_names:
             display_names[canonical] = lhs
+        # The bare line's full name parses too (ES10): "Silesia" as `silesia`,
+        # "North Sea" as `northsea` (the parser joins the written words, see
+        # `name_phrases`), "Mid-Atlantic Ocean" as `midatlanticocean`. A
+        # coast-qualified line's name ("Bulgaria (east coast)") adds nothing.
+        if canonical_is_bare and lhs:
+            words = tuple(w for w in _NAME_SEPARATOR_RE.split(lhs.lower()) if w)
+            joined = "".join(words)
+            existing = aliases.get(joined)
+            if existing is not None and existing != canonical:
+                raise ValueError(
+                    f"full name {lhs!r} ({canonical}) collides with alias "
+                    f"{joined!r} of {existing}"
+                )
+            aliases[joined] = canonical
+            if len(words) > 1:
+                name_phrases.append(words)
 
     province_types: dict[str, ProvinceType] = {}
     split_coasts: dict[str, list[str]] = {}
@@ -337,6 +361,8 @@ def load_map(path: str | Path) -> MapData:
         aliases=aliases,
         display_names=display_names,
         coast_aliases=coast_aliases,
+        # Longest first, so a name that extends another would be joined whole.
+        name_phrases=tuple(sorted(set(name_phrases), key=lambda w: (-len(w), w))),
         starting_units=frozenset(starting_units),
         initial_ownership=dict(initial_ownership),
         start_year=start_year,

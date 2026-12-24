@@ -96,11 +96,10 @@ def get_map_provinces(map_name: str) -> Dict[str, Any]:
     name table of its own (G2). Both the web client and the bot read it once and
     cache; the payload is static per map name.
 
-    **Codes stay the wire format.** These names are for display only -- order
-    strings posted back to the API must remain canonical codes, because the
-    grammar does not accept full names (see G1's decision in `fix_plan.md`: 26 of
-    them are multi-word and `parser._tokenize` splits on whitespace). Substituting
-    a name into an order string produces `unknown province: 'BERLIN'`.
+    **Codes stay the wire format.** Everything the server emits names provinces
+    by code. The order grammar also accepts these names (ES10: each is an alias,
+    a multi-word one joined before tokenizing), so a name a player copies into
+    an order parses, but clients should still post codes.
 
     G2 asked for this to extend "whatever the map/metadata endpoint already
     returns", but there was no such endpoint -- every other `/maps/*` route

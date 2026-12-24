@@ -586,7 +586,7 @@ class TestCoastAliases:
             # Only the map's spellings alias: a coast it lists nowhere is still a typo.
             ("F CON - BUL/WC", "WC is not a coast of BUL (BUL/EC or BUL/SC)"),
             ("F GOL - SPA/EC", "EC is not a coast of SPA (SPA/NC or SPA/SC)"),
-            ("A SER - BULGARIA/WC", "unknown province: 'BULGARIA'"),
+            ("A SER - BULGARIA/WC", "WC is not a coast of BUL (BUL/EC or BUL/SC)"),
             ("F BRE/NC H", "NC is not a coast of BRE (BRE has no coasts)"),
         ],
     )

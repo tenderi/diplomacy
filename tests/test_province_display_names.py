@@ -6,10 +6,10 @@ resolution panel, and the bot's inline keyboards. The full names were being read
 all along — they are the left-hand side of `maps/standard.map`'s `=` lines
 (`Adriatic Sea = adr adriatic`) — and simply discarded by the parser.
 
-The constraint that makes this delicate: **codes remain the wire format.** G1
-established that the engine will not accept full province names (26 are multi-word
-and `parser._tokenize` splits on whitespace), so a name substituted into an order
-string produces `unknown province`. These tests pin the display/wire split.
+Codes remain the wire format: every string the API emits names provinces by code.
+Since ES10 the parser also *accepts* the full names (each bare line's name is an
+alias, multi-word ones joined: `northsea`), so a name a player copies from a button
+parses. `tests/engine/test_province_full_names.py` pins that side.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from engine.map_loader import load_standard_map
-from engine.orders.parser import OrderParseError, parse_order
+from engine.orders.parser import parse_order
 
 
 @pytest.mark.unit
@@ -58,19 +58,17 @@ def test_split_coast_provinces_get_the_bare_name_not_a_coast_qualified_one() -> 
 
 
 @pytest.mark.unit
-def test_display_names_are_not_registered_as_parseable_aliases() -> None:
-    """G2 must not accidentally implement the thing G1 decided against.
-
-    Adding names to `aliases` would make `A Berlin - Kiel` parse for single-word
-    provinces while `F English Channel - NTH` still failed — the inconsistent
-    half-support G1 rejected. `display_names` is a separate field for that reason.
-    """
+def test_display_names_parse_as_their_province() -> None:
+    """ES10: a full name parses, single- and multi-word alike, so there is no
+    half-support (`A Berlin - Kiel` parsing while `F English Channel - NTH` fails)."""
     map_data = load_standard_map()
-    assert map_data.aliases.get("berlin") is None
-    with pytest.raises(OrderParseError):
-        parse_order("A Berlin - Kiel", power="GERMANY", map=map_data)
-    # And the canonical form still works, unchanged.
-    assert parse_order("A BER - KIE", power="GERMANY", map=map_data)
+    assert map_data.aliases["berlin"] == "BER"
+    assert parse_order("A Berlin - Kiel", power="GERMANY", map=map_data) == parse_order(
+        "A BER - KIE", power="GERMANY", map=map_data
+    )
+    assert parse_order("F English Channel - NTH", power="ENGLAND", map=map_data) == parse_order(
+        "F ENG - NTH", power="ENGLAND", map=map_data
+    )
 
 
 @pytest.mark.unit

@@ -217,17 +217,18 @@ def test_command_reference_order_syntax_parses() -> None:
 
 @pytest.mark.unit
 def test_extractor_would_catch_a_bad_example() -> None:
-    """Meta-test: the extractor must actually flag the syntax G1 found.
+    """Meta-test: the extractor must actually flag an example that does not parse.
 
     Without this, a silently-broken extractor would make every assertion above
-    vacuously green — which is exactly how the original bug survived.
+    vacuously green — which is exactly how the original bug survived. (G1's
+    `A Berlin - Kiel` parses since ES10, so the bad example is a misspelling.)
     """
-    regressed = "*Example:*\n• `A Berlin - Kiel` (Army move)\n• `/selectunit`\n"
-    assert _order_like_spans(regressed) == ["A Berlin - Kiel"]
+    regressed = "*Example:*\n• `A Berlinn - Kiel` (Army move)\n• `/selectunit`\n"
+    assert _order_like_spans(regressed) == ["A Berlinn - Kiel"]
 
     map_data = load_standard_map()
     with pytest.raises(OrderParseError):
-        parse_order("A Berlin - Kiel", power="GERMANY", map=map_data)
+        parse_order("A Berlinn - Kiel", power="GERMANY", map=map_data)
 
 
 @pytest.mark.unit
