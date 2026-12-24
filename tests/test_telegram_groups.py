@@ -18,7 +18,7 @@ from telegram.ext import Application, ApplicationBuilder, ApplicationHandlerStop
 
 from server.telegram_bot import app as bot_app
 from server.telegram_bot import games as bot_games
-from server.telegram_bot import channel_commands
+from server.telegram_bot import api_client, channel_commands
 from server.telegram_bot.api_client import ApiError
 from server.telegram_bot.channel_commands import newgame
 from server.telegram_bot.notifications import _send_outbox_item
@@ -859,7 +859,29 @@ class TestOlderChannelCommands:
              patch.object(channel_commands, "api_post", return_value={"status": "ok"}) as post:
             asyncio.run(channel_commands.channel_settings(update, context))
         # The API checks the seat of the Telegram user the bot names.
-        post.assert_called_once_with("/games/7/channel/settings?telegram_id=555", sent)
+        post.assert_called_once_with("/games/7/channel/settings", sent, params={"telegram_id": "555"})
+        assert update.message.reply_text.call_args[0][0] == (
+            f"✅ Channel setting updated: {next(iter(sent))} = {next(iter(sent.values()))}"
+        )
+
+    def test_channel_settings_reaches_the_api_through_the_real_client(self) -> None:
+        """Through the real api_client (PR #604 follow-up): the handler mocked
+        ``api_post`` and never noticed the path guard refusing its inline query."""
+        update, context = _message_update("/channel_settings 7 auto_post_maps false", chat_type="private")
+        ok = Mock(status_code=200, headers={}, json=Mock(return_value={"status": "ok"}))
+        ok.raise_for_status = Mock()
+        with patch.object(channel_commands, "fetch_user_games", return_value=[{"game_id": "7", "power": "FRANCE"}]), \
+             patch.object(api_client, "BOT_SECRET", "s3cret"), \
+             patch.object(api_client.requests, "post", return_value=ok) as post:
+            asyncio.run(channel_commands.channel_settings(update, context))
+        post.assert_called_once_with(
+            f"{api_client.API_URL}/games/7/channel/settings",
+            json={"auto_post_maps": False},
+            headers={"X-Bot-Secret": "s3cret"},
+            params={"telegram_id": "555"},
+            timeout=api_client.DEFAULT_API_TIMEOUT,
+        )
+        assert update.message.reply_text.call_args[0][0] == "✅ Channel setting updated: auto_post_maps = False"
 
     def test_channel_settings_refuses_a_value_that_is_not_a_boolean(self) -> None:
         # A typo used to be read as False and silently switch the setting off.

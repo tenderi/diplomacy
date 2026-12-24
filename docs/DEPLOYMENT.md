@@ -224,8 +224,13 @@ What protects the host and the site, and where it lives:
   serves the host's other sites. Compose is never left to find its own files: the
   toolkit scripts set `COMPOSE_FILE` to the checkout's `docker-compose.yml` plus, if it
   exists, the toolkit's root-owned `docker-compose.host.yml` (the host's own additions,
-  never in the repository; `install.sh --toolkit` moves an untracked
-  `docker-compose.override.yml` there). A deploy also refuses a commit that adds any other
+  never in the repository; `install.sh --toolkit` copies an untracked
+  `docker-compose.override.yml` there, root's only, mode `0600`, without printing it,
+  and later only corrects that file's mode, keeping edits made to it on the host).
+  `upgrade.sh` stops before changing anything when it would leave that file out: the
+  checkout's own copy run on a host whose toolkit has one (run the installed copy
+  instead), or an override in the checkout the toolkit has not taken in yet (review
+  it, then `sudo ./install.sh --toolkit`). A deploy also refuses a commit that adds any other
   compose file at the top of the tree (`compose.yaml`, an override, a `.env`), which a
   manual `docker compose` would read. So a commit on `main`, from anyone or anything that
   can merge, changes what runs *inside* the containers and nothing else: not the other
@@ -387,8 +392,8 @@ Caddy site that serves files, or a script that reads outside the checkout.
 On the VPS, in the checkout (`~/diplomacy`):
 
 ```bash
-sudo /usr/local/lib/diplomacy/upgrade.sh   # what the deploy runs (the installed copy)
-./upgrade.sh --build                   # build the images here instead of pulling them
+sudo /usr/local/lib/diplomacy/upgrade.sh           # what the deploy runs (the installed copy)
+sudo /usr/local/lib/diplomacy/upgrade.sh --build   # build the images here instead of pulling them
 docker compose ps
 docker compose logs -f diplomacy_bot   # or diplomacy_api, diplomacy_web, postgres
 docker compose restart diplomacy_bot

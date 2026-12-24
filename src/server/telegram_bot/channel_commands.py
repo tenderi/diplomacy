@@ -203,8 +203,7 @@ async def channel_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         # Update settings (the API checks the seat again: the telegram_id)
         settings = {setting: value}
         result = api_post(
-            f"/games/{game_id}/channel/settings?telegram_id={user.id}",
-            settings
+            f"/games/{game_id}/channel/settings", settings, params={"telegram_id": str(user.id)}
         )
         
         if result.get("status") == "ok":

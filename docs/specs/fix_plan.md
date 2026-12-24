@@ -35,6 +35,11 @@ host toolkit or the compose file and need the maintainer's approval on the host.
       other compose or override file; a test keeps such files out of the repository.
 - [x] **EU-H1**: the bot builds every API path from quoted, validated segments; commands
       validate game ids and turns; regression tests for injected ids.
+- [x] **EU-C1/EU-H1 follow-up** *(host)*: `/channel_settings` passes its user through
+      `params` (the path guard refused its inline query); `/join` and `/replace` delete a
+      password before checking the game id; `upgrade.sh` stops instead of deploying without
+      a known host override; the toolkit's `docker-compose.host.yml` is installed `0600`
+      and never printed.
 - [ ] **EU-H2** (maintainer): required review for trust-model paths; drop Workflows: write
       from the lead agent's PAT; add user data and secrets to the charter's hard limits.
 - [ ] **EU-M4**: key the `/auth/telegram/link` limit on the Telegram user, not the bot's address.

@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import stat
 import subprocess
 from pathlib import Path
 
@@ -249,6 +250,108 @@ class TestComposeImages:
             }, name
 
 
+class TestInstallToolkitRuns:
+    """Run the real ``install.sh --toolkit`` in a scratch checkout and toolkit.
+
+    Stand-ins: ``id`` says non-root (so every privileged step goes through
+    ``sudo``), and ``sudo`` passes only file commands through, dropping
+    ``-o``/``-g`` and ``chown`` (no root here); anything else it logs and does
+    not run, so ``harden_host.sh`` and ``backup.sh --install`` never execute.
+    """
+
+    MARKER = "SYNTHETIC-SECRET-7f3a"
+
+    def _checkout(self, tmp_path: Path, override: str | None) -> Path:
+        work = tmp_path / "work"
+        (work / "host").mkdir(parents=True)
+        (work / "docker").mkdir()
+        (work / "install.sh").write_bytes((PROJECT_ROOT / "install.sh").read_bytes())
+        for name in ("upgrade.sh", "ensure_env.sh", "backup.sh", "harden_host.sh",
+                     "host/deploy_hook.sh", "host/agent_shell.sh", "host/agent_db_role.sql",
+                     "docker-compose.yml", "docker/Caddyfile"):
+            (work / name).write_text("# stub\n")
+        _git(work, "init", "-q")
+        _git(work, "add", "-A")
+        _git(work, "commit", "-qm", "x")
+        if override is not None:  # untracked, as on the host
+            (work / "docker-compose.override.yml").write_text(override)
+        return work
+
+    def _run(self, tmp_path: Path, work: Path, toolkit: Path) -> subprocess.CompletedProcess[str]:
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        stubs = {
+            "id": "#!/bin/sh\necho 1000\n",
+            "apt-get": "#!/bin/sh\n",
+            "docker": "#!/bin/sh\nexit 1\n",
+            "sudo": (
+                "#!/bin/bash\n"
+                'cmd="$1"; shift\n'
+                'case "$cmd" in\n'
+                "  install)\n"
+                "    args=()\n"
+                '    while [ $# -gt 0 ]; do case "$1" in -o|-g) shift 2 ;; *) args+=("$1"); shift ;; esac; done\n'
+                '    exec install "${args[@]}" ;;\n'
+                "  chown) exit 0 ;;\n"
+                '  chmod|test|cmp|tee) exec "$cmd" "$@" ;;\n'
+                f'  *) echo "sudo $cmd $*" >> {tmp_path / "skipped.log"}; exit 0 ;;\n'
+                "esac\n"
+            ),
+        }
+        for name, text in stubs.items():
+            (bin_dir / name).write_text(text)
+            (bin_dir / name).chmod(0o755)
+        return subprocess.run(
+            ["bash", str(work / "install.sh"), "--toolkit"],
+            env={"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path),
+                 "DIPLOMACY_TOOLKIT_DIR": str(toolkit)},
+            stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        )
+
+    def test_first_install_copies_the_override_privately_without_printing_it(self, tmp_path: Path) -> None:
+        """PR #604 follow-up: the override may hold credentials. Never echo it,
+        and make the toolkit copy root's only."""
+        work = self._checkout(tmp_path, f"services: {{x: {{environment: [K={self.MARKER}]}}}}\n")
+        toolkit = tmp_path / "toolkit"
+        result = self._run(tmp_path, work, toolkit)
+        assert result.returncode == 0, result.stdout + result.stderr
+        hostfile = toolkit / "docker-compose.host.yml"
+        assert hostfile.read_text() == (work / "docker-compose.override.yml").read_text()
+        assert stat.S_IMODE(hostfile.stat().st_mode) == 0o600
+        assert self.MARKER not in result.stdout + result.stderr
+        assert (
+            f"Copied the host-only {work}/docker-compose.override.yml to {hostfile} (root, 0600)."
+        ) in result.stdout
+        # The steps outside the toolkit were reached, and not run here.
+        assert (tmp_path / "skipped.log").read_text().splitlines() == [
+            f"sudo {toolkit}/backup.sh --install", "sudo ./harden_host.sh ",
+        ]
+
+    def test_reinstall_keeps_host_edits_and_corrects_the_mode(self, tmp_path: Path) -> None:
+        work = self._checkout(tmp_path, f"services: {{}}  # {self.MARKER}\n")
+        toolkit = tmp_path / "toolkit"
+        toolkit.mkdir()
+        hostfile = toolkit / "docker-compose.host.yml"
+        hostfile.write_text(f"services: {{}}  # edited on the host {self.MARKER}\n")
+        hostfile.chmod(0o644)
+        result = self._run(tmp_path, work, toolkit)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert hostfile.read_text() == f"services: {{}}  # edited on the host {self.MARKER}\n"
+        assert stat.S_IMODE(hostfile.stat().st_mode) == 0o600
+        assert self.MARKER not in result.stdout + result.stderr
+        assert f"WARNING: {work}/docker-compose.override.yml differs from {hostfile}," in result.stdout
+
+    def test_reinstall_with_an_identical_copy_says_nothing_about_it(self, tmp_path: Path) -> None:
+        work = self._checkout(tmp_path, "services: {}\n")
+        toolkit = tmp_path / "toolkit"
+        toolkit.mkdir()
+        (toolkit / "docker-compose.host.yml").write_text("services: {}\n")
+        (toolkit / "docker-compose.host.yml").chmod(0o600)
+        result = self._run(tmp_path, work, toolkit)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "docker-compose.override.yml" not in result.stdout + result.stderr
+
+
 class TestUpgradeRuns:
     """Run the real upgrade.sh against a fake `docker` that logs its calls."""
 
@@ -256,7 +359,7 @@ class TestUpgradeRuns:
 
     def _run(
         self, tmp_path: Path, *args: str, pull_rc: int = 0, env_text: str = "A=1\n",
-        toolkit: Path | None = None,
+        toolkit: Path | None = None, extra_env: dict[str, str] | None = None,
     ) -> tuple[list[str], str, subprocess.CompletedProcess[str]]:
         work = tmp_path / "work"
         work.mkdir(exist_ok=True)
@@ -298,7 +401,8 @@ class TestUpgradeRuns:
             script = toolkit / "upgrade.sh"
         result = subprocess.run(
             ["bash", str(script), *args],
-            env={"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path)},
+            env={"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path),
+                 "DIPLOMACY_TOOLKIT_DIR": str(tmp_path / "no-toolkit"), **(extra_env or {})},
             capture_output=True, text=True,
         )
         calls = log.read_text().splitlines() if log.exists() else []
@@ -338,20 +442,56 @@ class TestUpgradeRuns:
             f"{work}/docker-compose.yml:{toolkit}/docker-compose.host.yml"
         }
 
-    def test_warns_when_the_hosts_override_was_never_moved_into_the_toolkit(self, tmp_path: Path) -> None:
-        """Before ``install.sh --toolkit`` has moved it, a checkout override is not used: say so."""
+    def test_refuses_when_the_hosts_override_was_never_taken_into_the_toolkit(self, tmp_path: Path) -> None:
+        """PR #604 follow-up: an unmigrated override would be left out, and
+        ``up --remove-orphans`` would drop what it adds. Stop before anything runs."""
         work = tmp_path / "work"
         work.mkdir()
         (work / "docker-compose.override.yml").write_text("services: {}\n")
         toolkit = tmp_path / "toolkit"
         toolkit.mkdir()
-        _, _, result = self._run(tmp_path, toolkit=toolkit)
+        calls, _, result = self._run(tmp_path, toolkit=toolkit)
+        assert result.returncode == 3
+        assert result.stderr == (
+            "::error::Not upgrading: the checkout has a docker-compose.override.yml that the "
+            "toolkit has not taken in, so it would be left out. Review it, then run "
+            f"sudo ./install.sh --toolkit (it becomes {toolkit}/docker-compose.host.yml).\n"
+        )
+        assert calls == []
+
+    def test_the_checkout_copy_refuses_on_a_host_with_a_toolkit_host_file(self, tmp_path: Path) -> None:
+        toolkit = tmp_path / "installed"
+        toolkit.mkdir()
+        (toolkit / "docker-compose.host.yml").write_text("services: {}\n")
+        calls, _, result = self._run(tmp_path, "--build", extra_env={"DIPLOMACY_TOOLKIT_DIR": str(toolkit)})
+        assert result.returncode == 3
+        assert result.stderr == (
+            "::error::Not upgrading: this is the checkout's upgrade.sh, which would leave out "
+            f"the host's additions in {toolkit}/docker-compose.host.yml. Run the installed copy: "
+            f"sudo {toolkit}/upgrade.sh --build\n"
+        )
+        assert calls == []
+        assert "Pulling" not in result.stdout
+
+    def test_the_checkout_copy_still_runs_where_the_toolkit_has_no_host_file(self, tmp_path: Path) -> None:
+        toolkit = tmp_path / "installed"
+        toolkit.mkdir()
+        calls, sha, result = self._run(tmp_path, extra_env={"DIPLOMACY_TOOLKIT_DIR": str(toolkit)})
         assert result.returncode == 0, result.stdout + result.stderr
-        assert (
-            "::warning::The checkout has a docker-compose.override.yml but the toolkit has no "
-            "docker-compose.host.yml, so the override is NOT used. Run: sudo ./install.sh --toolkit"
-        ) in result.stdout
-        assert self._compose_files(tmp_path) == {f"{work}/docker-compose.yml"}
+        assert f"TAG={sha} compose up -d --no-build --remove-orphans" in calls
+
+    def test_the_installed_build_uses_both_files_to_build_and_to_start(self, tmp_path: Path) -> None:
+        toolkit = tmp_path / "toolkit"
+        toolkit.mkdir()
+        (toolkit / "docker-compose.host.yml").write_text("services: {}\n")
+        calls, sha, result = self._run(tmp_path, "--build", toolkit=toolkit)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert any(c.startswith(f"TAG={sha} compose build") for c in calls)
+        assert f"TAG={sha} compose up -d --no-build --remove-orphans" in calls
+        # Every docker call, build and up included, saw the same two files.
+        assert self._compose_files(tmp_path) == {
+            f"{tmp_path / 'work'}/docker-compose.yml:{toolkit}/docker-compose.host.yml"
+        }
 
     def test_a_failed_pull_builds_on_the_host_with_a_warning(self, tmp_path: Path) -> None:
         calls, sha, result = self._run(tmp_path, pull_rc=1)
@@ -963,7 +1103,7 @@ class TestAgentDbRole:
 class TestHostToolkitInstall:
     def test_install_records_the_reviewed_files_and_installs_the_root_scripts(self) -> None:
         script = _read(PROJECT_ROOT / "install.sh")
-        assert "TOOLKIT=/usr/local/lib/diplomacy" in script
+        assert "TOOLKIT=\"${DIPLOMACY_TOOLKIT_DIR:-/usr/local/lib/diplomacy}\"" in script
         assert "sha256sum docker-compose.yml docker/Caddyfile" in script
         assert "host/deploy_hook.sh host/agent_shell.sh" in script
         assert '$SUDO "$TOOLKIT/backup.sh" --install' in script  # the job runs the toolkit's copy

@@ -40,14 +40,6 @@ if [ "$HERE" != "$PWD" ] && [ -f "$HERE/docker-compose.host.yml" ]; then
 fi
 # Fixed too: a COMPOSE_PATH_SEPARATOR from .env would split the list differently.
 export COMPOSE_FILE COMPOSE_PATH_SEPARATOR=:
-if [ "$HERE" = "$PWD" ] && [ -f /usr/local/lib/diplomacy/docker-compose.host.yml ]; then
-    echo "::warning::Running the checkout's upgrade.sh, which leaves out the host's additions" \
-        "(/usr/local/lib/diplomacy/docker-compose.host.yml). On this host run the installed copy:" \
-        "sudo /usr/local/lib/diplomacy/upgrade.sh"
-elif [ "$HERE" != "$PWD" ] && [ ! -f "$HERE/docker-compose.host.yml" ] && [ -f docker-compose.override.yml ]; then
-    echo "::warning::The checkout has a docker-compose.override.yml but the toolkit has no" \
-        "docker-compose.host.yml, so the override is NOT used. Run: sudo ./install.sh --toolkit"
-fi
 
 build=0
 for arg in "$@"; do
@@ -63,6 +55,24 @@ for arg in "$@"; do
             ;;
     esac
 done
+
+# PR #604 follow-up: never deploy without a host override this host is known to
+# have. `up --remove-orphans` would recreate the services without the host's
+# settings and remove the services only the override defines. Checked before
+# anything changes. (DIPLOMACY_TOOLKIT_DIR only moves the toolkit for tests.)
+INSTALLED="${DIPLOMACY_TOOLKIT_DIR:-/usr/local/lib/diplomacy}"
+if [ "$HERE" = "$PWD" ] && [ -f "$INSTALLED/docker-compose.host.yml" ]; then
+    echo "::error::Not upgrading: this is the checkout's upgrade.sh, which would leave out" \
+        "the host's additions in $INSTALLED/docker-compose.host.yml. Run the installed copy:" \
+        "sudo $INSTALLED/upgrade.sh${1:+ $*}" >&2
+    exit 3
+fi
+if [ "$HERE" != "$PWD" ] && [ ! -f "$HERE/docker-compose.host.yml" ] && [ -f docker-compose.override.yml ]; then
+    echo "::error::Not upgrading: the checkout has a docker-compose.override.yml that the" \
+        "toolkit has not taken in, so it would be left out. Review it, then run" \
+        "sudo ./install.sh --toolkit (it becomes $HERE/docker-compose.host.yml)." >&2
+    exit 3
+fi
 
 # By hand this runs on the main branch and pulls. The deploy workflow checks
 # out the exact SHA the Test Suite passed on (a detached HEAD) before calling
