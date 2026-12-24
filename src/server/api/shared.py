@@ -1480,7 +1480,7 @@ def unseated_message(unseated: list[str]) -> str:
     return f"{count} {noun} unseated ({names}): seat players or mark them as dummies."
 
 
-def announce_game_started(game_id: str, numeric_game_id: int) -> bool:
+def announce_game_started(game_id: str, numeric_game_id: int, *, skip_telegram_id: Optional[str] = None) -> bool:
     """Tell the table the game has started (DF3): one DM per seated player naming
     their power, the phase and the first deadline, with the Enter-orders button,
     and a line in the group. Dummies have no player, so no DM.
@@ -1495,7 +1495,10 @@ def announce_game_started(game_id: str, numeric_game_id: int) -> bool:
     Arming a weekly schedule does not wait on the claim: a full table with no
     deadline running (an imported game whose last seat was left unlinked: the
     import claimed the announcement but could not arm) gets its next slot here
-    whether or not anything is announced."""
+    whether or not anything is announced.
+
+    ``skip_telegram_id`` is a player already told in the caller's own reply (the bot
+    answering a demo's creator): their DM is left out, the others' sent."""
     if not seats_filled(game_id, numeric_game_id):
         return False
     current = db_service.get_game_by_game_id(game_id)
@@ -1520,6 +1523,8 @@ def announce_game_started(game_id: str, numeric_game_id: int) -> bool:
     orders = "orders are due" if first is not None else "send your orders. No deadline is set"
     hidden = " It is anonymous: the other players know you only as your power." if is_anonymous(game_id) else ""
     for telegram_id, powers in db_service.get_player_powers_by_telegram_id(numeric_game_id).items():
+        if skip_telegram_id is not None and str(telegram_id) == skip_telegram_id:
+            continue
         notify_user(
             telegram_id,
             f"Game {game_id} has started! You play {' and '.join(powers)}. "

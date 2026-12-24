@@ -10,7 +10,7 @@ Most players never need to type a command after `/start`:
   (phase, deadline, who has ordered, wait flags, draw vote) and buttons for 📝 Order all
   units, 🎯 One unit (in a winter adjustment phase 🏗️ Builds or ✂️ Disbands, with what you owe
   shown under the status, and neither when you owe nothing), 📋 My orders (with 🗑 Clear and 📜 History), 🗺 Map, 💬 Messages,
-  ⏰ Deadline, ✋ Wait for me / ✅ I'm ready (when the game auto-processes), 🏳️ Concede, and
+  ⏰ Deadline, ✋ Wait for me / ✅ I'm ready (when the game auto-processes and others play too: a solo game has no Wait button), 🏳️ Concede, and
   — for the game's creator only — ⚙️ Process turn now. 🔄 Refresh redraws the status. Once a
   game has ended its menu offers only 🗺 Final map, 📜 Order history and 💬 Messages. With
   just one game, 🎮 My games opens its menu straight away.
@@ -68,17 +68,17 @@ the browser), as long as the web account has not joined a game yet.
 | `/join <game_id> <power>` | Join directly as a specific power, skipping the menu. |
 | `/join <game_id> <power> <password>` | Join a **private** game (🔒 in the game list). Ask the game's creator for the password. The bot deletes your message afterwards so the password doesn't stay in the chat. Five wrong guesses lock you out of that game for 15 minutes. |
 | `/quit <game_id>` | Leave a game. Your seat is vacated — units and any orders you submitted stay exactly as they are for whoever takes it over — and you can no longer act for that power (or see it under `/games`). Until someone takes the seat with `/replace`, its units hold every turn. |
-| `/concede [game_id]` | Give up for good, after a yes/no confirmation (also 🏳️ Concede in the game menu). Your units are removed and your supply centres become neutral; the others play on. The API's refusal (already conceded, game over) is shown as worded. |
+| `/concede [game_id]` | Give up for good, after a yes/no confirmation (also 🏳️ Concede in the game menu). Your units are removed and your supply centres become neutral; the others play on. A finished game is refused up front (and its menu has no Concede button); the API's other refusals (already conceded) are shown as worded. |
 | `/replace <game_id> <power> [password]` | Take over a vacated power (a private game needs its password). `/join <game_id> <power>` on a vacated seat does the same thing. Not in a random-powers game, where `/join` deals the vacated seats at random. |
 | `/wait` | Join the queue for a new game (the "⏳ Queue for the next new game" button); a game is created automatically once 7 players are waiting, and everyone in the queue is messaged with their assigned power. The queue is stored server-side, so it survives a bot restart. |
 | `/leavequeue` | Leave the queue (`/unwait` still works). |
 | `/players [game_id]` | List all players and their powers. |
 | `/status [game_id]` | Current phase, deadline, who has submitted orders, and the draw-vote tally. |
-| `/draw [game_id]` | Vote yes to end the game as a draw. If your vote completes quorum — every surviving power has voted yes — the game ends immediately. |
+| `/draw [game_id]` | Vote yes to end the game as a draw. If your vote would complete quorum — every surviving power has voted yes — and so end the game at once (a solo demo's only human, say), you are asked first (Yes, end it as a draw / No, play on). Otherwise the vote is simply recorded. |
 | `/nodraw [game_id]` | Withdraw a draw vote you previously cast; the reply says so only if you had one. Votes last until the phase is processed. |
 | `/deadline <game_id> <hours>` | Set the order deadline that many hours from now. The turn is processed automatically when it passes (units without orders hold), everyone in the game is told, and a reminder goes out 10 minutes before. The deadline is spent once its phase is processed; only a weekly schedule (below) sets the next one for you. |
 | `/deadline <game_id> clear` | Remove the deadline. |
-| `/deadline <game_id>` | Show the current deadline and the weekly schedule, if any. |
+| `/deadline [<game_id>]` | Show the current deadline and the weekly schedule, if any; without an id, your current game's. A lone number that isn't one of your games (`/deadline 24`) is answered with the syntax for your current game (`/deadline 12 24`). |
 | `/deadline <game_id> schedule <days> <HH:MM> [timezone]` | A deadline every week at those times, e.g. `schedule mon,wed,fri 16:00 Europe/Helsinki` (days may be names, ranges such as `mon-fri`, or `daily`; separate groups with different times by `;`, e.g. `mon-fri 18:00; sun 12:00`). The timezone is an IANA name and defaults to UTC. Every phase, retreats and builds included, is then due at the next slot at least an hour away, armed when the game fills and after each turn. A one-off `/deadline <game_id> <hours>` still overrides the current phase only. Everyone is told. |
 | `/deadline <game_id> schedule off` | Stop the weekly schedule. The current deadline stays; later phases get none unless someone sets one. |
 | ⏰ Deadline (game menu) | Propose 12h / 24h / 48h / no deadline to a majority vote, vote ✅/❌ on a pending proposal, or withdraw your own. (`/deadline <game_id> propose <hours\|clear> [vote_hours]`, `vote <yes\|no>` and `withdraw` do the same by typing.) |

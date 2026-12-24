@@ -337,7 +337,11 @@ def create_game(
         except HTTPException:
             db_service.delete_game(int(game_id))
             raise
-    result["seat"] = None if creator is None else _seat_creator(int(game_id), creator, req.power, x_bot_secret)
+    result["seat"] = None if creator is None else _seat_creator(
+        int(game_id), creator, req.power, x_bot_secret,
+        # The bot answers a demo's creator itself, with the start and the phase.
+        quiet=req.map_name == "demo" and is_bot_secret(x_bot_secret),
+    )
     return result
 
 
@@ -365,14 +369,16 @@ def _check_creator_power(req: CreateGameRequest, has_creator: bool) -> None:
 SEAT_FAILED = "The server failed while seating you: join the game to take your seat."
 
 
-def _seat_creator(game_id: int, creator: Any, power: Optional[str], x_bot_secret: Optional[str]) -> Dict[str, Any]:
+def _seat_creator(
+    game_id: int, creator: Any, power: Optional[str], x_bot_secret: Optional[str], *, quiet: bool = False
+) -> Dict[str, Any]:
     """DV4c: seat the new game's creator through the join path. A refusal
     leaves the game created and is reported as the reason they weren't seated."""
     try:
         # Not in an anonymous game's group: everyone there just watched the
         # creator type /newgame, so "A new player has joined as X" would name
         # the creator's power. The creator's own DM still does.
-        joined = _join(game_id, creator, power, None, x_bot_secret, post_join=not is_anonymous(game_id))
+        joined = _join(game_id, creator, power, None, x_bot_secret, post_join=not is_anonymous(game_id), quiet=quiet)
     except HTTPException as e:
         return {"status": "not_seated", "power": None, "reason": str(e.detail)}
     except SQLAlchemyError:
@@ -1112,13 +1118,14 @@ def join_game(
 
 def _join(
     game_id: int, user: Any, wanted_power: Optional[str], join_password: Optional[str], x_bot_secret: Optional[str],
-    *, post_join: bool = True,
+    *, post_join: bool = True, quiet: bool = False,
 ) -> Dict[str, Any]:
     """Seat ``user`` in game ``game_id``: the whole join, checks, seat write,
     notifications and cache invalidation included. ``POST /games/{id}/join``
     and ``POST /games/create`` (DV4c: the creator is seated like any joiner)
     both run it. ``post_join=False`` leaves out the "has joined as" line in
-    the game's group. Raises HTTPException when the user can't be seated."""
+    the game's group. ``quiet=True`` leaves out the joiner's own DMs (joined, started):
+    the caller's reply tells them. Raises HTTPException when the user can't be seated."""
     api_shared.refuse_if_daide(str(game_id))
     _require_group_join_via_bot(str(game_id), user, x_bot_secret)
     view = game_service.view(str(game_id))
@@ -1181,10 +1188,12 @@ def _join(
         # Dummies fill their seats too (W9): 5 humans + 2 dummies is a full game.
         # The start is announced once per game, whichever write completed the table.
         if game is not None:
-            announced = api_shared.announce_game_started(str(game_id), int(game.id))
+            announced = api_shared.announce_game_started(
+                str(game_id), int(game.id), skip_telegram_id=str(telegram_id_val) if quiet and telegram_id_val else None
+            )
     except Exception:  # noqa: BLE001 -- boundary: the write is committed; a notification is a side effect
         scheduler_logger.exception("Failed to notify game start")
-    if telegram_id_val and not announced:
+    if telegram_id_val and not announced and not quiet:
         # The joiner who fills the table gets the "has started" DM instead: it
         # says everything this one does.
         hidden = " It is anonymous: the other players know you only as your power." if is_anonymous(game_id) else ""

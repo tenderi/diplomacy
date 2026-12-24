@@ -38,6 +38,7 @@ from telegram.ext import ContextTypes
 from .api_client import api_get, api_post, api_get_bytes, api_post_reliable, queued_reply
 from .game_context import GameContextError, current_game, fetch_user_games, resolve_game_and_power
 from .games import (
+    post_draw_vote,
     AWAITING, POWERS, is_group_member, format_deadline, join_game_attempt, propose_deadline, set_wait_flag, status_text,
     vote_deadline, withdraw_deadline, _format_proposal,
 )
@@ -182,7 +183,7 @@ _ENDED = ("COMPLETED", "FINISHED", "DRAWN", "ENDED")
 
 def _hub_keyboard(
     game_id: str, power: str, state: dict, orders_status: Optional[dict], is_creator: bool,
-    legal: Optional[dict] = None, proposal_pending: bool = False,
+    legal: Optional[dict] = None, proposal_pending: bool = False, only_human: bool = False,
 ) -> InlineKeyboardMarkup:
     out = bool((legal or {}).get("eliminated"))
     if str(state.get("status", "")).upper() in _ENDED:
@@ -200,7 +201,7 @@ def _hub_keyboard(
     if not out and orders_status and orders_status.get("auto_process") and not lobby_text(game_id, orders_status):
         if power in (orders_status.get("waiting") or []):
             rows.append([_btn("✅ I'm ready (let the turn run)", game_id, "rd")])
-        else:
+        elif not only_human:  # nobody else could process the turn: waiting would stall it
             rows.append([_btn("✋ Wait for me before processing", game_id, "nr")])
     if is_creator:
         rows.append([_btn("⚙️ Process turn now", game_id, "pt", (orders_status or {}).get("phase") or None)])
@@ -251,7 +252,24 @@ async def show_hub(send: Sender, user_id: str, game_id: str) -> None:
         pending = bool((api_get(f"/games/{game_id}/deadline") or {}).get("pending_proposal"))
     except requests.RequestException:
         pending = False
-    await send(text, reply_markup=_hub_keyboard(game_id, power, state, orders_status, is_creator, legal, pending))
+    only_human = False
+    if orders_status and orders_status.get("auto_process") and power not in (orders_status.get("waiting") or []):
+        only_human = _only_human(game_id)
+    await send(text, reply_markup=_hub_keyboard(game_id, power, state, orders_status, is_creator, legal, pending, only_human))
+
+
+def _only_human(game_id: str) -> bool:
+    """True when exactly one seat of the game is held by a player (a demo's other
+    powers are the computer's). False when the API can't say."""
+    try:
+        seats = api_get(f"/games/{game_id}/players") or []
+    except requests.RequestException:
+        return False
+    held = [
+        p for p in seats
+        if not p.get("out") and p.get("seated", p.get("user_id") is not None or bool(p.get("nickname")))
+    ]
+    return len(held) == 1
 
 
 # -- the g| callback router -------------------------------------------------------
@@ -365,9 +383,16 @@ async def handle_game_callback(query: Any, context: ContextTypes.DEFAULT_TYPE, d
             parse_mode=None,
         )
     elif action == "pt":
-        await _process_turn(send, user_id, game_id, arg)
+        await _process_turn(send, user_id, game_id, arg, power)
     elif action == "cd":
-        await send(concede_prompt(game_id, power), reply_markup=concede_keyboard(game_id), parse_mode=None)
+        over = concede_refusal(game_id)
+        if over:
+            await send(over, reply_markup=InlineKeyboardMarkup([_back(game_id)]), parse_mode=None)
+        else:
+            await send(concede_prompt(game_id, power), reply_markup=concede_keyboard(game_id), parse_mode=None)
+    elif action == "drok":
+        text, mode = post_draw_vote(game_id, power, user_id, True)
+        await send(text, reply_markup=InlineKeyboardMarkup([_back(game_id)]), parse_mode=mode)
     elif action == "cdok":
         await send(concede_game(game_id, power, user_id), reply_markup=InlineKeyboardMarkup([_back(game_id)]), parse_mode=None)
 
@@ -377,6 +402,18 @@ def concede_prompt(game_id: str, power: str) -> str:
         f"Concede game {game_id} as {power}? Your units are removed from the board and you "
         f"are out of the game as {power}; the others play on. This cannot be undone."
     )
+
+
+def concede_refusal(game_id: str) -> Optional[str]:
+    """Why ``game_id`` can't be conceded, before the player is asked: it is over.
+    None when it can, or when the API can't say (the API refuses it then)."""
+    try:
+        state = api_get(f"/games/{game_id}/state") or {}
+    except requests.RequestException:
+        return None
+    if str(state.get("status", "")).upper() in _ENDED:
+        return f"Game {game_id} is over: there is nothing left to concede."
+    return None
 
 
 def concede_keyboard(game_id: str) -> InlineKeyboardMarkup:
@@ -419,6 +456,10 @@ async def concede(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     except requests.RequestException as e:
         await update.message.reply_text(f"Error resolving game: {e}")
+        return
+    over = concede_refusal(game_id)
+    if over:
+        await update.message.reply_text(over)
         return
     await update.message.reply_text(concede_prompt(game_id, power), reply_markup=concede_keyboard(game_id))
 
@@ -534,7 +575,14 @@ async def _show_deadline(send: Sender, game_id: str, power: str) -> None:
     await send("\n".join(lines), reply_markup=InlineKeyboardMarkup(rows))
 
 
-async def _process_turn(send: Sender, user_id: str, game_id: str, pinned_phase: Optional[str] = None) -> None:
+def _you(fate: str) -> str:
+    """``unordered_fate``'s clause, said to the power it is about."""
+    return fate.replace("their ", "your ").replace(" for them", " for you")
+
+
+async def _process_turn(
+    send: Sender, user_id: str, game_id: str, pinned_phase: Optional[str] = None, power: Optional[str] = None
+) -> None:
     """The creator's "Process turn now": confirm first if orders are missing."""
     try:
         status = api_get(f"/games/{game_id}/orders_status", telegram_id=user_id) or {}
@@ -549,10 +597,14 @@ async def _process_turn(send: Sender, user_id: str, game_id: str, pinned_phase: 
     # go straight to it, so the player reads that refusal, not a confirm.
     if (missing or waiting) and not status.get("unseated") and not moved:
         warning = []
-        if missing:
-            warning.append(f"⚠️ Still waiting on: {', '.join(missing)}. If you process now, {unordered_fate(status.get('phase'))}.")
+        fate = unordered_fate(status.get("phase"))
+        others = [p for p in missing if p != power]
+        if power in missing:
+            warning.append(f"⚠️ You haven't ordered yet: if you process now, {_you(fate)}.")
+        if others:
+            warning.append(f"⚠️ Still waiting on: {', '.join(others)}. If you process now, {fate}.")
         if waiting:
-            who = ", ".join(waiting)
+            who = ", ".join("you" if p == power else p for p in waiting)
             warning.append(f"✋ {who} asked to wait before the turn is processed. Process anyway?")
         await send(
             "\n".join(warning),
