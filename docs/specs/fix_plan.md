@@ -17,7 +17,7 @@
 ## Status
 
 - **Last updated:** 2026-12-24. Track ES (the bot play-through findings: typed order entry, the game menu and commands, full province names) is done.
-- **Open tracks:** EU (the December 2026 security review — highest priority, start with EU-C1 and EU-H1), ER (drop a temporary pip-audit ignore), F (a human playing the game end to end — the first play-throughs are
+- **Open tracks:** EU (the December 2026 security review — highest priority, EU-C1 and EU-H1 are done; EU-C1 takes effect once the maintainer reinstalls the host toolkit), ER (drop a temporary pip-audit ignore), F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
@@ -30,7 +30,7 @@ at the repository root; each task names its finding there, which has the locatio
 failure scenario and the suggested fix. Work top to bottom. Tasks marked *(host)* change the
 host toolkit or the compose file and need the maintainer's approval on the host.
 
-- [ ] **EU-C1** *(host)*: `upgrade.sh` names its compose files explicitly (`-f`), the host
+- [x] **EU-C1** *(host)*: `upgrade.sh` names its compose files explicitly (`-f`), the host
       override moves into the toolkit, and `deploy_hook.sh` refuses a commit containing any
       other compose or override file; a test keeps such files out of the repository.
 - [x] **EU-H1**: the bot builds every API path from quoted, validated segments; commands

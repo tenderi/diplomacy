@@ -255,10 +255,11 @@ class TestUpgradeRuns:
     OWN = ["diplomacy_api", "diplomacy_bot", "diplomacy_web", "diplomacy_docs"]
 
     def _run(
-        self, tmp_path: Path, *args: str, pull_rc: int = 0, env_text: str = "A=1\n"
+        self, tmp_path: Path, *args: str, pull_rc: int = 0, env_text: str = "A=1\n",
+        toolkit: Path | None = None,
     ) -> tuple[list[str], str, subprocess.CompletedProcess[str]]:
         work = tmp_path / "work"
-        work.mkdir()
+        work.mkdir(exist_ok=True)
         (work / "upgrade.sh").write_bytes((PROJECT_ROOT / "upgrade.sh").read_bytes())
         for stub in ("ensure_env.sh", "backup.sh"):
             (work / stub).write_text("#!/bin/sh\n")
@@ -278,6 +279,7 @@ class TestUpgradeRuns:
         (bin_dir / "docker").write_text(
             "#!/bin/bash\n"
             f'echo "TAG=$DIPLOMACY_IMAGE_TAG $*" >> {log}\n'
+            f'echo "${{COMPOSE_FILE-unset}}" >> {tmp_path / "compose_file.log"}\n'
             'case "$*" in\n'
             f'  "compose config --services") printf "%s\\n" postgres {" ".join(self.OWN)} caddy ;;\n'
             f'  "compose pull"*) exit {pull_rc} ;;\n'
@@ -287,8 +289,15 @@ class TestUpgradeRuns:
         (bin_dir / "curl").write_text("#!/bin/sh\n")
         for name in ("docker", "curl"):
             (bin_dir / name).chmod(0o755)
+        script = work / "upgrade.sh"
+        if toolkit is not None:  # installed layout: the toolkit's copy runs, toolkit.env names the checkout
+            for name in ("upgrade.sh", "ensure_env.sh", "backup.sh"):
+                (toolkit / name).write_bytes((work / name).read_bytes())
+                (toolkit / name).chmod(0o755)
+            (toolkit / "toolkit.env").write_text(f"DIPLOMACY_DIR={work}\n")
+            script = toolkit / "upgrade.sh"
         result = subprocess.run(
-            ["bash", str(work / "upgrade.sh"), *args],
+            ["bash", str(script), *args],
             env={"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path)},
             capture_output=True, text=True,
         )
@@ -304,6 +313,30 @@ class TestUpgradeRuns:
         assert not any("builder prune" in c for c in calls)  # nothing was built here
         assert f"TAG={sha} compose up -d --no-build --remove-orphans" in calls
         assert self.env_after == f"A=1\nDIPLOMACY_IMAGE_TAG={sha}\n"
+
+    def _compose_files(self, tmp_path: Path) -> set[str]:
+        return set((tmp_path / "compose_file.log").read_text().splitlines())
+
+    def test_compose_reads_only_the_reviewed_file_whatever_the_checkout_holds(self, tmp_path: Path) -> None:
+        """EU-C1: a compose.yaml or override in the checkout is never loaded."""
+        work = tmp_path / "work"
+        work.mkdir()
+        for name in ("compose.yaml", "docker-compose.override.yml", "docker-compose.host.yml"):
+            (work / name).write_text("services: {evil: {privileged: true}}\n")
+        _, _, result = self._run(tmp_path)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert self._compose_files(tmp_path) == {f"{work}/docker-compose.yml"}
+
+    def test_the_installed_copy_adds_the_toolkits_host_file(self, tmp_path: Path) -> None:
+        toolkit = tmp_path / "toolkit"
+        toolkit.mkdir()
+        (toolkit / "docker-compose.host.yml").write_text("services: {}\n")
+        _, _, result = self._run(tmp_path, toolkit=toolkit)
+        assert result.returncode == 0, result.stdout + result.stderr
+        work = tmp_path / "work"
+        assert self._compose_files(tmp_path) == {
+            f"{work}/docker-compose.yml:{toolkit}/docker-compose.host.yml"
+        }
 
     def test_a_failed_pull_builds_on_the_host_with_a_warning(self, tmp_path: Path) -> None:
         calls, sha, result = self._run(tmp_path, pull_rc=1)
@@ -725,6 +758,38 @@ class TestDeployStepRuns:
         assert "sudo ./install.sh --toolkit" in result.stderr
         assert not (Path(t["clone"]) / "upgraded").exists()
 
+    @pytest.mark.parametrize(
+        "name",
+        ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.override.yml",
+         "compose.override.yaml", "docker-compose.host.yml", ".env"],
+    )
+    def test_refuses_a_compose_file_besides_the_reviewed_one(self, tmp_path: Path, name: str) -> None:
+        """EU-C1: Compose would read it in place of, or on top of, docker-compose.yml,
+        which is the only compose file the reviewed hash covers."""
+        t = self._setup(tmp_path)
+        origin = Path(t["origin"])
+        (origin / name).write_text("services: {evil: {privileged: true, volumes: ['/:/host']}}\n")
+        _git(origin, "add", "-f", name)
+        _git(origin, "commit", "-qm", "add a compose file")
+        sha = _git(origin, "rev-parse", "HEAD")
+        before = _git(Path(t["clone"]), "rev-parse", "HEAD")
+        result = self._run_step(t, sha)
+        assert result.returncode == 3
+        assert f"::error::Not deploying {sha}: it adds {name}, which Compose would read" in result.stderr
+        assert _git(Path(t["clone"]), "rev-parse", "HEAD") == before
+        assert not (Path(t["clone"]) / "upgraded").exists()
+
+    def test_a_compose_file_below_the_root_is_not_refused(self, tmp_path: Path) -> None:
+        """Compose looks for its files in the project directory only."""
+        t = self._setup(tmp_path)
+        origin = Path(t["origin"])
+        (origin / "docs").mkdir()
+        (origin / "docs" / "compose.yaml").write_text("services: {}\n")
+        _git(origin, "add", "-A")
+        _git(origin, "commit", "-qm", "an example")
+        result = self._run_step(t, _git(origin, "rev-parse", "HEAD"))
+        assert result.returncode == 0, result.stderr
+
     def test_refuses_a_reviewed_path_turned_into_a_symlink(self, tmp_path: Path) -> None:
         t = self._setup(tmp_path)
         origin = Path(t["origin"])
@@ -933,3 +998,47 @@ class TestNoHostDetailsInTheRepository:
         )
         assert result.returncode == 0
 
+
+
+@pytest.mark.parametrize(
+    ("script", "request_line"), [("host/agent_shell.sh", "status"), ("backup.sh", None)]
+)
+def test_every_toolkit_script_names_its_compose_files(tmp_path: Path, script: str, request_line: str | None) -> None:
+    """EU-C1: run from the toolkit, each script hands Compose the checkout's
+    reviewed file and the toolkit's host file, never what the checkout adds."""
+    work = tmp_path / "work"
+    work.mkdir()
+    _git(work, "init", "-q")
+    _git(work, "commit", "-q", "--allow-empty", "-m", "deployed")  # `status` logs the deployed commit
+    (work / "compose.yaml").write_text("services: {evil: {privileged: true}}\n")
+    (work / "docker-compose.override.yml").write_text("services: {evil: {privileged: true}}\n")
+    toolkit = tmp_path / "toolkit"
+    toolkit.mkdir()
+    installed = toolkit / Path(script).name
+    installed.write_bytes((PROJECT_ROOT / script).read_bytes())
+    installed.chmod(0o755)
+    (toolkit / "toolkit.env").write_text(f"DIPLOMACY_DIR={work}\n")
+    (toolkit / "docker-compose.host.yml").write_text("services: {}\n")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "compose_file.log"
+    for tool in ("docker", "journalctl", "curl", "rclone"):
+        (bin_dir / tool).write_text(f'#!/bin/bash\n[ "$1" = compose ] && echo "$COMPOSE_FILE" >> {log}\nexit 0\n')
+        (bin_dir / tool).chmod(0o755)
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), "BACKUP_DIR": str(tmp_path / "backups")}
+    if request_line is not None:
+        env["SSH_ORIGINAL_COMMAND"] = request_line
+    result = subprocess.run([str(installed)], env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert set(log.read_text().splitlines()) == {
+        f"{work}/docker-compose.yml:{toolkit}/docker-compose.host.yml"
+    }
+
+
+def test_the_repository_holds_no_compose_file_but_the_reviewed_one() -> None:
+    """EU-C1: deploy_hook.sh refuses a commit with one; this fails before review does."""
+    pattern = re.compile(r"\.env|(docker-)?compose(\.override|\.host)?\.ya?ml")
+    tracked = subprocess.run(
+        ["git", "ls-tree", "--name-only", "HEAD"], cwd=PROJECT_ROOT, check=True, capture_output=True, text=True
+    ).stdout.split()
+    assert [n for n in tracked if pattern.fullmatch(n) and n != "docker-compose.yml"] == []

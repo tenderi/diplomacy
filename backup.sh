@@ -31,6 +31,18 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -f "$HERE/toolkit.env" ] && . "$HERE/toolkit.env"
 cd "${DIPLOMACY_DIR:-$HERE}"
 
+# EU-C1: name the compose files; never let Compose choose them. Left to itself
+# Compose prefers a compose.yaml over docker-compose.yml and merges any
+# *.override.y(a)ml, and deploy_hook.sh reviews docker-compose.yml alone: such a
+# file from the repository could otherwise widen what the containers may touch
+# on the host. The host's own additions (none in the repository) live in the
+# root-owned toolkit as docker-compose.host.yml; a copy in the checkout is ignored.
+COMPOSE_FILE="$PWD/docker-compose.yml"
+if [ "$HERE" != "$PWD" ] && [ -f "$HERE/docker-compose.host.yml" ]; then
+    COMPOSE_FILE="$COMPOSE_FILE:$HERE/docker-compose.host.yml"
+fi
+export COMPOSE_FILE
+
 env_var() { [ -f .env ] && grep -E "^$1=" .env | tail -n1 | cut -d= -f2- || true; }
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/diplomacy}"
 BACKUP_KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
