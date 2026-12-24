@@ -133,9 +133,13 @@ def test_manual_and_deadline_triggers_notify_the_same_players() -> None:
     # --- deadline trigger, fresh game, same shape ------------------------
     # process_due_deadlines processes every overdue game in the database, and an
     # earlier test on this xdist worker may have left one behind; its players'
-    # notifications would land in the probe below. Process those first.
-    process_due_deadlines(datetime.datetime.now(datetime.timezone.utc))
+    # notifications would land in the probe below. Sweeping those first was not
+    # enough (CI, 2026-12-20: eight extra recipients): a game can fall due between
+    # the sweep and the probe. So no other game keeps a deadline at all.
     game_id2, row_id2, users2 = _seeded_game(client)
+    for other in api_shared.db_service.get_games_with_deadlines_and_active_status():
+        if int(other.id) != row_id2 and other.deadline is not None:
+            api_shared.db_service.update_game_deadline(int(other.id), None)
     past = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=1)
     api_shared.db_service.update_game_deadline(row_id2, past)
 
