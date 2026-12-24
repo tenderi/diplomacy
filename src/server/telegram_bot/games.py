@@ -12,7 +12,7 @@ from telegram.ext import ContextTypes
 
 from .api_client import api_post, api_get
 from .game_context import (
-    GameContextError, group_read_game, in_group, resolve_game_and_power, set_current_game,
+    GameContextError, group_read_game, in_group, is_game_id, resolve_game_and_power, set_current_game,
 )
 from .utils import ending_outcome, escape_markdown, game_end_line, game_over_note, lobby_text, phase_text
 
@@ -1258,6 +1258,9 @@ async def join(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         )
         return
     game_id = args[0]
+    if not is_game_id(game_id):
+        await update.message.reply_text("Usage: /join <game_id> [power] [password] -- the game id is a number.")
+        return
     try:
         allowed = await may_join(context.bot, game_id, user.id)
     except requests.RequestException as e:
@@ -1344,6 +1347,9 @@ async def replace(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     game_id = args[0]
     power = args[1].upper()
+    if not is_game_id(game_id):
+        await update.message.reply_text("Usage: /replace <game_id> <power> [password] -- the game id is a number.")
+        return
     try:
         replace_payload: dict = {"telegram_id": user_id, "power": power}
         replace_password = await _join_password_arg(update, args, 2)

@@ -13,6 +13,7 @@ single place that logic lives now.
 from __future__ import annotations
 
 import logging
+import re
 import sqlite3
 from typing import Any, Optional
 
@@ -159,6 +160,21 @@ def group_read_game(chat_id: Any, typed_game_id: Optional[str] = None) -> str:
             f"Ask me about Game {typed} in a private chat."
         )
     return game_id
+
+
+_GAME_ID_RE = re.compile(r"[0-9]{1,18}")
+_TURN_RE = re.compile(r"[0-9]{1,6}|[SFWsfw][0-9]{4}[MRAmra]")
+
+
+def is_game_id(text: Optional[str]) -> bool:
+    """Is ``text`` a game id (digits only)? Checked before a typed id goes into
+    an API path; ``api_client._url`` refuses anything worse as a backstop."""
+    return bool(text) and _GAME_ID_RE.fullmatch(text) is not None
+
+
+def is_turn(text: Optional[str]) -> bool:
+    """Is ``text`` a turn number (``3``) or a phase code (``S1901M``)?"""
+    return bool(text) and _TURN_RE.fullmatch(text) is not None
 
 
 def resolve_game_and_power(user_id: str, game_id: Optional[str] = None) -> tuple[str, str]:

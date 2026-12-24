@@ -76,7 +76,7 @@ async def unlink_channel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             return
         
         # Unlink channel (the route needs the bot's secret since v3.0.2)
-        result = api_delete(f"/games/{game_id}/channel/unlink?telegram_id={user_id}")
+        result = api_delete(f"/games/{game_id}/channel/unlink", params={"telegram_id": user_id})
         
         if result.get("status") == "ok":
             await update.message.reply_text(
@@ -484,7 +484,7 @@ async def unlinkgroup(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         if str(info.get("channel_id")) != str(chat.id):
             await update.message.reply_text(f"Game {game_id} isn't linked to this group.")
             return
-        api_delete(f"/games/{game_id}/channel/unlink?telegram_id={user.id}")
+        api_delete(f"/games/{game_id}/channel/unlink", params={"telegram_id": str(user.id)})
     except GameContextError as e:
         await update.message.reply_text(e.message)
         return

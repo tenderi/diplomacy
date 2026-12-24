@@ -254,7 +254,8 @@ async def deliver_pending_notifications(bot: Any, limit: int = 50) -> tuple[int,
     """
     try:
         page = await asyncio.to_thread(
-            api_get, f"/bot/outbox?limit={limit}&wait={NOTIFY_WAIT_SECONDS:g}", timeout=NOTIFY_HTTP_TIMEOUT
+            api_get, "/bot/outbox", timeout=NOTIFY_HTTP_TIMEOUT,
+            params={"limit": limit, "wait": f"{NOTIFY_WAIT_SECONDS:g}"},
         )
     except ApiUnreachableError:
         _note_reachability(False)

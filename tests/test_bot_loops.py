@@ -95,7 +95,8 @@ def test_the_poll_asks_for_a_long_poll_and_outwaits_it() -> None:
     with patch.object(notifications, "api_get", new=api_get):
         assert asyncio.run(notifications.deliver_pending_notifications(Mock())) == (0, 0)
     (call,) = api_get.call_args_list
-    assert call.args == (f"/bot/outbox?limit=50&wait={notifications.NOTIFY_WAIT_SECONDS:g}",)
+    assert call.args == ("/bot/outbox",)
+    assert call.kwargs["params"] == {"limit": 50, "wait": f"{notifications.NOTIFY_WAIT_SECONDS:g}"}
     assert call.kwargs["timeout"] > notifications.NOTIFY_WAIT_SECONDS
     # The healthcheck calls the bot wedged after 120 s without a heartbeat
     # (docker/bot.Dockerfile); one cycle must be well inside that.

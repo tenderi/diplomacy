@@ -33,7 +33,7 @@ host toolkit or the compose file and need the maintainer's approval on the host.
 - [ ] **EU-C1** *(host)*: `upgrade.sh` names its compose files explicitly (`-f`), the host
       override moves into the toolkit, and `deploy_hook.sh` refuses a commit containing any
       other compose or override file; a test keeps such files out of the repository.
-- [ ] **EU-H1**: the bot builds every API path from quoted, validated segments; commands
+- [x] **EU-H1**: the bot builds every API path from quoted, validated segments; commands
       validate game ids and turns; regression tests for injected ids.
 - [ ] **EU-H2** (maintainer): required review for trust-model paths; drop Workflows: write
       from the lead agent's PAT; add user data and secrets to the charter's hard limits.
