@@ -322,8 +322,11 @@ class TestMarkdownEscaping:
 
 
 class TestMessagesSenderAttribution:
+    # The seat lookup goes through game_context's own api_get; without this
+    # the test reached the network unless an earlier test cached user 12345.
+    @patch("server.telegram_bot.messages.resolve_game_and_power", return_value=("1", "FRANCE"))
     @patch("server.telegram_bot.messages.api_get")
-    def test_messages_shows_sender_power(self, mock_get):
+    def test_messages_shows_sender_power(self, mock_get, _mock_resolve):
         def side_effect(endpoint, *args, **kwargs):
             if "/messages" in endpoint:
                 return {
@@ -349,8 +352,11 @@ class TestMessagesSenderAttribution:
         text = message.reply_text.call_args[0][0]
         assert "[1 Jan 00:00] GERMANY -> FRANCE: Let's ally" in text
 
+    # The seat lookup goes through game_context's own api_get; without this
+    # the test reached the network unless an earlier test cached user 12345.
+    @patch("server.telegram_bot.messages.resolve_game_and_power", return_value=("1", "FRANCE"))
     @patch("server.telegram_bot.messages.api_get")
-    def test_messages_says_unknown_for_a_sender_with_no_seat(self, mock_get):
+    def test_messages_says_unknown_for_a_sender_with_no_seat(self, mock_get, _mock_resolve):
         mock_get.return_value = {
             "messages": [
                 {

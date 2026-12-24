@@ -85,9 +85,23 @@ that line's coast before this check (`MapData.coast_aliases`, built by `map_load
 from the `=` lines, the only alias source): some boards call Bulgaria's east coast the
 north coast, so `BUL/NC`, `BUL(NC)`, `BULGARIA/NC` and `bulgaria(nc)` are all BUL/EC
 (`F CON - BUL/NC` is `F CON - BUL/EC`; `A SER - BUL/NC` is `A SER - BUL`), and
-`BULGARIA/SC`, `SPAIN/NC` and `STPETERSBURG/SC` parse although `BULGARIA` alone is no
-alias. The written name is looked up first, then its canonical code (`BULG/NC` is
-`BUL/NC`). A coast no line lists is still refused (`F CON - BUL/WC`). Every string
+`BULGARIA/SC`, `SPAIN/NC` and `STPETERSBURG/SC` parse. The written name is looked up
+first, then its canonical code (`BULG/NC` is `BUL/NC`). A coast no line lists is still
+refused (`F CON - BUL/WC`).
+
+A province's **full name** parses too: the left-hand side of its bare `=` line
+(`Silesia = sil`, not the coast-qualified `Bulgaria (east coast)` lines) is one more
+alias, lower-cased with every non-alphanumeric removed (`silesia`, `northsea`,
+`midatlanticocean`, `stpetersburg`). A multi-word name written with spaces, hyphens,
+dots or apostrophes between its words (`North Sea`, `Mid-Atlantic Ocean`, `St.
+Petersburg/NC`) is joined into that alias before tokenizing (`MapData.name_phrases`), so
+`F LON - north sea` is `F LON - NTH`; only a whole name is joined (`F LON - north` is
+`unknown province: 'NORTH'`). The loader refuses a map whose full name collides with
+another province's spelling, and `tests/engine/test_province_full_names.py` checks that
+no alias is a power name `_strip_power_prefix` would strip and no word of a name is an
+order keyword. An unknown province names a close spelling when there is one
+(`unknown province: 'SILESIAA' (did you mean SIL, Silesia?)`). Codes stay the wire
+format: everything the server emits names provinces by code. Every string
 `server/legal_orders.py` offers, and every `simple_ai` order through `format_order`,
 parses back to the same order (`tests/test_order_string_roundtrip.py`). Grammar/parsing lives in `orders/parser.py`;
 legality (not just grammar) in `orders/validation.py`; adjudication semantics for each

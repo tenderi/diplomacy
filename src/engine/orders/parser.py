@@ -13,7 +13,9 @@ Design notes:
   dispatch-on-verb pipeline.
 - Province names are resolved through ``MapData.aliases`` (lower-cased
   lookup) with a fallback to an already-canonical uppercase code. There is no
-  separate alias table in this module.
+  separate alias table in this module. Full names are aliases too; a
+  multi-word one (``North Sea``) is joined into its one-token alias
+  (``northsea``) before tokenizing, from ``MapData.name_phrases``.
 - Coasts are recognised in both ``PROV/XX`` and ``PROV(XX)`` spellings, and
   a coast the map's alias lines name otherwise resolves to its coast
   (``MapData.coast_aliases``: ``BULGARIA/NC`` is ``BUL/EC``). An
@@ -37,6 +39,8 @@ Design notes:
 
 from __future__ import annotations
 
+import difflib
+import functools
 import re
 from typing import Optional
 
@@ -71,6 +75,33 @@ _CONVOY_WORDS = ("C", "CONVOY", "CONVOYS")
 _RETREAT_WORDS = ("R", "RETREAT")
 _DISBAND_WORDS = ("D", "DISBAND")
 _BUILD_WORDS = ("B", "BUILD")
+
+
+@functools.lru_cache(maxsize=8)
+def _phrase_pattern(phrases: tuple[tuple[str, ...], ...]) -> Optional[re.Pattern[str]]:
+    """One regex matching any multi-word full name, its words separated by
+    spaces, hyphens, dots or apostrophes (``Mid-Atlantic Ocean``, ``St.
+    Petersburg``). ``phrases`` come longest first, so alternation prefers them."""
+    if not phrases:
+        return None
+    alternatives = "|".join(
+        r"[\s.'-]+".join(re.escape(word) for word in words) for words in phrases
+    )
+    return re.compile(rf"(?<![a-z0-9])(?:{alternatives})(?![a-z0-9])", re.IGNORECASE)
+
+
+def _join_province_names(text: str, map: MapData) -> str:
+    """Write each multi-word full name as its one-token alias: ``F LON - North
+    Sea`` becomes ``F LON - northsea`` (``MapData.name_phrases``; ES10).
+
+    Only a whole name is joined, never part of one, and no word of a name is an
+    order keyword (``tests/engine/test_province_full_names.py``), so joining
+    cannot swallow a token the grammar needs.
+    """
+    pattern = _phrase_pattern(map.name_phrases)
+    if pattern is None:
+        return text
+    return pattern.sub(lambda m: re.sub(r"[\s.'-]+", "", m.group(0)), text)
 
 
 def _tokenize(text: str) -> list[str]:
@@ -116,7 +147,17 @@ def _normalize_province(name: str, map: MapData) -> str:
     canonical = map.aliases.get(name.lower())
     if canonical is not None:
         return canonical
-    raise OrderParseError(f"unknown province: {name!r}")
+    raise OrderParseError(f"unknown province: {name!r}{_suggestion(name, map)}")
+
+
+def _suggestion(name: str, map: MapData) -> str:
+    """`` (did you mean SIL, Silesia?)`` for a near miss of a known spelling, else ''."""
+    close = difflib.get_close_matches(name.lower(), map.aliases, n=1, cutoff=0.8)
+    if not close:
+        return ""
+    code = map.aliases[close[0]]
+    shown = map.display_names.get(code)
+    return f" (did you mean {code}, {shown}?)" if shown else f" (did you mean {code}?)"
 
 
 def _split_coast_token(token: str) -> tuple[str, str | None]:
@@ -169,7 +210,7 @@ def _parse_location(token: str, map: MapData, *, fleet: bool) -> Location:
     # A province+coast spelling the map's alias lines list resolves to the
     # location it names: ``BULGARIA/NC`` and ``BUL(NC)`` are BUL/EC
     # (``maps/standard.map``'s Bulgaria line). The written name is tried
-    # first (``bulgaria`` alone is no alias), then its canonical code (so
+    # first (``bulgaria/nc``), then its canonical code (so
     # ``BULG/NC`` is ``BUL/NC`` is BUL/EC).
     aliased = map.coast_aliases.get(f"{name}/{coast}".lower()) if coast else None
     if aliased is not None:
@@ -206,7 +247,7 @@ def parse_order(text: str, *, power: str, map: MapData) -> Order:
     if not text or not text.strip():
         raise OrderParseError("empty order text")
 
-    tokens = _tokenize(text.strip())
+    tokens = _tokenize(_join_province_names(text.strip(), map))
     tokens = _strip_power_prefix(tokens, power, map)
 
     if not tokens:

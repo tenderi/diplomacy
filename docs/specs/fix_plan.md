@@ -16,7 +16,7 @@
 
 ## Status
 
-- **Last updated:** 2026-12-24. Track ES1-ES9 (typed order entry, the bot's game menu and game commands) are done; ES10 (full province names) is open. Player-facing text fixes from the first play-through (VIA CONVOY in turn DMs, the win condition in `/rules`, the auto-process wait on the movement note and the web helper's note, no "orders are due" without a deadline, a same-site adjustment replacement reported) are done.
+- **Last updated:** 2026-12-24. Track ES1-ES10 (typed order entry, the bot's game menu and game commands, full province names) are done. Player-facing text fixes from the first play-through (VIA CONVOY in turn DMs, the win condition in `/rules`, the auto-process wait on the movement note and the web helper's note, no "orders are due" without a deadline, a same-site adjustment replacement reported) are done.
 - **Open tracks:** ES (bot play-through findings, 2026-12-24), ER (drop a temporary pip-audit ignore), F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
@@ -55,7 +55,7 @@ Game menu and game commands (`telegram_bot/hub.py`, `games.py`):
       "Game N has started!" DM: one of them is redundant.
 
 Orders parser (engine, `maps/standard.map` / `map_loader.py`):
-- [ ] ES10. Full province names don't parse (`A BER - silesia`, `A MUN - Burgundy`), though
+- [x] ES10. Full province names don't parse (`A BER - silesia`, `A MUN - Burgundy`), though
       abbreviations like `burg` and `baltic` do and the buttons show full names. Accept
       each province's full name as an alias (multi-word names written without spaces).
 
