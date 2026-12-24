@@ -77,7 +77,7 @@ Production is one VPS running `docker-compose.yml`:
 - **Hardening:** `harden_host.sh` sets up the host.
 
 To run your own instance, follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): a Debian/Ubuntu
-host, a Telegram bot token, `./install.sh`, then `./upgrade.sh`.
+host, a Telegram bot token, `./install.sh`, then `sudo /usr/local/lib/diplomacy/upgrade.sh`.
 
 ## Documentation
 

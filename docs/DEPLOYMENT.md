@@ -112,7 +112,7 @@ the deploy workflow write it. Set `DOMAIN` for HTTPS (below); without one, set
 public URL. Then:
 
 ```bash
-./upgrade.sh        # pull the images, start (migrations run in the API entrypoint), verify
+sudo /usr/local/lib/diplomacy/upgrade.sh   # pull the images, start (migrations run in the API entrypoint), verify
 ```
 
 `upgrade.sh` pulls the prebuilt images for the checked-out commit from GHCR and
@@ -133,8 +133,10 @@ The defaults point at the upstream project. On your own instance:
   (`SOURCE_URL` in `src/server/telegram_bot/help_text.py`) at your fork. The bot's
   `/help` also links the upstream new-player guide; change that line too if you run
   your own docs site.
-- **Deploy-on-merge** is optional. Without it, update by hand: `git pull` and
-  `./upgrade.sh` ([Running by hand](#running-by-hand)).
+- **Deploy-on-merge** is optional. Without it, update by hand: `sudo /usr/local/lib/diplomacy/upgrade.sh`
+  pulls `main` and upgrades ([Running by hand](#running-by-hand)). Always run the
+  installed copy: the checkout's own `upgrade.sh` refuses on a host whose toolkit holds
+  host additions.
 - **Backups:** configure an rclone remote ([Backups](#backups)); until you do, dumps
   stay on the host's disk.
 
@@ -148,7 +150,7 @@ apply a network-level firewall in front of the host, separate from `ufw`; check 
 
 ### HTTPS (a domain name)
 
-Set **`DOMAIN`** in `.env` and the next `./upgrade.sh` (or deploy) serves the site
+Set **`DOMAIN`** in `.env` and the next upgrade (or deploy) serves the site
 over HTTPS:
 
 1. Point the name at the VPS: an **A record** for it → the host's public IP address
@@ -157,7 +159,7 @@ over HTTPS:
    for HTTPS: Let's Encrypt checks it before issuing the certificate, and Caddy
    redirects plain HTTP there.
 3. On the VPS: `DOMAIN=<name>` in the checkout's `.env`, then
-   `./upgrade.sh`.
+   `sudo /usr/local/lib/diplomacy/upgrade.sh`.
 
 `ensure_env.sh` then sets `COMPOSE_PROFILES=tls`, which starts the `caddy` service
 (`docker/Caddyfile`): it gets and renews a Let's Encrypt certificate for `DOMAIN` by
@@ -184,7 +186,7 @@ and registration rate limits depend on it.
 `diplomacy_docs` image (`docker/docs.Dockerfile`, `mkdocs build --strict`, so a broken
 link fails the build) and Caddy serves it under its own certificate. To turn it on:
 an A record for the name → the VPS, then `DOCS_DOMAIN=<name>` in `.env` and
-`./upgrade.sh` (needs `DOMAIN` too; the docs container runs with Caddy).
+`sudo /usr/local/lib/diplomacy/upgrade.sh` (needs `DOMAIN` too; the docs container runs with Caddy).
 `upgrade.sh` warns if it doesn't answer. Its image is rebuilt for every deploy, so a merged
 doc change is live minutes later. Preview locally:
 `pip install --no-deps --require-hashes -r docker/docs-requirements.txt && mkdocs serve`.

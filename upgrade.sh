@@ -8,7 +8,8 @@
 #
 # Production runs the root-owned copy in /usr/local/lib/diplomacy, called by
 # host/deploy_hook.sh; a change here takes effect there only once the
-# maintainer reviews it and runs `sudo ./install.sh --toolkit`.
+# maintainer reviews it and runs `sudo ./install.sh --toolkit`. Run that copy by
+# hand too: the checkout's own refuses on a host whose toolkit has host additions.
 #
 #   ./upgrade.sh           pull the images GitHub Actions built for this commit
 #                          (ghcr.io/tenderi/diplomacy-<service>:<sha>); if the

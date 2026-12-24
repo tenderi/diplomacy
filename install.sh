@@ -4,7 +4,7 @@
 # docs/DEPLOYMENT.md). Idempotent. Installs Docker, adds a swap file
 # on small hosts, creates .env with generated secrets, installs the host
 # toolkit, rclone and the nightly database backup, and hardens the host.
-# Starting the stack is ./upgrade.sh.
+# Starting the stack is sudo /usr/local/lib/diplomacy/upgrade.sh (the installed copy).
 #
 # Usage:  ./install.sh              everything
 #         ./install.sh --toolkit    only (re)install the host toolkit: after
@@ -67,7 +67,7 @@ install_toolkit() {
     # docker-compose.override.yml in the checkout. A host-only one (never
     # tracked) moves into the toolkit as docker-compose.host.yml: root's only,
     # mode 0600, since it may hold credentials. Its contents are never printed.
-    hostfile="$TOOLKIT/docker-compose.host.yml"
+    local hostfile="$TOOLKIT/docker-compose.host.yml"
     if $SUDO test -f "$hostfile"; then
         # Keep the host's edits; only correct the ownership and mode.
         $SUDO chown root:root "$hostfile"
@@ -166,4 +166,4 @@ echo "  2. For off-host backups: rclone config, then BACKUP_RCLONE_REMOTE in .en
 echo "     (docs/DEPLOYMENT.md, Backups). Until then backups stay on this disk."
 echo "  3. Allow TCP ${WEB_PORT:-80} inbound (and in your provider's firewall, if it has one)."
 [ "${NEEDS_RELOGIN:-0}" = "1" ] && echo "  4. Log out and back in (or 'newgrp docker') for the docker group."
-echo "  Start or update:  ./upgrade.sh"
+echo "  Start or update:  sudo /usr/local/lib/diplomacy/upgrade.sh"
