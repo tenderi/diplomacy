@@ -50,6 +50,8 @@ def _hub_api_get(path: str, **_kw):
         return {"submitted": [], "missing": ["FRANCE"], "auto_process": True, "waiting": []}
     if path.endswith("/deadline"):
         return {"deadline": None}
+    if path.endswith("/players"):
+        return []
     if path.endswith("/draw_vote_status"):
         return {"votes": [], "required": []}
     if "/legal_orders/" in path:

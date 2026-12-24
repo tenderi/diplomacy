@@ -64,7 +64,7 @@ async def start_demo_game(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     await send(
         f"🎮 *Demo game {game_id} started!*\n\n"
-        "🇩🇪 You are *Germany*. The other six powers are played by a simple computer player.\n"
+        "🇩🇪 You are *Germany*. It is Spring 1901, movement. The other six powers are played by a simple computer player.\n"
         "⚡ Each turn is processed as soon as all your units have orders.\n\n"
         "Tap *Enter orders* to order your three units one by one.\n\n"
         "*Or type them:*\n"

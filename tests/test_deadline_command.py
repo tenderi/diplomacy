@@ -126,12 +126,14 @@ class TestDeadlineCommand:
 
     @patch('server.telegram_bot.games.api_post')
     @patch('server.telegram_bot.game_context.api_get')
-    def test_no_args_is_usage(self, mock_ctx_get, mock_post):
+    def test_no_args_without_a_game_says_so_and_gives_the_usage(self, mock_ctx_get, mock_post):
+        mock_ctx_get.return_value = {"games": []}
         update, context, message = _make_update_and_context(args=[])
         asyncio.run(deadline(update, context))
         mock_post.assert_not_called()
-        mock_ctx_get.assert_not_called()
-        assert "Usage" in message.reply_text.call_args[0][0]
+        text = message.reply_text.call_args[0][0]
+        assert text.startswith("❌ You're not in any games!")
+        assert "Usage:\n  /deadline <game_id> <hours>" in text
 
     @patch('server.telegram_bot.games.api_post')
     @patch('server.telegram_bot.game_context.api_get')

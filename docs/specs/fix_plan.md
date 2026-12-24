@@ -16,7 +16,7 @@
 
 ## Status
 
-- **Last updated:** 2026-12-24. Track ES1-ES4 (typed order entry in the bot) is done; ES5-ES10 are open. Player-facing text fixes from the first play-through (VIA CONVOY in turn DMs, the win condition in `/rules`, the auto-process wait on the movement note and the web helper's note, no "orders are due" without a deadline, a same-site adjustment replacement reported) are done.
+- **Last updated:** 2026-12-24. Track ES1-ES9 (typed order entry, the bot's game menu and game commands) are done; ES10 (full province names) is open. Player-facing text fixes from the first play-through (VIA CONVOY in turn DMs, the win condition in `/rules`, the auto-process wait on the movement note and the web helper's note, no "orders are due" without a deadline, a same-site adjustment replacement reported) are done.
 - **Open tracks:** ES (bot play-through findings, 2026-12-24), ER (drop a temporary pip-audit ignore), F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
@@ -41,17 +41,17 @@ Order entry (`telegram_bot/orders.py`):
       convoy target is re-rendered from the order, not from the board).
 
 Game menu and game commands (`telegram_bot/hub.py`, `games.py`):
-- [ ] ES5. A single `/draw` ends a solo demo at once, without confirmation. Ask for
+- [x] ES5. A single `/draw` ends a solo demo at once, without confirmation. Ask for
       confirmation when the vote would end the game.
-- [ ] ES6. "Process turn now" in a demo says "Still waiting on: GERMANY … GERMANY asked to
+- [x] ES6. "Process turn now" in a demo says "Still waiting on: GERMANY … GERMANY asked to
       wait" to the GERMANY player. Name the caller as "you", and don't offer "Wait for me"
       when the caller is the game's only human.
-- [ ] ES7. `/concede` in a finished game asks the confirm question, then fails. Refuse it
+- [x] ES7. `/concede` in a finished game asks the confirm question, then fails. Refuse it
       up front.
-- [ ] ES8. `/deadline 24` with a current game is read as game 24 ("You are not in game
+- [x] ES8. `/deadline 24` with a current game is read as game 24 ("You are not in game
       24"). When the number isn't a game the player is in, show the right syntax for
       their current game.
-- [ ] ES9. A demo start sends the bot's "Demo game N started!" reply and then the outbox
+- [x] ES9. A demo start sends the bot's "Demo game N started!" reply and then the outbox
       "Game N has started!" DM: one of them is redundant.
 
 Orders parser (engine, `maps/standard.map` / `map_loader.py`):

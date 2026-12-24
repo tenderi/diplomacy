@@ -380,7 +380,7 @@ def _players_block(game_id: str, view: dict) -> str:
     return ""
 
 
-async def _cast_draw_vote(update: Update, context: ContextTypes.DEFAULT_TYPE, vote: bool) -> None:
+async def _cast_draw_vote(update: Update, context: ContextTypes.DEFAULT_TYPE, vote: bool, confirmed: bool = False) -> None:
     """Shared implementation for ``/draw`` (cast a yes vote) and ``/nodraw``
     (withdraw a previously cast yes vote), via ``POST /games/{id}/draw_vote``.
 
@@ -407,24 +407,59 @@ async def _cast_draw_vote(update: Update, context: ContextTypes.DEFAULT_TYPE, vo
         await update.message.reply_text(f"Error resolving game: {e}")
         return
 
+    if vote and not confirmed and _draw_would_end(game_id, power):
+        await update.message.reply_text(
+            draw_confirm_prompt(game_id), reply_markup=draw_confirm_keyboard(game_id)
+        )
+        return
+    text, mode = post_draw_vote(game_id, power, user_id, vote)
+    await update.message.reply_text(text, parse_mode=mode)
+
+
+def _draw_would_end(game_id: str, power: str) -> bool:
+    """True when ``power``'s yes vote is the last one needed, so it ends the game.
+    False when the API can't say: the vote then goes straight through."""
+    try:
+        status = api_get(f"/games/{game_id}/draw_vote_status")
+    except requests.RequestException:
+        return False
+    if not isinstance(status, dict):
+        return False
+    return status.get("missing") == [power]
+
+
+def draw_confirm_prompt(game_id: str) -> str:
+    return (
+        f"Your vote would end game {game_id} as a draw among the surviving powers, at once. "
+        "End the game now?"
+    )
+
+
+def draw_confirm_keyboard(game_id: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton("🕊️ Yes, end it as a draw", callback_data=f"g|{game_id}|drok"),
+        InlineKeyboardButton("No, play on", callback_data=f"g|{game_id}|hub"),
+    ]])
+
+
+def post_draw_vote(game_id: str, power: str, user_id: str, vote: bool) -> tuple[str, Optional[str]]:
+    """Post the vote and word the reply: ``(text, parse_mode)``."""
     try:
         result = api_post(
             f"/games/{game_id}/draw_vote",
             {"power": power, "vote": vote, "telegram_id": user_id},
         )
     except requests.RequestException as e:
-        await update.message.reply_text(f"Draw vote failed: {e}")
-        return
+        return f"Draw vote failed: {e}", None
 
     if result.get("quorum_reached"):
         winners = result.get("winners") or []
         winners_text = ", ".join(winners) if winners else "the surviving powers"
-        await update.message.reply_text(
+        return (
             f"🕊️ *Draw reached in Game {game_id}!*\n\n"
             f"The vote hit quorum and the game has ended in a draw among: {winners_text}.",
-            parse_mode='Markdown',
+            'Markdown',
         )
-        return
 
     votes = result.get("votes", [])
     required = result.get("required", [])
@@ -450,7 +485,7 @@ async def _cast_draw_vote(update: Update, context: ContextTypes.DEFAULT_TYPE, vo
             f"/dummy {game_id} {arg}."
         )
     lines.append("Draw votes last until the phase is processed.")
-    await update.message.reply_text("\n".join(lines))
+    return "\n".join(lines), None
 
 
 async def draw(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -597,7 +632,7 @@ _DEADLINE_USAGE = (
     "  /deadline <game_id> <hours> - orders due in that many hours; the turn is "
     "processed automatically when it passes\n"
     "  /deadline <game_id> clear - remove the deadline (process by hand)\n"
-    "  /deadline <game_id> - show the current deadline\n"
+    "  /deadline [<game_id>] - show the current deadline (of your current game without an id)\n"
     "  /deadline <game_id> schedule <days> <HH:MM> [timezone] - a deadline every "
     "week at those times, e.g. schedule mon,wed,fri 16:00 Europe/Helsinki\n"
     "  /deadline <game_id> schedule off - stop the weekly schedule\n"
@@ -721,8 +756,10 @@ async def deadline(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle /deadline -- show, set, clear, or majority-vote-propose a game's
     order deadline.
 
-    The game id is required (unlike ``/draw``), because ``/deadline 12`` would
-    be ambiguous between game 12 and twelve hours. Setting goes through
+    The game id is required to set anything, because ``/deadline 12`` would
+    be ambiguous between game 12 and twelve hours; bare ``/deadline`` shows the
+    current game's, and a lone number that is not one of the player's games
+    is answered with the syntax for their current game. Setting goes through
     ``POST /games/{id}/deadline`` with the caller's ``telegram_id``, so the
     server checks membership and tells the other players. Deadlines are never
     imposed by the server (Track N): this command (a one-off value, a
@@ -745,13 +782,32 @@ async def deadline(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user_id = str(user.id)
     args = context.args if context.args is not None else []
     if not args:
-        await update.message.reply_text(_DEADLINE_USAGE)
-        return
+        # Bare /deadline shows the current game's deadline (the usage says so).
+        try:
+            args = [resolve_game_and_power(user_id)[0]]
+        except GameContextError as e:
+            await update.message.reply_text(f"{e.message}\n\n{_DEADLINE_USAGE}")
+            return
+        except requests.RequestException as e:
+            await update.message.reply_text(f"Error resolving game: {e}")
+            return
 
     try:
         game_id, power = resolve_game_and_power(user_id, args[0])
     except GameContextError as e:
-        await update.message.reply_text(e.message)
+        message = e.message
+        if len(args) == 1 and args[0].isdigit():
+            # "/deadline 24" with a current game: they likely meant hours.
+            try:
+                current = resolve_game_and_power(user_id)[0]
+            except (GameContextError, requests.RequestException):
+                current = None
+            if current is not None:
+                message += (
+                    f" To set game {current}'s deadline to {args[0]} hours: "
+                    f"/deadline {current} {args[0]}"
+                )
+        await update.message.reply_text(message)
         return
     except requests.RequestException as e:
         await update.message.reply_text(f"Error resolving game: {e}")

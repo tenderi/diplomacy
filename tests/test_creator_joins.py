@@ -199,3 +199,15 @@ def test_a_creator_who_fills_the_table_with_dummies_gets_one_dm(client: BotTestC
     assert probe.by_recipient()[tg] == [
         f"Game {game_id} has started! You play FRANCE. It is Spring 1901 movement: send your orders. No deadline is set."
     ]
+
+
+def test_a_demo_creator_through_the_bot_gets_no_dm(client: BotTestClient) -> None:
+    """ES9: the bot answers a demo creator itself, so the API sends neither DM."""
+    tg, _nick = _telegram_user(client, "Solo")
+    dummies = ["AUSTRIA", "ENGLAND", "FRANCE", "ITALY", "RUSSIA", "TURKEY"]
+    body = {"map_name": "demo", "dummy_powers": dummies, "auto_process": True, "power": "GERMANY", **_as(tg)}
+    with OutboxProbe() as probe:
+        r = client.post("/games/create", json=body, headers=_BOT)
+    assert r.status_code == 200, r.text
+    assert r.json()["seat"]["status"] == "ok"
+    assert probe.by_recipient().get(tg, []) == []
