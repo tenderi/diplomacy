@@ -12,6 +12,7 @@ advances the phase (the phase machine inserts retreat/adjustment phases as neede
 from __future__ import annotations
 
 import random
+import re
 from collections import Counter
 from dataclasses import replace
 from datetime import datetime
@@ -328,8 +329,8 @@ class GameService:
         # Parallel to ``accepted``: each accepted order parsed, and its results index.
         accepted_orders: list[Order] = []
         accepted_at: list[int] = []
-        for raw in order_strings:
-            raw = raw.strip()
+        # One order per line or per ``;``: a client may paste several in one string.
+        for raw in (part.strip() for chunk in order_strings for part in re.split(r"[;\n]", chunk)):
             if not raw:
                 continue
             try:
@@ -350,7 +351,7 @@ class GameService:
                     # ``via_convoy``) show it as the convoy the adjudicator resolves.
                     order = replace(order, via_convoy=True)
                 order = _with_board_coasts(order, state)
-                stored = format_order(order, kinds)
+                stored = format_order(order, _with_typed_kind(order, raw, kinds))
                 # The stored string is what adjudication (and the merge in
                 # ``submit_orders``) parses back. An order that validates but
                 # whose stored form does not parse would 500 the whole batch
@@ -2527,6 +2528,20 @@ def _dislodged_view(du: Any) -> dict[str, Any]:
         "attacker_origin": du.attacker_origin,
         "retreats": [str(loc) for loc in du.retreats],
     }
+
+
+def _with_typed_kind(order: Order, raw: str, kinds: dict[str, str]) -> dict[str, str]:
+    """``kinds`` plus, for the unit a support or convoy names, the kind the player
+    typed -- when no unit stands there to say. An order does not carry that kind,
+    so ``A BER S F KIE`` with the fleet gone from KIE was echoed ``A BER S A KIE``.
+    The board's own unit, when there is one, still decides."""
+    target = order.target if isinstance(order, SupportHold) else getattr(order, "origin", None)
+    if target is None or target.province in kinds:
+        return kinds
+    tokens = raw.upper().split()
+    if len(tokens) > 3 and tokens[2] in ("S", "C") and tokens[3] in ("A", "F"):
+        return {**kinds, target.province: tokens[3]}
+    return kinds
 
 
 def kind_by_province_of(state: GameState) -> dict[str, str]:

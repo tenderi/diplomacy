@@ -16,7 +16,7 @@
 
 ## Status
 
-- **Last updated:** 2026-12-23. Player-facing text fixes from the first play-through (VIA CONVOY in turn DMs, the win condition in `/rules`, the auto-process wait on the movement note and the web helper's note, no "orders are due" without a deadline, a same-site adjustment replacement reported) are done.
+- **Last updated:** 2026-12-24. Track ES1-ES4 (typed order entry in the bot) is done; ES5-ES10 are open. Player-facing text fixes from the first play-through (VIA CONVOY in turn DMs, the win condition in `/rules`, the auto-process wait on the movement note and the web helper's note, no "orders are due" without a deadline, a same-site adjustment replacement reported) are done.
 - **Open tracks:** ES (bot play-through findings, 2026-12-24), ER (drop a temporary pip-audit ignore), F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
@@ -30,14 +30,14 @@ A play-through that drove the bot's command and callback handlers against a loca
 buttons; typos) found these.
 
 Order entry (`telegram_bot/orders.py`):
-- [ ] ES1. Orders pasted one per line fail: only `;` splits them, and the error echoes the
+- [x] ES1. Orders pasted one per line fail: only `;` splits them, and the error echoes the
       lines joined together ("unexpected trailing tokens"). Split on newlines too.
-- [ ] ES2. The `/orders` reply that completes a turn doesn't say so (the order walk and the
+- [x] ES2. The `/orders` reply that completes a turn doesn't say so (the order walk and the
       winter path add "That completed the turn").
-- [ ] ES3. In a retreat or adjustment phase, a power with nothing to order gets the generic
+- [x] ES3. In a retreat or adjustment phase, a power with nothing to order gets the generic
       "a hold order is not accepted during the retreat phase" reply. Say it has nothing
       to order this phase.
-- [ ] ES4. `A BER S F KIE` is echoed back as `A BER S A KIE` (the unit kind in a support or
+- [x] ES4. `A BER S F KIE` is echoed back as `A BER S A KIE` (the unit kind in a support or
       convoy target is re-rendered from the order, not from the board).
 
 Game menu and game commands (`telegram_bot/hub.py`, `games.py`):

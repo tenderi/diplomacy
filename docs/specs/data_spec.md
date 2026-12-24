@@ -555,7 +555,7 @@ second, divergent validation path anywhere in the codebase.
 The first check is the **phase**: an order whose kind has no meaning in
 `state.phase_type` is refused before any unit or topology check, with a reason that names
 the phase (`a move order is not accepted during the retreat phase (S1901R); only retreat and
-disband (for dislodged units) orders are`). Movement takes Hold / Move / SupportHold /
+disband (for dislodged units) orders are`). A power with nothing to order in that phase (no dislodged unit in a retreat phase; as many units as centres in an adjustment phase) is told so instead: `FRANCE has nothing to order this phase: a hold order is not accepted during the retreat phase (F1901R)`. Movement takes Hold / Move / SupportHold /
 SupportMove / Convoy; Retreat takes Retreat / Disband; Adjustment takes Build / Disband /
 Waive. The adjudicators already ignore orders from the wrong phase, so without this gate a
 build typed during a movement phase, or a move typed during a retreat or build phase, was

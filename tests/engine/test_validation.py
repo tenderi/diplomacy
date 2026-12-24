@@ -672,15 +672,36 @@ class TestPhaseGate:
         du = DislodgedUnit(Unit(UnitKind.ARMY, "FRANCE", Location("BUR")), "MUN", (Location("RUH"),))
         state = _state([], dislodged=[du], phase_type=PhaseType.RETREAT)
         result = validate(parse_order("A BUR - RUH", power="GERMANY", map=m), state, m)
-        assert result.ok is False
-        assert result.reason.startswith(
-            "a move order is not accepted during the retreat phase (S1901R); only "
+        assert (result.ok, result.reason) == (
+            False,
+            "GERMANY has nothing to order this phase: "
+            "a move order is not accepted during the retreat phase (S1901R)",
         )
 
     def test_reason_names_the_offending_order_kind(self, m):
         state = _state([self.PAR_ARMY], phase_type=PhaseType.RETREAT)
         result = validate(Move("FRANCE", Location("PAR"), Location("BUR")), state, m)
-        assert result.reason.startswith("a move order is not accepted")
+        assert result.reason == (
+            "FRANCE has nothing to order this phase: "
+            "a move order is not accepted during the retreat phase (S1901R)"
+        )
+
+    def test_a_power_with_nothing_to_adjust_is_told_so(self, m):
+        # One French unit, one French centre: no build or disband is owed.
+        state = _state([self.PAR_ARMY], ownership={"PAR": "FRANCE"}, phase_type=PhaseType.ADJUSTMENT)
+        result = validate(Hold("FRANCE", Location("PAR")), state, m)
+        assert result.reason == (
+            "FRANCE has nothing to order this phase: "
+            "a hold order is not accepted during the adjustment phase (S1901A)"
+        )
+
+    def test_a_power_that_owes_adjustments_gets_the_list_of_accepted_orders(self, m):
+        state = _state([self.PAR_ARMY], ownership={"PAR": "FRANCE", "BRE": "FRANCE"}, phase_type=PhaseType.ADJUSTMENT)
+        result = validate(Hold("FRANCE", Location("PAR")), state, m)
+        assert result.reason == (
+            "a hold order is not accepted during the adjustment phase (S1901A); "
+            "only build, disband and waive orders are"
+        )
 
     def test_phase_is_checked_before_the_unit(self, m):
         # No unit anywhere: in the right phase that is the complaint; in the
