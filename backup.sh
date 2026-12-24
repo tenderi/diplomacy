@@ -41,7 +41,8 @@ COMPOSE_FILE="$PWD/docker-compose.yml"
 if [ "$HERE" != "$PWD" ] && [ -f "$HERE/docker-compose.host.yml" ]; then
     COMPOSE_FILE="$COMPOSE_FILE:$HERE/docker-compose.host.yml"
 fi
-export COMPOSE_FILE
+# Fixed too: a COMPOSE_PATH_SEPARATOR from .env would split the list differently.
+export COMPOSE_FILE COMPOSE_PATH_SEPARATOR=:
 
 env_var() { [ -f .env ] && grep -E "^$1=" .env | tail -n1 | cut -d= -f2- || true; }
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/diplomacy}"

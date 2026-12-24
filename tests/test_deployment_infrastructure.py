@@ -338,6 +338,21 @@ class TestUpgradeRuns:
             f"{work}/docker-compose.yml:{toolkit}/docker-compose.host.yml"
         }
 
+    def test_warns_when_the_hosts_override_was_never_moved_into_the_toolkit(self, tmp_path: Path) -> None:
+        """Before ``install.sh --toolkit`` has moved it, a checkout override is not used: say so."""
+        work = tmp_path / "work"
+        work.mkdir()
+        (work / "docker-compose.override.yml").write_text("services: {}\n")
+        toolkit = tmp_path / "toolkit"
+        toolkit.mkdir()
+        _, _, result = self._run(tmp_path, toolkit=toolkit)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert (
+            "::warning::The checkout has a docker-compose.override.yml but the toolkit has no "
+            "docker-compose.host.yml, so the override is NOT used. Run: sudo ./install.sh --toolkit"
+        ) in result.stdout
+        assert self._compose_files(tmp_path) == {f"{work}/docker-compose.yml"}
+
     def test_a_failed_pull_builds_on_the_host_with_a_warning(self, tmp_path: Path) -> None:
         calls, sha, result = self._run(tmp_path, pull_rc=1)
         assert result.returncode == 0, result.stdout + result.stderr

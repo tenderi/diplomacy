@@ -38,7 +38,8 @@ COMPOSE_FILE="$PWD/docker-compose.yml"
 if [ "$HERE" != "$PWD" ] && [ -f "$HERE/docker-compose.host.yml" ]; then
     COMPOSE_FILE="$COMPOSE_FILE:$HERE/docker-compose.host.yml"
 fi
-export COMPOSE_FILE
+# Fixed too: a COMPOSE_PATH_SEPARATOR from .env would split the list differently.
+export COMPOSE_FILE COMPOSE_PATH_SEPARATOR=:
 
 SERVICES=(diplomacy_api diplomacy_bot diplomacy_web diplomacy_docs postgres caddy)
 MAX_SQL_BYTES=65536
