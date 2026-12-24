@@ -64,6 +64,22 @@ git fetch --quiet origin "+refs/heads/main:refs/remotes/origin/main" "$sha" \
 git merge-base --is-ancestor "$sha" refs/remotes/origin/main \
     || fail "$sha is not on origin/main; only main's commits (and so its tags) are deployed"
 
+# --- no compose file but the reviewed one (EU-C1) ----------------------------------------
+# upgrade.sh names its compose files, but a manual `docker compose` in the
+# checkout still lets Compose pick a compose.yaml over docker-compose.yml and
+# merge an override; a tracked .env could set COMPOSE_FILE. Refuse them all.
+extra="$(git ls-tree --name-only "$sha" \
+    | grep -Ex '\.env|(docker-)?compose(\.override|\.host)?\.ya?ml' \
+    | grep -vx 'docker-compose.yml' | tr '\n' ' ' || true)"
+if [ -n "$extra" ]; then
+    {
+        echo "::error::Not deploying $sha: it adds ${extra% }, which Compose would read"
+        echo "in place of, or on top of, the reviewed docker-compose.yml. Host-only"
+        echo "additions belong in the toolkit (docker-compose.host.yml), never the repository."
+    } >&2
+    exit 3
+fi
+
 # --- files that reach the host must be the reviewed ones ---------------------------------
 changed=()
 while read -r want path; do

@@ -28,6 +28,27 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -f "$HERE/toolkit.env" ] && . "$HERE/toolkit.env"
 cd "${DIPLOMACY_DIR:-$HERE}"
 
+# EU-C1: name the compose files; never let Compose choose them. Left to itself
+# Compose prefers a compose.yaml over docker-compose.yml and merges any
+# *.override.y(a)ml, and deploy_hook.sh reviews docker-compose.yml alone: such a
+# file from the repository could otherwise widen what the containers may touch
+# on the host. The host's own additions (none in the repository) live in the
+# root-owned toolkit as docker-compose.host.yml; a copy in the checkout is ignored.
+COMPOSE_FILE="$PWD/docker-compose.yml"
+if [ "$HERE" != "$PWD" ] && [ -f "$HERE/docker-compose.host.yml" ]; then
+    COMPOSE_FILE="$COMPOSE_FILE:$HERE/docker-compose.host.yml"
+fi
+# Fixed too: a COMPOSE_PATH_SEPARATOR from .env would split the list differently.
+export COMPOSE_FILE COMPOSE_PATH_SEPARATOR=:
+if [ "$HERE" = "$PWD" ] && [ -f /usr/local/lib/diplomacy/docker-compose.host.yml ]; then
+    echo "::warning::Running the checkout's upgrade.sh, which leaves out the host's additions" \
+        "(/usr/local/lib/diplomacy/docker-compose.host.yml). On this host run the installed copy:" \
+        "sudo /usr/local/lib/diplomacy/upgrade.sh"
+elif [ "$HERE" != "$PWD" ] && [ ! -f "$HERE/docker-compose.host.yml" ] && [ -f docker-compose.override.yml ]; then
+    echo "::warning::The checkout has a docker-compose.override.yml but the toolkit has no" \
+        "docker-compose.host.yml, so the override is NOT used. Run: sudo ./install.sh --toolkit"
+fi
+
 build=0
 for arg in "$@"; do
     case "$arg" in

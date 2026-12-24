@@ -63,6 +63,21 @@ install_toolkit() {
         case "$answer" in y | Y | yes) ;; *) err "Not installed."; exit 1 ;; esac
     fi
     $SUDO install -d -m 0755 -o root -g root "$TOOLKIT"
+    # EU-C1: the scripts name their compose files and no longer read a
+    # docker-compose.override.yml in the checkout. A host-only one (never
+    # tracked) moves into the toolkit, root-owned, as docker-compose.host.yml.
+    if [ -f docker-compose.override.yml ] \
+        && ! git ls-files --error-unmatch docker-compose.override.yml >/dev/null 2>&1; then
+        if [ ! -f "$TOOLKIT/docker-compose.host.yml" ]; then
+            info "Host-only docker-compose.override.yml (becomes root's $TOOLKIT/docker-compose.host.yml):"
+            sed 's/^/    | /' docker-compose.override.yml
+            $SUDO install -m 0644 -o root -g root docker-compose.override.yml "$TOOLKIT/docker-compose.host.yml"
+            info "Copied the host-only docker-compose.override.yml to $TOOLKIT/docker-compose.host.yml."
+        elif ! cmp -s docker-compose.override.yml "$TOOLKIT/docker-compose.host.yml"; then
+            info "WARNING: docker-compose.override.yml differs from $TOOLKIT/docker-compose.host.yml,"
+            info "         which is the one deploys use. Edit the toolkit copy (as root)."
+        fi
+    fi
     $SUDO install -m 0755 -o root -g root upgrade.sh ensure_env.sh backup.sh \
         host/deploy_hook.sh host/agent_shell.sh "$TOOLKIT/"
     $SUDO install -m 0644 -o root -g root host/agent_db_role.sql "$TOOLKIT/"

@@ -235,7 +235,9 @@ same `.env`, so it cannot drift.
 scripts run from the *host toolkit*, a root-owned copy in `/usr/local/lib/diplomacy` of
 `upgrade.sh`, `ensure_env.sh`, `backup.sh` and `host/` that only the maintainer installs
 (`sudo ./install.sh --toolkit`). Neither SSH key GitHub holds opens a shell. The deploy key's
-forced command is `host/deploy_hook.sh`: main's commits only, and it refuses a change to
+forced command is `host/deploy_hook.sh`: main's commits only, never a commit adding another
+compose file (`compose.yaml`, an override; the toolkit scripts pin `COMPOSE_FILE`, and the host's
+own additions live in the toolkit as `docker-compose.host.yml`), and it refuses a change to
 `docker-compose.yml` or `docker/Caddyfile` the maintainer hasn't approved, because those decide
 what the containers may touch on the host, and the Caddyfile is imported into the Caddy that
 serves the host's other sites. The lead agent's key runs only `host/agent_shell.sh`:

@@ -28,6 +28,19 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -f "$HERE/toolkit.env" ] && . "$HERE/toolkit.env"
 cd "${DIPLOMACY_DIR:?toolkit.env must set DIPLOMACY_DIR}"
 
+# EU-C1: name the compose files; never let Compose choose them. Left to itself
+# Compose prefers a compose.yaml over docker-compose.yml and merges any
+# *.override.y(a)ml, and deploy_hook.sh reviews docker-compose.yml alone: such a
+# file from the repository could otherwise widen what the containers may touch
+# on the host. The host's own additions (none in the repository) live in the
+# root-owned toolkit as docker-compose.host.yml; a copy in the checkout is ignored.
+COMPOSE_FILE="$PWD/docker-compose.yml"
+if [ "$HERE" != "$PWD" ] && [ -f "$HERE/docker-compose.host.yml" ]; then
+    COMPOSE_FILE="$COMPOSE_FILE:$HERE/docker-compose.host.yml"
+fi
+# Fixed too: a COMPOSE_PATH_SEPARATOR from .env would split the list differently.
+export COMPOSE_FILE COMPOSE_PATH_SEPARATOR=:
+
 SERVICES=(diplomacy_api diplomacy_bot diplomacy_web diplomacy_docs postgres caddy)
 MAX_SQL_BYTES=65536
 MAX_OUTPUT_BYTES=2000000

@@ -18,6 +18,7 @@ Two kinds of call live here:
 import logging
 import os
 import random
+import re
 import time
 import requests
 from dataclasses import dataclass
@@ -120,6 +121,45 @@ def wait_for_api_health(max_attempts: int = 10, base_delay: float = 0.5) -> None
     )
 
 
+class InvalidEndpointError(requests.RequestException):
+    """An API path the bot refuses to request (EU-H1).
+
+    Every request carries ``X-Bot-Secret``, which makes the API trust the
+    ``telegram_id`` it is given, so a path must never be steerable by what a
+    player typed. Command arguments and callback data are interpolated into
+    paths (``f"/games/{game_id}/map"``); left unchecked, ``../`` collapsed into
+    another route, ``?`` turned the rest of the path into a query string and
+    ``#`` cut it off, so ``/map 5/map/orders?telegram_id=<victim>#`` fetched
+    another player's pending orders. A ``requests.RequestException`` so every
+    handler's existing ``except`` shows its message to the player.
+    """
+
+
+# One path segment: what ids, power names, phase codes and route words are
+# made of. No "/", "?", "#", "%", whitespace or anything else that could
+# change which route a request reaches; "." and ".." are refused separately.
+_SEGMENT_RE = re.compile(r"[A-Za-z0-9_.~-]+")
+
+INVALID_ENDPOINT_MESSAGE = (
+    "That is not a valid game id or argument: use only letters, digits and - _ . ~"
+)
+
+
+def _url(endpoint: str) -> str:
+    """``API_URL`` + ``endpoint``, refusing any endpoint that is not a plain
+    ``/segment/segment`` path. A query string goes in ``params``, never in the
+    endpoint, so text inside a segment cannot add one."""
+    segments = endpoint.split("/")
+    if (
+        len(segments) < 2
+        or segments[0] != ""
+        or any(not _SEGMENT_RE.fullmatch(seg) or seg in (".", "..") for seg in segments[1:])
+    ):
+        logger.warning("Refused to request a malformed API path: %r", endpoint)
+        raise InvalidEndpointError(INVALID_ENDPOINT_MESSAGE)
+    return f"{API_URL}{endpoint}"
+
+
 def _bot_headers() -> dict:
     """Return X-Bot-Secret header when the secret is configured."""
     if BOT_SECRET:
@@ -193,7 +233,7 @@ def api_post(endpoint: str, json_data: dict) -> dict:
     """
     try:
         resp = requests.post(
-            f"{API_URL}{endpoint}", json=json_data, headers=_bot_headers(), timeout=DEFAULT_API_TIMEOUT
+            _url(endpoint), json=json_data, headers=_bot_headers(), timeout=DEFAULT_API_TIMEOUT
         )
     except (requests.ConnectionError, requests.Timeout) as e:
         raise ApiUnreachableError(e) from e
@@ -201,17 +241,24 @@ def api_post(endpoint: str, json_data: dict) -> dict:
     return resp.json()
 
 
-def api_delete(endpoint: str) -> dict:
-    """Make a DELETE request to the API, with the bot's X-Bot-Secret header."""
+def api_delete(endpoint: str, params: Optional[dict] = None) -> dict:
+    """Make a DELETE request to the API, with the bot's X-Bot-Secret header.
+    A query string goes in ``params`` (``_url`` refuses one in ``endpoint``)."""
+    url = _url(endpoint)
     try:
-        resp = requests.delete(f"{API_URL}{endpoint}", headers=_bot_headers(), timeout=DEFAULT_API_TIMEOUT)
+        resp = requests.delete(url, headers=_bot_headers(), params=params or {}, timeout=DEFAULT_API_TIMEOUT)
     except (requests.ConnectionError, requests.Timeout) as e:
         raise ApiUnreachableError(e) from e
     _raise_for_status(resp)
     return resp.json()
 
 
-def api_get(endpoint: str, telegram_id: Optional[str] = None, timeout: float = DEFAULT_API_TIMEOUT) -> dict:
+def api_get(
+    endpoint: str,
+    telegram_id: Optional[str] = None,
+    timeout: float = DEFAULT_API_TIMEOUT,
+    params: Optional[dict] = None,
+) -> dict:
     """Make a GET request to the API.
 
     A GET has no body, so routes that need telegram-id auth on a GET (e.g.
@@ -219,15 +266,15 @@ def api_get(endpoint: str, telegram_id: Optional[str] = None, timeout: float = D
     passing it here adds it. The secret that vouches for it goes only in the
     ``X-Bot-Secret`` header (``_bot_headers()``), never in the URL, which ends
     up in access logs and error text. ``timeout`` is for a long-poll, which
-    must outlast its ``wait``.
+    must outlast its ``wait``. Any other query parameter goes in ``params``:
+    ``_url`` refuses a query string inside ``endpoint``.
     """
-    params: dict = {}
+    query: dict = dict(params or {})
     if telegram_id is not None:
-        params["telegram_id"] = telegram_id
+        query["telegram_id"] = telegram_id
+    url = _url(endpoint)
     try:
-        resp = requests.get(
-            f"{API_URL}{endpoint}", headers=_bot_headers(), params=params, timeout=timeout
-        )
+        resp = requests.get(url, headers=_bot_headers(), params=query, timeout=timeout)
     except (requests.ConnectionError, requests.Timeout) as e:
         raise ApiUnreachableError(e) from e
     _raise_for_status(resp)
@@ -241,8 +288,9 @@ def api_get_bytes(endpoint: str, headers_out: Optional[dict[str, str]] = None) -
     ``_bot_headers()``); unlike ``api_get`` the response is not JSON-decoded.
     ``headers_out``, when given, is filled with the response headers.
     """
+    url = _url(endpoint)
     try:
-        resp = requests.get(f"{API_URL}{endpoint}", headers=_bot_headers(), timeout=DEFAULT_API_TIMEOUT)
+        resp = requests.get(url, headers=_bot_headers(), timeout=DEFAULT_API_TIMEOUT)
     except (requests.ConnectionError, requests.Timeout) as e:
         raise ApiUnreachableError(e) from e
     _raise_for_status(resp)
@@ -294,9 +342,15 @@ def attempt_delivery(entry: OutboxEntry) -> DeliveryResult:
     payload.setdefault("client_timestamp", entry.created_at.isoformat())
     headers = {**_bot_headers(), "Idempotency-Key": entry.key}
     try:
-        resp = requests.post(
-            f"{API_URL}{entry.endpoint}", json=payload, headers=headers, timeout=DEFAULT_API_TIMEOUT
-        )
+        url = _url(entry.endpoint)
+    except InvalidEndpointError as e:
+        # Only an entry queued before the guard existed can get here
+        # (api_post_reliable refuses one now). Reject it rather than raise:
+        # raising would stop the in-order replay at this entry forever.
+        outbox.mark_rejected(entry.id, str(e))
+        return DeliveryResult("rejected", outbox.get(entry.id) or entry, error=str(e))
+    try:
+        resp = requests.post(url, json=payload, headers=headers, timeout=DEFAULT_API_TIMEOUT)
     except (requests.ConnectionError, requests.Timeout) as e:
         error = f"{type(e).__name__}: {e}"
         next_at = outbox.mark_retry(entry.id, error)
@@ -351,6 +405,7 @@ def api_post_reliable(
     ``description`` is the human phrase used in those messages, e.g.
     ``"orders for game 12 (FRANCE): A PAR - BUR"``.
     """
+    _url(endpoint)  # refuse a malformed path before it is queued (and replayed)
     entry = get_outbox().enqueue(chat_id, endpoint, json_data, description)
     return attempt_delivery(entry)
 

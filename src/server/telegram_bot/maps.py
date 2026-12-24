@@ -16,7 +16,7 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from .api_client import api_get_bytes
-from .game_context import GameContextError, group_read_game, in_group, resolve_game_and_power
+from .game_context import GameContextError, group_read_game, in_group, is_game_id, is_turn, resolve_game_and_power
 
 logger = logging.getLogger("diplomacy.telegram_bot.maps")
 
@@ -109,6 +109,9 @@ async def map_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             return
         await send_game_map(update, context, game_id)
         return
+    if not is_game_id(args[0]):
+        await update.message.reply_text("Usage: /map <game_id> -- the game id is a number.")
+        return
     await send_game_map(update, context, args[0])
 
 
@@ -128,6 +131,11 @@ async def replay(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.message.reply_text("Usage: /replay <game_id> <turn>")
         return
     game_id, turn = args[0], args[1]
+    if not is_game_id(game_id) or not is_turn(turn):
+        await update.message.reply_text(
+            "Usage: /replay <game_id> <turn> -- a game number, and a turn number (3) or phase (S1901M)."
+        )
+        return
     try:
         headers: dict[str, str] = {}
         img_bytes = api_get_bytes(f"/games/{game_id}/map/history/{turn}", headers_out=headers)

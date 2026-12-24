@@ -221,7 +221,13 @@ What protects the host and the site, and where it lives:
   `docker-compose.yml` or `docker/Caddyfile` until the maintainer has reviewed it and
   re-run `sudo ./install.sh --toolkit`, because those two files decide what the
   containers may touch on the host. The Caddyfile is also imported into the Caddy that
-  serves the host's other sites. So a commit on `main`, from anyone or anything that
+  serves the host's other sites. Compose is never left to find its own files: the
+  toolkit scripts set `COMPOSE_FILE` to the checkout's `docker-compose.yml` plus, if it
+  exists, the toolkit's root-owned `docker-compose.host.yml` (the host's own additions,
+  never in the repository; `install.sh --toolkit` moves an untracked
+  `docker-compose.override.yml` there). A deploy also refuses a commit that adds any other
+  compose file at the top of the tree (`compose.yaml`, an override, a `.env`), which a
+  manual `docker compose` would read. So a commit on `main`, from anyone or anything that
   can merge, changes what runs *inside* the containers and nothing else: not the other
   projects on the host, not root's files, not the backup store's key in
   rclone's config. See [Approving a host change](#approving-a-host-change).
@@ -271,7 +277,8 @@ or full, or a tag). Nothing is built on the VPS. The workflow has three jobs:
    SHA>`. A tag that already exists is not rebuilt.
 2. **`deploy`** SSHes in with the deploy key, whose forced command is the
    toolkit's `deploy_hook.sh`; it asks for `deploy <sha>` and sends the token on
-   stdin. The hook refuses anything else, a commit that is not on `main`, and an
+   stdin. The hook refuses anything else, a commit that is not on `main`, a commit
+   that adds a compose file besides `docker-compose.yml`, and an
    unapproved change to `docker-compose.yml` or `docker/Caddyfile` (the workflow
    fails with `::error::Not deploying ...`; see
    [Approving a host change](#approving-a-host-change)). Otherwise it checks out

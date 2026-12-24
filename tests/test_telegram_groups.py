@@ -598,7 +598,7 @@ class TestLinkingAnExistingGame:
              patch.object(channel_commands, "api_get", return_value={"linked": True, "channel_id": GROUP_CHAT}), \
              patch.object(channel_commands, "api_delete", return_value={"status": "ok"}) as delete:
             asyncio.run(channel_commands.unlinkgroup(update, context))
-        delete.assert_called_once_with("/games/7/channel/unlink?telegram_id=555")
+        delete.assert_called_once_with("/games/7/channel/unlink", params={"telegram_id": "555"})
 
     def test_linkgroup_names_the_game_it_replaced(self) -> None:
         update, context = _message_update("/linkgroup 7")
@@ -620,7 +620,7 @@ class TestLinkingAnExistingGame:
              patch.object(channel_commands, "api_get", return_value={"linked": True, "channel_id": GROUP_CHAT}), \
              patch.object(channel_commands, "api_delete", return_value={"status": "ok"}) as delete:
             asyncio.run(channel_commands.unlinkgroup(update, context))
-        delete.assert_called_once_with("/games/7/channel/unlink?telegram_id=555")
+        delete.assert_called_once_with("/games/7/channel/unlink", params={"telegram_id": "555"})
 
 
 class TestStatusInAGroup:
@@ -901,7 +901,7 @@ class TestOlderChannelCommands:
         with patch.object(channel_commands, "fetch_user_games", return_value=[{"game_id": "7", "power": "FRANCE"}]), \
              patch.object(channel_commands, "api_delete", return_value={"status": "ok"}) as delete:
             asyncio.run(channel_commands.unlink_channel(update, context))
-        delete.assert_called_once_with("/games/7/channel/unlink?telegram_id=555")
+        delete.assert_called_once_with("/games/7/channel/unlink", params={"telegram_id": "555"})
 
     @pytest.mark.parametrize(("args", "reply"), [
         ("auto_post_maps", "Please provide a value for the setting."),

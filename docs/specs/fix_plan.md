@@ -10,18 +10,41 @@
 >   silently.
 > - **When a track completes, delete its section.** The commit message and the pull request
 >   carry the write-up (what was wrong, what changed, the evidence); `git log` is the
->   history. Track letters run in sequence; the next free one is **EU**.
+>   history. Track letters run in sequence; the next free one is **EV**.
 > - Other sessions may be working in parallel: fetch and rebase on `origin/main` before
 >   opening a PR, and take the next free version tag and track letter from `origin/main`.
 
 ## Status
 
 - **Last updated:** 2026-12-24. Track ES (the bot play-through findings: typed order entry, the game menu and commands, full province names) is done.
-- **Open tracks:** ER (drop a temporary pip-audit ignore), F (a human playing the game end to end — the first play-throughs are
+- **Open tracks:** EU (the December 2026 security review — highest priority, EU-C1 and EU-H1 are done; EU-C1 takes effect once the maintainer reinstalls the host toolkit), ER (drop a temporary pip-audit ignore), F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
   task's write-up goes in its commit message, not here.
+
+# Track EU — Security review findings (December 2026)
+
+From the review in [`SECURITY_REVIEW.md`](https://github.com/tenderi/diplomacy/blob/main/SECURITY_REVIEW.md)
+at the repository root; each task names its finding there, which has the location, the
+failure scenario and the suggested fix. Work top to bottom. Tasks marked *(host)* change the
+host toolkit or the compose file and need the maintainer's approval on the host.
+
+- [x] **EU-C1** *(host)*: `upgrade.sh` names its compose files explicitly (`-f`), the host
+      override moves into the toolkit, and `deploy_hook.sh` refuses a commit containing any
+      other compose or override file; a test keeps such files out of the repository.
+- [x] **EU-H1**: the bot builds every API path from quoted, validated segments; commands
+      validate game ids and turns; regression tests for injected ids.
+- [ ] **EU-H2** (maintainer): required review for trust-model paths; drop Workflows: write
+      from the lead agent's PAT; add user data and secrets to the charter's hard limits.
+- [ ] **EU-M4**: key the `/auth/telegram/link` limit on the Telegram user, not the bot's address.
+- [ ] **EU-M1**: `users.token_version`, bumped on password reset and "log out everywhere".
+- [ ] **EU-M3**: decide and enforce the read visibility of group and private games.
+- [ ] **EU-M2**: per-user game-creation quota and rate limit; sandbox rate limit;
+      *(host)* a CPU limit on the API container.
+- [ ] **EU-L1** to **EU-L10**: the low findings, each its own task when picked up.
+- [ ] **Done when:** every finding above is fixed or explicitly accepted by the maintainer,
+      and `SECURITY_REVIEW.md` is removed or replaced by a fresh review.
 
 # Track ER — Pillow CVE-2026-137940 ignore
 
