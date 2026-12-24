@@ -5,12 +5,13 @@ Thin-client tests: every HTTP call is mocked (see test_deadline_command.py).
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import DEFAULT, AsyncMock, Mock, patch
 
 import pytest
 from telegram.error import BadRequest
 
-from server.telegram_bot.games import _power_selection_prompt, join
+from server.telegram_bot import api_client
+from server.telegram_bot.games import _power_selection_prompt, join, replace
 
 pytestmark = pytest.mark.unit
 
@@ -200,3 +201,47 @@ def test_other_free_text_gets_the_generic_reply_with_the_button(text):
     asyncio.run(handle_menu_buttons(update, context))
     assert message.reply_text.call_args[0][0] == GENERIC_HINT
     assert message.reply_text.call_args[1]["reply_markup"].inline_keyboard[0][0].callback_data == "my_games"
+
+
+_USAGE = {
+    join: "Usage: /join <game_id> [power] [password] -- the game id is a number.",
+    replace: "Usage: /replace <game_id> <power> [password] -- the game id is a number.",
+}
+
+
+def _no_api():
+    """The HTTP transport, mocked. ``DEFAULT`` makes ``patch.multiple`` hand back
+    the mocks it creates (given explicit mocks, it returns an empty dict)."""
+    return patch.multiple(api_client.requests, get=DEFAULT, post=DEFAULT, delete=DEFAULT)
+
+
+@pytest.mark.parametrize("command", [join, replace], ids=["join", "replace"])
+def test_an_invalid_game_id_still_deletes_the_password(command):
+    """PR #604 follow-up: a typo in the id returned before the password was
+    deleted, leaving it in the chat history."""
+    update, context, message = _update(["7x", "FRANCE", "example-password"])
+    with _no_api() as transport:
+        asyncio.run(command(update, context))
+    message.delete.assert_awaited_once()
+    assert [c.args[0] for c in message.reply_text.await_args_list] == [_USAGE[command]]
+    assert "example-password" not in _USAGE[command]
+    assert sorted(transport) == ["delete", "get", "post"]
+    assert [name for name, m in sorted(transport.items()) if m.called] == []
+
+
+@pytest.mark.parametrize("command", [join, replace], ids=["join", "replace"])
+def test_a_refused_deletion_still_gives_the_usage_reply(command):
+    update, context, message = _update(["7x", "FRANCE", "example-password"])
+    message.delete.side_effect = BadRequest("Message can't be deleted")
+    with _no_api():
+        asyncio.run(command(update, context))
+    assert [c.args[0] for c in message.reply_text.await_args_list] == [_USAGE[command]]
+
+
+@pytest.mark.parametrize("command", [join, replace], ids=["join", "replace"])
+def test_an_invalid_id_without_a_password_deletes_nothing(command):
+    update, context, message = _update(["7x", "FRANCE"])
+    with _no_api():
+        asyncio.run(command(update, context))
+    message.delete.assert_not_awaited()
+    assert [c.args[0] for c in message.reply_text.await_args_list] == [_USAGE[command]]

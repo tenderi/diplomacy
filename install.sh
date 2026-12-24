@@ -4,7 +4,7 @@
 # docs/DEPLOYMENT.md). Idempotent. Installs Docker, adds a swap file
 # on small hosts, creates .env with generated secrets, installs the host
 # toolkit, rclone and the nightly database backup, and hardens the host.
-# Starting the stack is ./upgrade.sh.
+# Starting the stack is sudo /usr/local/lib/diplomacy/upgrade.sh (the installed copy).
 #
 # Usage:  ./install.sh              everything
 #         ./install.sh --toolkit    only (re)install the host toolkit: after
@@ -23,7 +23,7 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$REPO_DIR"
-TOOLKIT=/usr/local/lib/diplomacy
+TOOLKIT="${DIPLOMACY_TOOLKIT_DIR:-/usr/local/lib/diplomacy}"  # moved only by the tests
 
 mode=full
 case "${1:-}" in
@@ -65,16 +65,21 @@ install_toolkit() {
     $SUDO install -d -m 0755 -o root -g root "$TOOLKIT"
     # EU-C1: the scripts name their compose files and no longer read a
     # docker-compose.override.yml in the checkout. A host-only one (never
-    # tracked) moves into the toolkit, root-owned, as docker-compose.host.yml.
+    # tracked) moves into the toolkit as docker-compose.host.yml: root's only,
+    # mode 0600, since it may hold credentials. Its contents are never printed.
+    local hostfile="$TOOLKIT/docker-compose.host.yml"
+    if $SUDO test -f "$hostfile"; then
+        # Keep the host's edits; only correct the ownership and mode.
+        $SUDO chown root:root "$hostfile"
+        $SUDO chmod 0600 "$hostfile"
+    fi
     if [ -f docker-compose.override.yml ] \
         && ! git ls-files --error-unmatch docker-compose.override.yml >/dev/null 2>&1; then
-        if [ ! -f "$TOOLKIT/docker-compose.host.yml" ]; then
-            info "Host-only docker-compose.override.yml (becomes root's $TOOLKIT/docker-compose.host.yml):"
-            sed 's/^/    | /' docker-compose.override.yml
-            $SUDO install -m 0644 -o root -g root docker-compose.override.yml "$TOOLKIT/docker-compose.host.yml"
-            info "Copied the host-only docker-compose.override.yml to $TOOLKIT/docker-compose.host.yml."
-        elif ! cmp -s docker-compose.override.yml "$TOOLKIT/docker-compose.host.yml"; then
-            info "WARNING: docker-compose.override.yml differs from $TOOLKIT/docker-compose.host.yml,"
+        if ! $SUDO test -f "$hostfile"; then
+            $SUDO install -m 0600 -o root -g root docker-compose.override.yml "$hostfile"
+            info "Copied the host-only $REPO_DIR/docker-compose.override.yml to $hostfile (root, 0600)."
+        elif ! $SUDO cmp -s docker-compose.override.yml "$hostfile"; then
+            info "WARNING: $REPO_DIR/docker-compose.override.yml differs from $hostfile,"
             info "         which is the one deploys use. Edit the toolkit copy (as root)."
         fi
     fi
@@ -161,4 +166,4 @@ echo "  2. For off-host backups: rclone config, then BACKUP_RCLONE_REMOTE in .en
 echo "     (docs/DEPLOYMENT.md, Backups). Until then backups stay on this disk."
 echo "  3. Allow TCP ${WEB_PORT:-80} inbound (and in your provider's firewall, if it has one)."
 [ "${NEEDS_RELOGIN:-0}" = "1" ] && echo "  4. Log out and back in (or 'newgrp docker') for the docker group."
-echo "  Start or update:  ./upgrade.sh"
+echo "  Start or update:  sudo /usr/local/lib/diplomacy/upgrade.sh"

@@ -102,7 +102,7 @@ npm run build                              # → frontend/dist
 npm run test:run                           # Vitest + React Testing Library
 
 # Production (see docs/DEPLOYMENT.md)
-./upgrade.sh          # on the VPS: pull the images + start the whole stack, verify (deploy.yml runs this)
+sudo /usr/local/lib/diplomacy/upgrade.sh   # on the VPS: pull the images + start the whole stack, verify (the installed copy; deploy.yml runs it)
 ```
 
 **Local gates before every push** (mirrors CI):

@@ -180,3 +180,20 @@ def test_a_malformed_entry_queued_before_the_guard_is_rejected_not_retried(tmp_p
     assert results[0].error == api_client.INVALID_ENDPOINT_MESSAGE
     assert post.call_count == 1
     assert post.call_args.args[0] == f"{api_client.API_URL}/games/5/broadcast"
+
+
+def test_no_bot_call_site_builds_a_query_into_an_endpoint() -> None:
+    """A literal ``?`` in an endpoint is refused by ``_url`` at run time, so a call
+    site written that way is a broken command (PR #604 follow-up: /channel_settings).
+    Queries go in ``params``."""
+    import re
+    from pathlib import Path
+
+    call = re.compile(r"api_(?:get|get_bytes|post|post_reliable|delete)\(\s*f?([\"'])(.*?)\1", re.S)
+    offenders = [
+        f"{path.name}: {m.group(2)}"
+        for path in sorted(Path(api_client.__file__).parent.glob("*.py"))
+        for m in call.finditer(path.read_text())
+        if "?" in m.group(2) or "#" in m.group(2)
+    ]
+    assert offenders == []

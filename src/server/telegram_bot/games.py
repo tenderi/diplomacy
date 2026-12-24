@@ -1258,6 +1258,9 @@ async def join(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         )
         return
     game_id = args[0]
+    # Take (and delete) a password before anything can return: a refused id or
+    # group must not leave it sitting in the chat history.
+    password = await _join_password_arg(update, args, 2)
     if not is_game_id(game_id):
         await update.message.reply_text("Usage: /join <game_id> [power] [password] -- the game id is a number.")
         return
@@ -1280,7 +1283,6 @@ async def join(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     power = args[1].upper()
-    password = await _join_password_arg(update, args, 2)
     await update.message.reply_text(join_game(user, game_id, power, password))
 
 
@@ -1347,12 +1349,13 @@ async def replace(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     game_id = args[0]
     power = args[1].upper()
+    # Before any return, as in /join: the password must not stay in the chat.
+    replace_password = await _join_password_arg(update, args, 2)
     if not is_game_id(game_id):
         await update.message.reply_text("Usage: /replace <game_id> <power> [password] -- the game id is a number.")
         return
     try:
         replace_payload: dict = {"telegram_id": user_id, "power": power}
-        replace_password = await _join_password_arg(update, args, 2)
         if replace_password is not None:
             replace_payload["join_password"] = replace_password
         result = api_post(f"/games/{game_id}/replace", replace_payload)

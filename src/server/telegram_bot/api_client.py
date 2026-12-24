@@ -224,16 +224,18 @@ def _raise_for_status(resp: requests.Response) -> None:
         raise ApiError(_error_message(resp), response=resp, request=resp.request) from exc
 
 
-def api_post(endpoint: str, json_data: dict) -> dict:
+def api_post(endpoint: str, json_data: dict, params: Optional[dict] = None) -> dict:
     """Make a POST request to the API.
 
     The bot secret travels only in the ``X-Bot-Secret`` header
     (``_bot_headers()``), which also vouches for a ``telegram_id`` in the
-    body; it is never put in the body.
+    body; it is never put in the body. A query string goes in ``params``
+    (``_url`` refuses one in ``endpoint``).
     """
     try:
         resp = requests.post(
-            _url(endpoint), json=json_data, headers=_bot_headers(), timeout=DEFAULT_API_TIMEOUT
+            _url(endpoint), json=json_data, headers=_bot_headers(), params=params or {},
+            timeout=DEFAULT_API_TIMEOUT,
         )
     except (requests.ConnectionError, requests.Timeout) as e:
         raise ApiUnreachableError(e) from e
