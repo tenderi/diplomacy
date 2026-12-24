@@ -694,6 +694,29 @@ def unordered_fate(phase: Optional[str]) -> str:
     return "their units will hold"
 
 
+def _you(fate: str) -> str:
+    """``unordered_fate``'s clause, said to the power it is about."""
+    return fate.replace("their ", "your ").replace(" for them", " for you")
+
+
+def process_warning_lines(status: dict[str, Any], power: Optional[str]) -> list[str]:
+    """What processing now would cost, as a power ``power`` reads it: "you" for its own
+    seat, names for the others. Shared by the typed ``/processturn`` and the hub."""
+    missing = status.get("missing") or []
+    waiting = status.get("waiting") or []
+    fate = unordered_fate(status.get("phase"))
+    others = [p for p in missing if p != power]
+    lines = []
+    if power in missing:
+        lines.append(f"⚠️ You haven't ordered yet: if you process now, {_you(fate)}.")
+    if others:
+        lines.append(f"⚠️ Still waiting on: {', '.join(others)}. If you process now, {fate}.")
+    if waiting:
+        who = ", ".join("you" if p == power else p for p in waiting)
+        lines.append(f"✋ {who} asked to wait before the turn is processed.")
+    return lines
+
+
 async def processturn(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Process the current turn/phase for a game.
 
@@ -713,7 +736,7 @@ async def processturn(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     args = context.args if context.args is not None else []
 
     try:
-        game_id, _power = resolve_game_and_power(user_id, args[0] if args else None)
+        game_id, power = resolve_game_and_power(user_id, args[0] if args else None)
     except GameContextError as e:
         await update.message.reply_text(e.message)
         return
@@ -738,15 +761,15 @@ async def processturn(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
     # With an empty seat the API refuses the turn whatever is missing (BA6):
     # go straight to it, so the player reads that refusal, not a confirm.
-    if missing and not (orders_status or {}).get("unseated"):
+    if (missing or (orders_status or {}).get("waiting")) and not (orders_status or {}).get("unseated"):
         keyboard = [
             [InlineKeyboardButton("✅ Process anyway", callback_data=process_anyway_data(game_id, orders_status))],
             [InlineKeyboardButton("❌ Cancel", callback_data=f"ptcancel|{game_id}")],
         ]
         await update.message.reply_text(
             f"⚠️ *Not everyone has submitted orders yet for Game {game_id}.*\n\n"
-            f"⏳ Still waiting on: {', '.join(missing)}\n\n"
-            f"Processing now: {unordered_fate((orders_status or {}).get('phase'))}. Continue?",
+            + "\n".join(process_warning_lines(orders_status or {}, power))
+            + "\n\nContinue?",
             reply_markup=InlineKeyboardMarkup(keyboard),
             parse_mode='Markdown',
         )

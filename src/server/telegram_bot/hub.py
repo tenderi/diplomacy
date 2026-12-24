@@ -45,7 +45,7 @@ from .games import (
 from .messages import recent_messages_text, send_diplomatic_message
 from .utils import eliminated_note, ending_outcome, game_end_line, game_over_note, lobby_text, phase_label
 from .orders import (
-    unordered_fate,
+    process_warning_lines,
     orderable_units,
     Sender, next_step_keyboard, adjustment_duty, my_orders_text, orderhistory_text, retreat_duty, process_anyway_data, run_process_turn, show_unit_picker, start_order_walk,
 )
@@ -575,11 +575,6 @@ async def _show_deadline(send: Sender, game_id: str, power: str) -> None:
     await send("\n".join(lines), reply_markup=InlineKeyboardMarkup(rows))
 
 
-def _you(fate: str) -> str:
-    """``unordered_fate``'s clause, said to the power it is about."""
-    return fate.replace("their ", "your ").replace(" for them", " for you")
-
-
 async def _process_turn(
     send: Sender, user_id: str, game_id: str, pinned_phase: Optional[str] = None, power: Optional[str] = None
 ) -> None:
@@ -596,16 +591,8 @@ async def _process_turn(
     # With an empty seat the API refuses the turn whatever is missing (BA6):
     # go straight to it, so the player reads that refusal, not a confirm.
     if (missing or waiting) and not status.get("unseated") and not moved:
-        warning = []
-        fate = unordered_fate(status.get("phase"))
-        others = [p for p in missing if p != power]
-        if power in missing:
-            warning.append(f"⚠️ You haven't ordered yet: if you process now, {_you(fate)}.")
-        if others:
-            warning.append(f"⚠️ Still waiting on: {', '.join(others)}. If you process now, {fate}.")
-        if waiting:
-            who = ", ".join("you" if p == power else p for p in waiting)
-            warning.append(f"✋ {who} asked to wait before the turn is processed. Process anyway?")
+        warning = process_warning_lines(status, power)
+        warning[-1:] = [warning[-1] + (" Process anyway?" if status.get("waiting") else "")]
         await send(
             "\n".join(warning),
             reply_markup=InlineKeyboardMarkup([

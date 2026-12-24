@@ -298,8 +298,11 @@ class TestMarkdownEscaping:
         # message -- /players no longer just does nothing.
         assert message.reply_text.call_count == 2
 
+    # The seat check goes through fetch_user_games' own api_get; without this
+    # the test reached the network unless an earlier test cached user 12345.
+    @patch("server.telegram_bot.channel_commands._plays", return_value=True)
     @patch("server.telegram_bot.channel_commands.api_get")
-    def test_channel_info_escapes_channel_name(self, mock_get):
+    def test_channel_info_escapes_channel_name(self, mock_get, _mock_plays):
         from server.telegram_bot.channel_commands import channel_info
 
         mock_get.return_value = {
