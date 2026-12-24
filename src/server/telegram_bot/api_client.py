@@ -342,9 +342,15 @@ def attempt_delivery(entry: OutboxEntry) -> DeliveryResult:
     payload.setdefault("client_timestamp", entry.created_at.isoformat())
     headers = {**_bot_headers(), "Idempotency-Key": entry.key}
     try:
-        resp = requests.post(
-            _url(entry.endpoint), json=payload, headers=headers, timeout=DEFAULT_API_TIMEOUT
-        )
+        url = _url(entry.endpoint)
+    except InvalidEndpointError as e:
+        # Only an entry queued before the guard existed can get here
+        # (api_post_reliable refuses one now). Reject it rather than raise:
+        # raising would stop the in-order replay at this entry forever.
+        outbox.mark_rejected(entry.id, str(e))
+        return DeliveryResult("rejected", outbox.get(entry.id) or entry, error=str(e))
+    try:
+        resp = requests.post(url, json=payload, headers=headers, timeout=DEFAULT_API_TIMEOUT)
     except (requests.ConnectionError, requests.Timeout) as e:
         error = f"{type(e).__name__}: {e}"
         next_at = outbox.mark_retry(entry.id, error)
