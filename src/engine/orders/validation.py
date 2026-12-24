@@ -99,6 +99,16 @@ _ACCEPTED_LABEL: dict[PhaseType, str] = {
 }
 
 
+def _has_nothing_to_order(power: str, state: GameState) -> bool:
+    """A power with no dislodged unit in a retreat phase, or whose unit and centre
+    counts match in an adjustment phase, has no order to give."""
+    if state.phase_type is PhaseType.RETREAT:
+        return not any(du.unit.power == power for du in state.dislodged)
+    if state.phase_type is PhaseType.ADJUSTMENT:
+        return len(state.centers_of(power)) == len(state.units_of(power))
+    return False
+
+
 def _check_phase(order: Order, state: GameState, map: MapData) -> ValidationResult | None:
     """Refuse an order whose kind does not belong to ``state.phase_type``."""
     if isinstance(order, _ORDERS_BY_PHASE[state.phase_type]):
@@ -106,6 +116,10 @@ def _check_phase(order: Order, state: GameState, map: MapData) -> ValidationResu
     kind = _ORDER_LABEL[type(order)]
     phase = _PHASE_LABEL[state.phase_type]
     refusal = f"a {kind} order is not accepted during the {phase} phase ({state.phase_name})"
+    if _has_nothing_to_order(order.power, state):
+        # Say so plainly, rather than list the order kinds the phase accepts to a
+        # power that owes none of them. The refusal's wording stays (DAIDE reads it).
+        return ValidationResult(False, f"{order.power} has nothing to order this phase: {refusal}")
     # ``A BUR - RUH`` for a dislodged unit is a retreat written as a move:
     # show the retreat spelling rather than the list of accepted order kinds.
     if isinstance(order, Move) and state.phase_type is PhaseType.RETREAT:

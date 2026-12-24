@@ -10,6 +10,7 @@ ready-to-submit order strings -- so nothing here re-derives adjacency,
 coasts, or order grammar locally.
 """
 import logging
+import re
 from collections.abc import Collection
 from typing import Any, Awaitable, Callable, Optional
 
@@ -456,6 +457,21 @@ def _orders_description(game_id: str, power: str, order_list: list[str]) -> str:
     return f"orders for game {game_id} ({power}): {joined}"
 
 
+def _typed_order_text(message: Any, order_args: list[str], skip: int) -> str:
+    """The order text of a ``/order`` message with its line breaks kept. Telegram's
+    ``context.args`` is the message split on any whitespace, so orders pasted one per
+    line would arrive joined on one line; the message's own text still has them."""
+    text = getattr(message, "text", None)
+    if isinstance(text, str):
+        rest = text.strip()
+        for _ in range(1 + skip):  # the command, then the game id
+            parts = rest.split(None, 1)
+            rest = parts[1] if len(parts) > 1 else ""
+        if rest.split() == order_args:
+            return rest
+    return " ".join(order_args)
+
+
 async def order(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Submit one or more orders, matching docs/TELEGRAM_BOT_COMMANDS.md's
     ``/order [game_id] <order>; <order>; ...``: an optional leading game id,
@@ -499,8 +515,8 @@ async def order(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         game_id_arg = args[0]
         order_args = args[1:]
 
-    order_text = " ".join(order_args)
-    order_list = [o.strip() for o in order_text.split(";") if o.strip()]
+    order_text = _typed_order_text(update.message, order_args, skip=1 if game_id_arg else 0)
+    order_list = [o.strip() for o in re.split(r"[;\n]", order_text) if o.strip()]
     if not order_list:
         await update.message.reply_text("No orders found in your message.")
         return
@@ -532,7 +548,8 @@ async def order(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.message.reply_text("No orders were processed.")
         return
     processed = bool((outcome.response or {}).get("auto_processed"))
-    await update.message.reply_text(_orders_received(results, game_id, power, user_id, processed=processed))
+    extra = "\n\n⚡ That completed the turn -- it has been processed." if processed else ""
+    await update.message.reply_text(_orders_received(results, game_id, power, user_id, processed=processed) + extra)
 
 
 async def orders(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

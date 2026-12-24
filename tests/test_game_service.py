@@ -600,7 +600,7 @@ class TestPhaseAwareOrders:
         results = service.submit_orders(gid, "FRANCE", ["A RUH - KIE", "A MUN H"])
         assert [r["ok"] for r in results] == [False, False]
         assert "retreat phase (S1901R)" in results[0]["reason"]
-        assert "retreat and disband" in results[0]["reason"]
+        assert "FRANCE has nothing to order this phase" in results[0]["reason"]
         # The real retreat still goes through, so the gate is not over-eager.
         results = service.submit_orders(gid, "GERMANY", ["A MUN R SIL"])
         assert results == [{"order": "A MUN R SIL", "ok": True, "reason": None, "stored": "A MUN R SIL", "notes": []}]
