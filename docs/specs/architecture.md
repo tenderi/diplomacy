@@ -464,9 +464,9 @@ them type `/newgame`, so that line would unmask them; their own DM still names t
   auto-processing game keeps the scheduler busy, so one account is bounded: at most 5 games it
   created that are not completed (`MAX_UNFINISHED_GAMES_PER_CREATOR`), and 10 creations per hour
   (`GAME_CREATE_RATE_MAX`, the shared in-process limiter), each refused with 429 and a message
-  the bot and the web show as is. The bot's demo game (`map_name` `demo`) does not count towards
+  the bot and the web show as is. The bot's own demo game (the bot secret,  `map_name` `demo`) does not count towards
   the cap and is never refused by it, so repeated `/demo` cannot lock a player out of real games;
-  it does count towards the hourly rate. A bare `X-Bot-Secret` has no creator and is not limited.
+  it does count towards the hourly rate (recorded once the game exists, so refused requests cost nothing). A web caller asking for `demo` gets no exemption: it is capped, counting every unfinished game. A bare `X-Bot-Secret` has no creator and is not limited.
   The cap check is not atomic with the insert: two simultaneous creates can overshoot it by one.
 - **The clients.** The web's create form asks "Your power" (not in a random-powers game) and
   keeps *Create* disabled until it is chosen; the toast names the power or the reason. The

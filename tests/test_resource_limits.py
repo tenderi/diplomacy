@@ -69,20 +69,48 @@ def test_a_creator_at_the_cap_is_refused_and_finishing_a_game_frees_a_slot(
 
 @db
 @pytest.mark.database
-def test_the_cap_is_per_creator_and_exempts_demo_games_and_ownerless_bot_games(
-    client: TestClient, small_caps: None
-) -> None:
-    h, other = _user(client, "cap_a"), _user(client, "cap_b")
-    assert _create(client, h).status_code == 200
-    assert _create(client, h).status_code == 200
+def test_the_cap_is_per_creator_and_exempts_the_bots_demo_games(client: TestClient, small_caps: None) -> None:
+    other = _user(client, "cap_b")
+    tg = str(time.time_ns())
+    assert _bot_create(client, tg).status_code == 200
+    assert _bot_create(client, tg).status_code == 200
 
     assert _create(client, other).status_code == 200
-    # Demos neither count nor are blocked at the cap.
-    assert _create(client, h, map_name="demo", dummy_powers=["AUSTRIA"]).status_code == 200
-    assert _create(client, h, map_name="demo", dummy_powers=["AUSTRIA"]).status_code == 200
-    assert _create(client, h).status_code == 429
+    # The bot's demos neither count nor are blocked at the cap.
+    for _ in range(3):
+        assert _bot_create(client, tg, map_name="demo", dummy_powers=["AUSTRIA"]).status_code == 200
+    assert _bot_create(client, tg).status_code == 429
     # A bare bot secret has no creator to count against.
     assert client.post("/games/create", json={"map_name": "standard"}, headers=BOT).status_code == 200
+
+
+def _bot_create(client: TestClient, telegram_id: str, **body: Any) -> Any:
+    client.post("/users/persistent_register", json={"telegram_id": telegram_id}, headers=BOT)
+    return client.post("/games/create", json={"telegram_id": telegram_id, **body}, headers=BOT)
+
+
+@db
+@pytest.mark.database
+def test_a_web_user_asking_for_a_demo_is_capped(client: TestClient, small_caps: None) -> None:
+    h = _user(client, "webdemo")
+    demo = {"map_name": "demo", "dummy_powers": ["AUSTRIA"]}
+    assert _create(client, h, **demo).status_code == 200
+    assert _create(client, h, **demo).status_code == 200
+
+    refused = _create(client, h, **demo)
+
+    assert refused.status_code == 429
+    assert refused.json()["detail"].startswith("You already run 2 unfinished games")
+
+
+@db
+@pytest.mark.database
+def test_refused_creations_do_not_use_up_the_hourly_rate(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(games_routes, "GAME_CREATE_RATE_MAX", 2)
+    h = _user(client, "badreq")
+    for _ in range(3):
+        assert _create(client, h, power="NOPE").status_code == 400
+    assert _create(client, h).status_code == 200
 
 
 @db

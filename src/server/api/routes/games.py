@@ -328,7 +328,11 @@ def create_game(
         creator_id = int(creator.id)
     _check_creator_power(req, creator is not None)
     if creator_id is not None:
-        _check_creation_limits(creator_id, req.map_name)
+        _check_creation_limits(
+            creator_id,
+            demo_requested=req.map_name == DEMO_MAP_NAME,
+            demo_exempt=req.map_name == DEMO_MAP_NAME and is_bot_secret(x_bot_secret),
+        )
     try:
         game_id = game_service.create_game(
             map_name=req.map_name,
@@ -343,6 +347,8 @@ def create_game(
         )
     except OrderError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    if creator_id is not None:
+        _record_attempt(f"game_create:{creator_id}")
     result: Dict[str, Any] = {"game_id": game_id}
     if req.channel_id is not None:
         try:
@@ -367,14 +373,17 @@ GAME_CREATE_RATE_MAX = 10
 GAME_CREATE_RATE_WINDOW = 3600  # seconds
 
 
-def _check_creation_limits(creator_id: int, map_name: str) -> None:
+def _check_creation_limits(creator_id: int, *, demo_exempt: bool, demo_requested: bool) -> None:
     """Refuse (429) a creator at the cap on unfinished games or the hourly creation
-    rate. The bot's demo game (``DEMO_MAP_NAME``) is exempt from the cap and does not
-    count towards it -- repeated /demo must not lock a player out of real games --
-    but it does count towards the rate. A bare ``X-Bot-Secret`` has no creator and
-    never gets here."""
-    if map_name != DEMO_MAP_NAME:
-        running = db_service.count_unfinished_games_created_by(creator_id, excluding_map=DEMO_MAP_NAME)
+    rate. ``demo_exempt`` is the bot's own demo game (``DEMO_MAP_NAME`` from the bot
+    secret): it skips the cap, and real creations do not count demo games, so repeated
+    /demo cannot lock a player out. A web caller asking for ``demo`` gets no such
+    exemption: it is capped, counting every unfinished game. The attempt is recorded
+    by ``_record_game_created``, only once the game exists."""
+    if not demo_exempt:
+        running = db_service.count_unfinished_games_created_by(
+            creator_id, excluding_map=None if demo_requested else DEMO_MAP_NAME
+        )
         if running >= MAX_UNFINISHED_GAMES_PER_CREATOR:
             raise HTTPException(
                 status_code=429,
@@ -383,12 +392,10 @@ def _check_creation_limits(creator_id: int, map_name: str) -> None:
                     "finish or end one before creating another."
                 ),
             )
-    key = f"game_create:{creator_id}"
     _check_rate_limit(
-        key, GAME_CREATE_RATE_MAX, GAME_CREATE_RATE_WINDOW,
+        f"game_create:{creator_id}", GAME_CREATE_RATE_MAX, GAME_CREATE_RATE_WINDOW,
         detail=f"You have created {GAME_CREATE_RATE_MAX} games in the last hour: please try again later.",
     )
-    _record_attempt(key)
 
 
 def _check_creator_power(req: CreateGameRequest, has_creator: bool) -> None:
