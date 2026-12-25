@@ -71,6 +71,25 @@ def test_guessing_is_rate_limited(client: TestClient) -> None:
     assert locked.status_code == 429
 
 
+def test_one_games_failures_lock_every_account_out(client: TestClient, caplog: pytest.LogCaptureFixture) -> None:
+    """EU-L9: sybil accounts each get a fresh per-account budget, but share the game's."""
+    from server.api.routes import games as games_routes
+
+    game_id, _creator = _private_game(client)
+    other_id, _ = _private_game(client)
+    for i in range(games_routes._JOIN_PASSWORD_GAME_LIMIT_MAX):
+        tg = _telegram_user(client, f"sybil{i}")
+        resp = client.post(f"/games/{game_id}/join", json=_as(tg, power="FRANCE", join_password="wrong"))
+        assert resp.status_code == 403
+    assert "joins locked" in caplog.text
+    late = _telegram_user(client, "honest")
+    locked = client.post(f"/games/{game_id}/join", json=_as(late, power="FRANCE", join_password=PASSWORD))
+    assert locked.status_code == 429
+    # Another game is unaffected.
+    ok = client.post(f"/games/{other_id}/join", json=_as(late, power="FRANCE", join_password=PASSWORD))
+    assert ok.status_code == 200, ok.text
+
+
 def test_taking_over_a_vacated_seat_needs_it_too(client: TestClient) -> None:
     game_id, _creator = _private_game(client)
     a, b = _telegram_user(client, "leaver"), _telegram_user(client, "taker")
@@ -93,7 +112,7 @@ class TestChangingThePassword:
     def test_an_open_game_can_be_made_private(self, client: TestClient) -> None:
         creator = _register_and_login(client, "priv")
         game_id = str(client.post("/games/create", json={"map_name": "standard"}, headers=creator).json()["game_id"])
-        client.post(f"/games/{game_id}/join_password", json={"join_password": "later!"}, headers=creator)
+        client.post(f"/games/{game_id}/join_password", json={"join_password": "later!!!"}, headers=creator)
         tg = _telegram_user(client, "late")
         assert client.post(f"/games/{game_id}/join", json=_as(tg, power="ITALY")).status_code == 403
 
@@ -103,7 +122,7 @@ class TestChangingThePassword:
         assert client.post(f"/games/{game_id}/join_password", json={"join_password": None}, headers=stranger).status_code == 403
         assert client.post(f"/games/{game_id}/join_password", json={"join_password": None}, headers=ADMIN).status_code == 200
 
-    @pytest.mark.parametrize("bad", ["abc", "x" * 65])
+    @pytest.mark.parametrize("bad", ["abcdefg", "x" * 65])
     def test_length_is_checked(self, client: TestClient, bad: str) -> None:
         creator = _register_and_login(client, "priv")
         resp = client.post("/games/create", json={"map_name": "standard", "join_password": bad}, headers=creator)
