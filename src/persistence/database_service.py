@@ -367,7 +367,8 @@ class DatabaseService:
                 raise ValueError(f"User {user_id} not found")
             user.is_active = active
             if not active:
-                user.token_version = (user.token_version or 0) + 1
+                # A SQL expression, not a Python read-modify-write: concurrent bumps all count.
+                user.token_version = UserModel.token_version + 1
             session.commit()
 
     def bump_token_version(self, user_id: int) -> int:
