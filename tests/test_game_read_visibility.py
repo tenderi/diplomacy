@@ -132,6 +132,27 @@ def test_read_visibility_matrix(client: TestClient, world: Dict[str, Any], route
 
 
 @pytest.mark.parametrize("kind", ["password", "group"])
+@pytest.mark.parametrize("who", ["anonymous", "outsider"])
+@pytest.mark.parametrize("form", ["0{gid}", "%20{gid}", "+{gid}", "00{gid}"])
+@pytest.mark.parametrize("route", READ_ROUTES, ids=lambda r: r[0])
+def test_a_non_canonical_id_does_not_get_around_the_check(
+    client: TestClient, world: Dict[str, Any], route: Tuple[str, int, int, int], form: str, who: str, kind: str
+) -> None:
+    """``GameRepo`` falls back to ``int(game_id)``, so ``01``, `` 1`` and ``+1``
+    reach game 1: they must be refused exactly as ``1`` is."""
+    gid = form.format(gid=world["games"][kind])
+    r = client.get(route[0].format(gid=gid), headers=world[who])
+    assert (r.status_code, r.json().get("detail")) == NOT_FOUND
+
+
+@pytest.mark.parametrize("form", ["0{gid}", " {gid}", "+{gid}"])
+def test_the_sandbox_refuses_a_non_canonical_id_too(client: TestClient, world: Dict[str, Any], form: str) -> None:
+    gid = form.format(gid=world["games"]["password"])
+    r = client.post("/sandbox/start", json={"game_id": gid}, headers=world["outsider"])
+    assert (r.status_code, r.json().get("detail")) == NOT_FOUND
+
+
+@pytest.mark.parametrize("kind", ["password", "group"])
 def test_a_members_cached_read_never_reaches_a_non_member(client: TestClient, world: Dict[str, Any], kind: str) -> None:
     """``/state`` and ``/players`` are response-cached by game id alone: the
     member's read fills the cache, and the outsider must still be refused."""
