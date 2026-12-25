@@ -14,7 +14,7 @@ from .auth import resolve_user_or_telegram, get_current_user, http_bearer, requi
 from ..client_timestamp import normalize_client_timestamp, sent_at_suffix
 from ..shared import (
     db_service, game_service, scheduler_logger, logger, notify_players, notify_user,
-    is_anonymous, power_label, require_game_running, require_not_eliminated,
+    is_anonymous, is_bot_secret, power_label, require_game_running, require_not_eliminated,
 )
 
 router = APIRouter()
@@ -142,7 +142,9 @@ def send_private_message(
             status_code=400,
             detail=f"Cannot send a private message to {recipient_power}: no player is assigned to that power.",
         )
-    sent_at = normalize_client_timestamp(req.client_timestamp)
+    # Only the bot (its offline queue) may say when a message was written;
+    # a web user could otherwise file it under an earlier phase.
+    sent_at = normalize_client_timestamp(req.client_timestamp if is_bot_secret(x_bot_secret) else None)
     msg = db_service.create_message(
         game_id=int(game_model.id),  # type: ignore
         sender_user_id=int(user.id),  # type: ignore
@@ -201,7 +203,9 @@ def send_broadcast_message(
     require_game_running(str(game_id))
     # BL2: a power that conceded (or was wiped out) has left the table.
     require_not_eliminated(str(game_id), str(player.power_name), "it can no longer send messages")
-    sent_at = normalize_client_timestamp(req.client_timestamp)
+    # Only the bot (its offline queue) may say when a message was written;
+    # a web user could otherwise file it under an earlier phase.
+    sent_at = normalize_client_timestamp(req.client_timestamp if is_bot_secret(x_bot_secret) else None)
     msg = db_service.create_message(
         game_id=numeric_id,
         sender_user_id=int(user.id),  # type: ignore

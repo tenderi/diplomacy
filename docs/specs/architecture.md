@@ -444,6 +444,7 @@ after the game exists and any group link (`channel_id`) has succeeded, runs the 
 route's own code (`routes/games.py` `_join`): the same power assignment, refusals, DMs, group
 post, start announcement and cache invalidation as `POST /games/{id}/join`. The creator is
 exempt from the join password and the group-membership check, as on any join of their game.
+Wrong join passwords are limited per account per game (5 per 15 minutes) and per game across all accounts (30 per hour, then 429 for everyone, a WARNING in the log, until the window passes). A new join password is 8 to 64 characters.
 One difference: in an anonymous game the group gets no "A new player has joined ... as
 POWER" line for the creator (`_join(post_join=False)`). Everyone in the group just watched
 them type `/newgame`, so that line would unmask them; their own DM still names the power.
@@ -1104,7 +1105,7 @@ with a 5xx is told "I will retry it for a few minutes". An order retried after i
 
 - **`client_timestamp`** — when the player composed it (the entry's creation time).
   `api/client_timestamp.py` normalises it to naive UTC, clamps far-future values, refuses
-  ones older than 30 days. `MessageModel.timestamp` stores it; the recipient's notification
+  ones older than 30 days. A message route honours it only from a bot-secret caller; a Bearer caller always gets server time. `MessageModel.timestamp` stores it; the recipient's notification
   gains "(sent HH:MM UTC)" when delivery was noticeably late. **Order submissions composed
   before `games.phase_started_at` are refused with 409** (`routes/orders.py::_refuse_if_stale`)
   — the turn was adjudicated without them, and applying last phase's orders to this phase's

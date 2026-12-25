@@ -201,7 +201,7 @@ export default function GameList() {
           </div>
         </fieldset>
         <label className={`flex flex-wrap items-center gap-2 text-sm ${TAP_ROW}`}>
-          Private game password (optional, 4–64 characters):
+          Private game password (optional, 8–64 characters):
           <Input
             type="password"
             value={joinPassword}

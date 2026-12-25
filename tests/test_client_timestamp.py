@@ -115,6 +115,21 @@ class TestMessages:
         assert set(got) == {de}, "broadcast should reach the other player and not echo to the sender"
         assert f"(sent {composed:%H:%M} UTC)" in got[de][0]
 
+    def test_a_web_user_cannot_backdate_a_message(self):
+        """EU-L2: only the bot's offline queue may say when a message was written."""
+        client = BotTestClient(app)
+        game_id, _fr, _de, headers = _seed(client)
+        before = utcnow_naive() - timedelta(seconds=1)
+        old = (utcnow_naive() - timedelta(days=3)).isoformat()
+        r = client.post(f"/games/{game_id}/broadcast", headers=headers,
+                        json={"text": "warning", "client_timestamp": old})
+        assert r.status_code == 200, r.text
+        assert datetime.fromisoformat(r.json()["timestamp"]) >= before
+        r = client.post(f"/games/{game_id}/message", headers=headers,
+                        json={"recipient_power": "GERMANY", "text": "dm", "client_timestamp": old})
+        assert r.status_code == 200, r.text
+        assert datetime.fromisoformat(r.json()["timestamp"]) >= before
+
     def test_message_without_timestamp_is_stamped_now(self):
         client = BotTestClient(app)
         game_id, fr, _de, _h = _seed(client)

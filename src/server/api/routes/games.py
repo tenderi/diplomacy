@@ -16,11 +16,11 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from .admin import require_admin
 from .auth import require_bot_or_game_member, require_game_reader, require_bot_or_user, resolve_user_or_telegram, get_current_user_optional, http_bearer
 from .channels import link_or_409
-from .auth import _check_rate_limit, _hash_password, _record_attempt, _verify_password
+from .auth import _check_rate_limit, _rate_limit_attempts, _hash_password, _record_attempt, _verify_password
 from .orders import _authorize_power
 from .. import shared as api_shared
 from ..shared import (
-    db_service, game_service, scheduler_logger, is_admin_token, is_bot_secret,
+    db_service, game_service, logger, scheduler_logger, is_admin_token, is_bot_secret,
     notify_players, notify_user, get_process_turn_lock, game_buttons,
     GroupPost, post_to_game_group, is_anonymous, player_rows, power_label, resolve_turn,
 )
@@ -159,14 +159,21 @@ class JoinPasswordRequest(BaseModel):
 # W8: wrong-password guesses per user per game, as tight as the login limit.
 _JOIN_PASSWORD_RATE_LIMIT_MAX = 5
 _JOIN_PASSWORD_RATE_LIMIT_WINDOW = 900  # 15 minutes
+# EU-L9: accounts are free, so also cap the failures on one game across all of them.
+_JOIN_PASSWORD_GAME_LIMIT_MAX = 30
+_JOIN_PASSWORD_GAME_LIMIT_WINDOW = 3600  # 1 hour
+MIN_JOIN_PASSWORD_LENGTH = 8
 
 
 def _checked_join_password(password: Optional[str]) -> Optional[str]:
     """The bcrypt hash for a new join password, or None to open the game."""
     if password is None:
         return None
-    if not 4 <= len(password) <= 64:
-        raise HTTPException(status_code=400, detail="A join password must be 4-64 characters.")
+    if not MIN_JOIN_PASSWORD_LENGTH <= len(password) <= 64:
+        raise HTTPException(
+            status_code=400,
+            detail=f"A join password must be {MIN_JOIN_PASSWORD_LENGTH}-64 characters.",
+        )
     return _hash_password(password)
 
 
@@ -199,10 +206,16 @@ def _require_join_password(game_id: str, user: Any, supplied: Optional[str]) -> 
     if creator is not None and int(creator) == int(user.id):
         return
     key = f"join_pw:{game_id}:{user.id}"
+    game_key = f"join_pw_game:{game_id}"
+    _check_rate_limit(game_key, _JOIN_PASSWORD_GAME_LIMIT_MAX, _JOIN_PASSWORD_GAME_LIMIT_WINDOW)
     _check_rate_limit(key, _JOIN_PASSWORD_RATE_LIMIT_MAX, _JOIN_PASSWORD_RATE_LIMIT_WINDOW)
     if supplied and _verify_password(supplied, password_hash):
         return
     _record_attempt(key)
+    _record_attempt(game_key)
+    if len(_rate_limit_attempts.get(game_key, ())) >= _JOIN_PASSWORD_GAME_LIMIT_MAX:
+        logger.warning("Game %s: %d wrong join passwords in an hour; joins locked until it passes",
+                       game_id, _JOIN_PASSWORD_GAME_LIMIT_MAX)
     raise HTTPException(
         status_code=403,
         detail=(
