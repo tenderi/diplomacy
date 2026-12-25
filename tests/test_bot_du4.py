@@ -65,7 +65,8 @@ def test_replay_caption_names_the_phase() -> None:
         headers_out["X-Phase-Code"] = "F1901M"
         return b"png"
 
-    with patch.object(bot_maps, "api_get_bytes", side_effect=fake):
+    with patch.object(bot_maps, "api_get_bytes", side_effect=fake), \
+            patch.object(bot_maps, "private_read_game", side_effect=lambda _user, game: game):
         asyncio.run(bot_maps.replay(update, context))
     assert update.message.reply_photo.call_args.kwargs["caption"] == "Board for game 1, turn 1 (F1901M)"
 

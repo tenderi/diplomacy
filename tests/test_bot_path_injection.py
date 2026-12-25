@@ -143,7 +143,8 @@ def test_replay_with_an_injected_argument_sends_no_request(args: tuple[str, str]
 
 def test_replay_still_accepts_a_phase_code() -> None:
     update, context = _update("5", "S1901M")
-    with mock.patch.object(maps, "api_get_bytes", return_value=b"png") as get:
+    with mock.patch.object(maps, "api_get_bytes", return_value=b"png") as get, \
+            mock.patch.object(maps, "private_read_game", side_effect=lambda _user, game: game):
         asyncio.run(maps.replay(update, context))
     get.assert_called_once()
     assert get.call_args.args[0] == "/games/5/map/history/S1901M"
