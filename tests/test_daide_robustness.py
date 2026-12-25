@@ -512,8 +512,8 @@ class TestIamLockoutGrowth:
             assert not server.try_reclaim(gid, "AUSTRIA", 0, session)
             waits.append(server._iam_locked_until[gid]["AUSTRIA"] - clock[0])
             clock[0] = server._iam_locked_until[gid]["AUSTRIA"]
-        assert waits[:4] == [5.0, 10.0, 20.0, 40.0]
-        assert waits[-1] == server_mod.IAM_LOCKOUT_MAX_SECONDS == 3600.0
+        assert waits[:5] == [5.0, 10.0, 20.0, 40.0, 60.0]
+        assert waits[-1] == server_mod.IAM_LOCKOUT_MAX_SECONDS == 60.0
 
     async def test_a_guess_during_the_lockout_does_not_count(self, server: DaideServer) -> None:
         clock = [0.0]
@@ -543,9 +543,12 @@ class TestIamLockoutGrowth:
         assert server._iam_locked_until[gid]["AUSTRIA"] - clock[0] == 5.0
 
 
-class TestConnectionCapPerIp:
-    async def test_the_ninth_connection_from_one_address_is_closed(self, server: DaideServer) -> None:
-        held = [await _connect(server) for _ in range(server_mod.MAX_CONNECTIONS_PER_IP)]
+class TestConnectionCap:
+    async def test_a_connection_over_the_cap_is_closed(
+        self, server: DaideServer, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(server_mod, "MAX_CONNECTIONS", 3)
+        held = [await _connect(server) for _ in range(3)]
         extra = await _connect(server, handshake=False)
         try:
             assert await extra[0].read(1) == b""  # closed by the server
@@ -553,7 +556,7 @@ class TestConnectionCapPerIp:
             pass  # the same, as a reset
         held[0][1].close()
         for _ in range(100):  # a slot frees once the server sees the close
-            if sum(server._connections_by_ip.values()) < server_mod.MAX_CONNECTIONS_PER_IP:
+            if server._open_connections < 3:
                 break
             await asyncio.sleep(0.05)
         again = await _connect(server)

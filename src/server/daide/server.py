@@ -60,9 +60,11 @@ MAX_PASSCODE = 8191
 # consecutive wrong passcode (5 s, 10 s, 20 s ...) up to the cap; a right
 # `IAM` resets it. A sweep of 8191 guesses therefore takes far longer than a game.
 IAM_LOCKOUT_SECONDS: float = 5.0
-IAM_LOCKOUT_MAX_SECONDS: float = 3600.0
-# Concurrent connections one peer address may hold open on the listener.
-MAX_CONNECTIONS_PER_IP = 8
+IAM_LOCKOUT_MAX_SECONDS: float = 60.0
+# Concurrent connections the listener holds open, in all: a resource bound, not
+# protection from one client (behind Docker's published port every client has the
+# same peer address, so a per-address cap would be this one). Well above real use.
+MAX_CONNECTIONS = 64
 
 
 def enable_keepalive(sock: socket.socket) -> None:
@@ -168,8 +170,8 @@ class DaideServer:
         self._iam_locked_until: dict[str, dict[str, float]] = {}
         # game_id -> power -> consecutive wrong IAM passcodes (sets the lockout)
         self._iam_failures: dict[str, dict[str, int]] = {}
-        # peer address -> open connections; ``_now`` is the clock (tests replace it)
-        self._connections_by_ip: dict[str, int] = {}
+        # open connections; ``_now`` is the clock (tests replace it)
+        self._open_connections = 0
         self._now: Callable[[], float] = time.monotonic
         # game_id -> powers already reported eliminated (diffed each notify)
         self._eliminated_seen: dict[str, frozenset[str]] = {}
@@ -311,13 +313,11 @@ class DaideServer:
         # a connection that never sends a successful `NME` never mints a
         # game; `DaideSession` tolerates `current_game_id` being `None` until
         # then.
-        peer = writer.get_extra_info("peername")
-        ip = str(peer[0]) if peer else ""
-        if self._connections_by_ip.get(ip, 0) >= MAX_CONNECTIONS_PER_IP:
-            _logger.warning("DAIDE: refusing a connection from %s: %d already open", ip, MAX_CONNECTIONS_PER_IP)
+        if self._open_connections >= MAX_CONNECTIONS:
+            _logger.warning("DAIDE: refusing a connection: %d already open", MAX_CONNECTIONS)
             writer.close()
             return
-        self._connections_by_ip[ip] = self._connections_by_ip.get(ip, 0) + 1
+        self._open_connections += 1
         try:
             sock = writer.get_extra_info("socket")
             if sock is not None:
@@ -325,11 +325,7 @@ class DaideServer:
             daide_session = DaideSession(reader, writer, self)
             await daide_session.run()
         finally:
-            left = self._connections_by_ip.get(ip, 1) - 1
-            if left > 0:
-                self._connections_by_ip[ip] = left
-            else:
-                self._connections_by_ip.pop(ip, None)
+            self._open_connections -= 1
 
     # -- registry ---------------------------------------------------------
 

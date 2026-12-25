@@ -44,6 +44,8 @@ class ServerErrorLogMiddleware:
             await self.app(scope, receive, record_status)
         except Exception:  # logged and re-raised: Starlette still turns it into the 500
             logger.exception("Unhandled error on %s", where)
+            if info["admin"]:
+                audit_logger.warning("ADMIN ACTION %s -> HTTP 500", where)
             raise
         if info["admin"]:
             audit_logger.warning("ADMIN ACTION %s -> HTTP %s", where, status.get("code", "?"))
