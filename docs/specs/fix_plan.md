@@ -16,7 +16,7 @@
 
 ## Status
 
-- **Last updated:** 2026-12-25. EU-M3 is done (a group or password game's reads answer only its members and the bot; anyone else gets 404). EU-L1 (shared Telegram identities refused) and EU-L8 (health probes leak no exception text) are done. EU-M4 and EU-M1 are done (the `/link` limit is per Telegram user only; web sessions can be revoked: `users.token_version`, password reset and "Log out everywhere" end every session, and a refresh chain ends 30 days after login). Track ES (the bot play-through findings) is done.
+- **Last updated:** 2026-12-25. EU-M3 is done (a group or password game's reads answer only its members and the bot; anyone else gets 404). EU-L3 (reset tokens and link codes stored as sha256, consumed atomically, one live per user) is done. EU-L1 (shared Telegram identities refused) and EU-L8 (health probes leak no exception text) are done. EU-M4 and EU-M1 are done (the `/link` limit is per Telegram user only; web sessions can be revoked: `users.token_version`, password reset and "Log out everywhere" end every session, and a refresh chain ends 30 days after login). Track ES (the bot play-through findings) is done.
 - **Open tracks:** EU (the December 2026 security review — highest priority, EU-C1 and EU-H1 are done; EU-C1 takes effect once the maintainer reinstalls the host toolkit), ER (drop a temporary pip-audit ignore), F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
@@ -49,7 +49,8 @@ host toolkit or the compose file and need the maintainer's approval on the host.
       *(host)* a CPU limit on the API container.
 - [x] **EU-L1**: the bot refuses updates from Telegram's shared identities (anonymous admins, channel posts, 777000).
 - [x] **EU-L8**: `/health` and `/healthz` return a fixed `{"status": "error"}` on a database failure.
-- [ ] **EU-L2** to **EU-L7**, **EU-L9**, **EU-L10**: the other low findings, each its own task when picked up.
+- [x] **EU-L3**: reset tokens and link codes are stored as `sha256`, consumed by one `DELETE … RETURNING`, one live per user.
+- [ ] **EU-L2**, **EU-L4** to **EU-L7**, **EU-L9**, **EU-L10**: the other low findings, each its own task when picked up.
 - [ ] **Done when:** every finding above is fixed or explicitly accepted by the maintainer,
       and `SECURITY_REVIEW.md` is removed or replaced by a fresh review.
 

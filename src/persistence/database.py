@@ -192,7 +192,7 @@ class LinkCodeModel(Base):
     
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
-    code = Column(String(32), unique=True, nullable=False)
+    code = Column(String(64), unique=True, nullable=False)  # sha256(code), hex: never the code itself
     expires_at = Column(DateTime, nullable=False)
     created_at = Column(DateTime, default=utcnow_naive, server_default=UTC_NOW)
     
@@ -338,7 +338,7 @@ class PasswordResetTokenModel(Base):
 
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
-    token = Column(String(64), unique=True, nullable=False)
+    token = Column(String(64), unique=True, nullable=False)  # sha256(token), hex: never the token itself
     expires_at = Column(DateTime, nullable=False)
     created_at = Column(DateTime, default=utcnow_naive, server_default=UTC_NOW)
 

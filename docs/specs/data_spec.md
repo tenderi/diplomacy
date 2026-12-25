@@ -273,7 +273,12 @@ is_active}}` for the API view (§4); in an anonymous game the view nulls `user_i
 `nickname` — unique ignoring case, chosen by the player; **no real names are stored**, nothing
 is copied from a Telegram profile; `token_version`, an integer (NOT NULL, default 0) every
 web token carries as its `tv` claim, bumped by `DatabaseService.bump_token_version` to
-revoke all of a user's sessions — architecture.md §Web sessions), `link_codes`, `password_reset_tokens`, `messages`, `map_snapshots` (the board at
+revoke all of a user's sessions — architecture.md §Web sessions), `link_codes` and
+`password_reset_tokens` (one-time secrets for linking Telegram and resetting a password:
+`link_codes.code` and `password_reset_tokens.token` hold `sha256` of the stripped secret in
+hex, never the secret itself; each is consumed by one `DELETE … RETURNING`, and a user has
+at most one live row in each — issuing a new one deletes the older, and using a reset token
+deletes them all), `messages`, `map_snapshots` (the board at
 the start of each turn, with its `state_json`), `waiting_list`, `bot_outbox`, `feedback` — see `database.py` for the full model list. `DatabaseService`
 (`database_service.py`) is the DAL for all of these; only game *state* lives in `GameRepo` +
 `GameService`.

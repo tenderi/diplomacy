@@ -5,6 +5,7 @@ to the connection's session timezone and store that wall time. These tests run
 the DAL over a connection whose session timezone is Asia/Tokyo (UTC+9) and
 read the stored values back raw: an aware write shows up nine hours ahead.
 """
+import hashlib
 from datetime import datetime, timedelta
 from typing import Iterator
 
@@ -23,6 +24,11 @@ from tests.conftest import _get_db_url
 pytestmark = pytest.mark.skipif(not _get_db_url(), reason="Database not configured")
 
 SLACK = timedelta(minutes=1)
+
+
+def _sha(secret: str) -> str:
+    """Link codes and reset tokens are stored as their sha256 (EU-L3)."""
+    return hashlib.sha256(secret.encode()).hexdigest()
 
 
 @pytest.fixture
@@ -87,7 +93,7 @@ def _user(service: DatabaseService) -> int:
 def test_link_code_expiry_is_stored_in_naive_utc_and_honoured(tokyo: DatabaseService) -> None:
     user_id = _user(tokyo)
     code, _ = tokyo.create_link_code(user_id, ttl_minutes=10)
-    stored = _raw(tokyo, "SELECT expires_at FROM link_codes WHERE code = :c", c=code)
+    stored = _raw(tokyo, "SELECT expires_at FROM link_codes WHERE code = :c", c=_sha(code))
     _assert_utc(stored, utcnow_naive() + timedelta(minutes=10))
     assert tokyo.consume_link_code(code) == user_id
 
@@ -95,7 +101,7 @@ def test_link_code_expiry_is_stored_in_naive_utc_and_honoured(tokyo: DatabaseSer
 def test_reset_token_expiry_is_stored_in_naive_utc_and_honoured(tokyo: DatabaseService) -> None:
     user_id = _user(tokyo)
     token = tokyo.create_password_reset_token(user_id, ttl_minutes=60)
-    stored = _raw(tokyo, "SELECT expires_at FROM password_reset_tokens WHERE token = :t", t=token)
+    stored = _raw(tokyo, "SELECT expires_at FROM password_reset_tokens WHERE token = :t", t=_sha(token))
     _assert_utc(stored, utcnow_naive() + timedelta(minutes=60))
     assert tokyo.consume_password_reset_token(token) == user_id
 
@@ -110,7 +116,7 @@ def test_a_naive_utc_expiry_is_compared_in_utc(tokyo: DatabaseService) -> None:
     with utc_service.session_factory() as session:
         session.execute(
             text("INSERT INTO link_codes (user_id, code, expires_at) VALUES (:u, :c, :e)"),
-            {"u": user_id, "c": code, "e": utcnow_naive() + timedelta(hours=2)},
+            {"u": user_id, "c": _sha(code), "e": utcnow_naive() + timedelta(hours=2)},
         )
         session.commit()
     assert tokyo.consume_link_code(code) == user_id
