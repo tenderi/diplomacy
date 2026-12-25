@@ -86,7 +86,7 @@ ROUTES = [
     ("clear_orders_7_FRANCE", "handle_game_callback", (Q, C, "g|7|clr")),
     ("order_history_7", "handle_game_callback", (Q, C, "g|7|hist")),
     ("demo_orders_7", "handle_game_callback", (Q, C, "g|7|all")),
-    ("view_map_7", "send_game_map", (U, C, "7")),
+    ("view_map_7", "handle_game_callback", (Q, C, "g|7|map")),
     ("view_default_map", "send_default_map", (U, C)),
     ("start_demo_game", "start_demo_game", (U, C)),
     ("back_to_main_menu", "show_main_menu", (U, C)),
@@ -198,3 +198,20 @@ def test_other_text_gets_a_pointer_not_silence() -> None:
     with patch.object(ui, "handle_awaited_text", new=AsyncMock(return_value=False)):
         asyncio.run(ui.handle_menu_buttons(update, context))
     assert "/help" in update.message.reply_text.call_args[0][0]
+
+
+def test_a_forged_view_map_button_never_fetches_a_game_the_caller_is_not_in() -> None:
+    """EU-M3: callback_data can be forged, and the map is read with the bot
+    secret, so an old ``view_map_<id>`` button must check the caller plays the
+    game (``resolve_game_and_power``) before any map is fetched."""
+    from server.telegram_bot import hub, maps
+
+    update, query, context = _press("view_map_42")
+    query.message.text = "an old menu"
+    fetched = Mock(side_effect=AssertionError("a map was fetched"))
+    mine = {"games": [{"game_id": "7", "power": "FRANCE"}]}
+    with patch("server.telegram_bot.game_context.api_get", return_value=mine), \
+            patch.object(hub, "api_get_bytes", new=fetched), patch.object(maps, "api_get_bytes", new=fetched):
+        asyncio.run(bot_app.button_callback(update, context))
+    fetched.assert_not_called()
+    assert query.edit_message_text.await_args.args[0] == "You are not in game 42."

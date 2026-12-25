@@ -24,7 +24,7 @@ from server.telegram_bot.api_client import (
     wait_for_api_health, _validate_api_url,
 )
 from server.telegram_bot.help_text import DEMO_EXAMPLE_ORDERS, DEMO_UNITS, ORDER_FORMAT_NOTES
-from server.telegram_bot.maps import send_default_map, send_game_map, map_command, replay
+from server.telegram_bot.maps import send_default_map, map_command, replay
 from server.telegram_bot.games import (
     start, register, show_power_selection, join, join_from_button,
     quit, replace, wait, leave_waiting_list, status, players, draw, nodraw, deadline, dummy,
@@ -439,9 +439,10 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await handle_game_callback(query, context, f"g|{data.split('_')[2]}|hub")
 
     elif data.startswith("view_map_"):
-        game_id = data.split("_")[2]
-        await query.edit_message_text(f"🗺️ Generating map for Game {game_id}...")
-        await send_game_map(update, context, game_id)
+        # An old "View map" button: the game menu's map, which checks the caller
+        # plays the game. callback_data can be forged, and send_game_map reads with
+        # the bot secret, so the id must never reach it unchecked (EU-M3).
+        await handle_game_callback(query, context, f"g|{data.split('_')[2]}|map")
 
     elif data == "view_default_map":
         await query.edit_message_text("🗺️ Fetching standard Diplomacy map...")
