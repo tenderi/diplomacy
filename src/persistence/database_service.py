@@ -10,8 +10,9 @@ from typing import Callable, List, Optional, Dict, Any, Tuple
 from datetime import datetime, timezone, timedelta
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from sqlalchemy import text, or_, update
+from sqlalchemy import delete, text, or_, update
 from sqlalchemy import func as sa_func
+import hashlib
 import logging
 from .database import (
     GameModel, PlayerModel, MapSnapshotModel, MessageModel, UserModel, LinkCodeModel, PasswordResetTokenModel,
@@ -137,6 +138,16 @@ def _naive_utc(value: Optional[datetime]) -> Optional[datetime]:
     if value is not None and value.tzinfo is not None:
         return value.astimezone(timezone.utc).replace(tzinfo=None)
     return value
+
+
+def _secret_hash(secret: str) -> str:
+    """The stored form of a reset token or link code: ``sha256`` of the stripped value, hex.
+
+    Both secrets are random (384 and 48 bits) and short-lived, so a plain hash is
+    enough: a database or backup leak no longer yields a usable link (EU-L3).
+    """
+    return hashlib.sha256(secret.strip().encode("utf-8")).hexdigest()
+
 
 class DatabaseService:
     """Service for database operations"""
@@ -286,68 +297,70 @@ class DatabaseService:
     def create_link_code(
         self, user_id: int, ttl_minutes: int = 10, code: Optional[str] = None
     ) -> Tuple[str, datetime]:
+        """Issue a one-time Telegram link code; the user's older codes stop working.
+
+        Only ``sha256(code)`` is stored (EU-L3), so the returned code is the one
+        place the plaintext exists.
+        """
         import secrets as _secrets
+        if code is None:
+            # 6 bytes → 8 base64url chars (~48 bits entropy)
+            code = _secrets.token_urlsafe(6)
+        expires_at = utcnow_naive() + timedelta(minutes=ttl_minutes)
         with self.session_factory() as session:
-            if code is None:
-                # 6 bytes → 8 base64url chars (~48 bits entropy)
-                code = _secrets.token_urlsafe(6)
-            expires_at = utcnow_naive() + timedelta(minutes=ttl_minutes)
-            link_code = LinkCodeModel(
-                user_id=user_id,
-                code=code,
-                expires_at=expires_at,
-            )
-            session.add(link_code)
+            session.execute(delete(LinkCodeModel).where(LinkCodeModel.user_id == user_id))
+            session.add(LinkCodeModel(user_id=user_id, code=_secret_hash(code), expires_at=expires_at))
             session.commit()
             return code, expires_at
 
     def consume_link_code(self, code: str) -> Optional[int]:
+        """Use a link code once: delete it if live and return its user_id, else None.
+
+        A single ``DELETE … RETURNING``, so two concurrent requests cannot both use it.
+        """
         with self.session_factory() as session:
-            now = utcnow_naive()
-            link_code = (
-                session.query(LinkCodeModel)
-                .filter_by(code=code.strip())
-                .filter(LinkCodeModel.expires_at > now)
-                .first()
-            )
-            if not link_code:
-                return None
-            user_id = link_code.user_id
-            session.delete(link_code)
+            user_id = session.execute(
+                delete(LinkCodeModel)
+                .where(LinkCodeModel.code == _secret_hash(code), LinkCodeModel.expires_at > utcnow_naive())
+                .returning(LinkCodeModel.user_id)
+            ).scalar_one_or_none()
             session.commit()
-            return user_id
+            return int(user_id) if user_id is not None else None
 
     def create_password_reset_token(self, user_id: int, ttl_minutes: int = 60) -> str:
-        """Create a one-time password reset token. Returns the token string."""
+        """Create a one-time password reset token. Returns the token string.
+
+        The user's older tokens are deleted (one live token per user), and only
+        ``sha256(token)`` is stored (EU-L3).
+        """
         import secrets
+        token = secrets.token_urlsafe(48)
+        expires_at = utcnow_naive() + timedelta(minutes=ttl_minutes)
         with self.session_factory() as session:
-            token = secrets.token_urlsafe(48)
-            expires_at = utcnow_naive() + timedelta(minutes=ttl_minutes)
-            record = PasswordResetTokenModel(
-                user_id=user_id,
-                token=token,
-                expires_at=expires_at,
-            )
-            session.add(record)
+            session.execute(delete(PasswordResetTokenModel).where(PasswordResetTokenModel.user_id == user_id))
+            session.add(PasswordResetTokenModel(user_id=user_id, token=_secret_hash(token), expires_at=expires_at))
             session.commit()
             return token
 
     def consume_password_reset_token(self, token: str) -> Optional[int]:
-        """Validate token, delete it, return user_id or None."""
+        """Use a reset token once: return its user_id, or None if unknown or expired.
+
+        Deleted with ``DELETE … RETURNING`` (two concurrent requests cannot both
+        use it), together with any other reset token of the same user.
+        """
         with self.session_factory() as session:
-            now = utcnow_naive()
-            record = (
-                session.query(PasswordResetTokenModel)
-                .filter_by(token=token.strip())
-                .filter(PasswordResetTokenModel.expires_at > now)
-                .first()
-            )
-            if not record:
-                return None
-            user_id = record.user_id
-            session.delete(record)
+            user_id = session.execute(
+                delete(PasswordResetTokenModel)
+                .where(
+                    PasswordResetTokenModel.token == _secret_hash(token),
+                    PasswordResetTokenModel.expires_at > utcnow_naive(),
+                )
+                .returning(PasswordResetTokenModel.user_id)
+            ).scalar_one_or_none()
+            if user_id is not None:
+                session.execute(delete(PasswordResetTokenModel).where(PasswordResetTokenModel.user_id == user_id))
             session.commit()
-            return user_id
+            return int(user_id) if user_id is not None else None
 
     def set_user_password(self, user_id: int, password_hash: str) -> None:
         """Update password_hash for the user."""
