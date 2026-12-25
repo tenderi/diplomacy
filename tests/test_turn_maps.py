@@ -102,7 +102,7 @@ class TestTheGroupSeesEachTurn:
         game_id = self._group_game(client)
         self._process(client, game_id, {"FRANCE": ["A PAR - BUR"], "GERMANY": ["A MUN - BUR"]})
         with patch("server.api.routes.maps.Map.render_board_png_resolution", return_value=PNG) as render:
-            resp = client.get(f"/games/{game_id}/map/turn/0/orders")
+            resp = client.get(f"/games/{game_id}/map/turn/0/orders", headers=BOT)
         assert (resp.status_code, resp.content) == (200, PNG)
         _svg, units, order_viz, resolution_data = render.call_args.args[:4]
         assert "A PAR" in units["FRANCE"] and "A MUN" in units["GERMANY"]
@@ -114,7 +114,7 @@ class TestTheGroupSeesEachTurn:
         game_id = self._group_game(client)
         self._process(client, game_id, {"FRANCE": ["A PAR - PIC"]})
         for path in (f"/games/{game_id}/map/turn/0/orders", f"/games/{game_id}/map/history/1"):
-            resp = client.get(path)
+            resp = client.get(path, headers=BOT)
             assert resp.status_code == 200 and resp.content.startswith(PNG), path
 
     def test_a_later_turns_orders_are_drawn_on_that_turns_board(self, client: TestClient) -> None:
@@ -122,7 +122,7 @@ class TestTheGroupSeesEachTurn:
         self._process(client, game_id, {"FRANCE": ["A PAR - PIC"]})
         self._process(client, game_id, {"FRANCE": ["A PIC - BEL"]})
         with patch("server.api.routes.maps.Map.render_board_png_resolution", return_value=PNG) as render:
-            assert client.get(f"/games/{game_id}/map/turn/1/orders").status_code == 200
+            assert client.get(f"/games/{game_id}/map/turn/1/orders", headers=BOT).status_code == 200
         units = render.call_args.args[1]
         assert "A PIC" in units["FRANCE"] and "A PAR" not in units["FRANCE"]
         assert render.call_args.kwargs["phase_info"]["phase_code"] == "F1901M"
@@ -134,7 +134,7 @@ class TestTheGroupSeesEachTurn:
 
     def test_a_turn_not_yet_played_has_no_orders_map(self, client: TestClient) -> None:
         game_id = self._group_game(client)
-        assert client.get(f"/games/{game_id}/map/turn/0/orders").status_code == 404
+        assert client.get(f"/games/{game_id}/map/turn/0/orders", headers=BOT).status_code == 404
         assert client.get("/games/999999999/map/turn/0/orders").status_code == 404
 
 

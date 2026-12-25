@@ -14,6 +14,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import MapViewer, { MapLightbox, isPhoneWidth } from '@/components/MapViewer'
 import { TelegramGroupCard } from '@/components/TelegramGroupCard'
+import { PrivateGameGate } from '@/components/PrivateGameGate'
 import { Textarea } from '@/components/ui/textarea'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Label } from '@/components/ui/label'
@@ -377,6 +378,8 @@ export default function GameView() {
   const [mapPeek, setMapPeek] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  /** The first load's 404: no such game, or a private one the viewer is not in (EU-M3). */
+  const [notFound, setNotFound] = useState(false)
   const [joinPower, setJoinPower] = useState('')
   const [joinPassword, setJoinPassword] = useState('')
   const [joining, setJoining] = useState(false)
@@ -446,6 +449,7 @@ export default function GameView() {
     // keeps the page (and the scroll position) in place.
     setLoading(true)
     setError('')
+    setNotFound(false)
     Promise.all([
       apiJson<GameState>(`/games/${gameId}/state`),
       apiJson<Player[]>(`/games/${gameId}/players`),
@@ -454,7 +458,10 @@ export default function GameView() {
         setState(s)
         setPlayers(Array.isArray(p) ? p : [])
       })
-      .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load'))
+      .catch((e) => {
+        if (e instanceof ApiError && e.status === 404) setNotFound(true)
+        setError(e instanceof Error ? e.message : 'Failed to load')
+      })
       .finally(() => setLoading(false))
   }, [gameId])
 
@@ -1153,6 +1160,7 @@ export default function GameView() {
   }
 
   if (loading && !error && !state) return <div className="p-5">Loading...</div>
+  if (notFound && !state && gameId) return <PrivateGameGate gameId={gameId} onJoined={load} />
   if (error && !state) {
     return (
       <div className="max-w-xl mx-auto">

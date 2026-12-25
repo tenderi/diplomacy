@@ -820,6 +820,33 @@ class DatabaseService:
         with self.session_factory() as session:
             return self._get_game_model_by_game_id_string(session, str(game_id))
     
+    def game_read_access(self, game_id: str | int, user_id: Optional[int]) -> Optional[bool]:
+        """May ``user_id`` (None: an anonymous caller) read game ``game_id``? (EU-M3)
+
+        None when there is no such game. An open game is readable by anyone. A
+        *restricted* game -- one linked to a Telegram group (``channel_id``) or
+        with a join password -- only by its members: the user holding one of its
+        seats now (an eliminated power keeps its seat; a player who quit or was
+        replaced does not), and its creator. One narrow query, not the whole row:
+        every game read route asks this, the polled ones included.
+        """
+        with self.session_factory() as session:
+            row = (
+                session.query(GameModel.id, GameModel.channel_id, GameModel.join_password_hash, GameModel.created_by_user_id)
+                .filter(GameModel.game_id == str(game_id))
+                .first()
+            )
+            if row is None:
+                return None
+            if not row.channel_id and row.join_password_hash is None:
+                return True
+            if user_id is None:
+                return False
+            if row.created_by_user_id is not None and int(row.created_by_user_id) == int(user_id):
+                return True
+            seat = session.query(PlayerModel.id).filter_by(game_id=int(row.id), user_id=int(user_id)).first()
+            return seat is not None
+
     def get_all_games(self) -> List[GameModel]:
         with self.session_factory() as session:
             return session.query(GameModel).all()

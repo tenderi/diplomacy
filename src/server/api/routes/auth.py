@@ -493,6 +493,33 @@ def require_bot_or_game_member(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not a player in this game.")
 
 
+def require_game_reader(
+    game_id: str,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(http_bearer),
+    x_bot_secret: Optional[str] = Header(None),
+) -> None:
+    """Dependency on every game *read* route: may this caller see ``game_id``? (EU-M3)
+
+    An open game is public. A restricted one (linked to a Telegram group, or
+    with a join password) is readable only with the bot secret -- the bot
+    decides which Telegram users see what -- or by a signed-in member
+    (``DatabaseService.game_read_access``). Anyone else gets the same 404 as
+    for a game that does not exist, so walking the sequential ids does not
+    even reveal which restricted games exist. An unknown game passes through
+    to the route's own 404.
+
+    A dependency, not a body check: on a ``@cached_response`` route the body
+    runs only on a cache miss, and the cached answer (the same for every
+    reader) must never reach a caller this refuses.
+    """
+    if is_bot_secret(x_bot_secret):
+        return
+    user = get_current_user_optional(credentials)
+    allowed = db_service.game_read_access(game_id, int(user.id) if user is not None else None)
+    if allowed is False:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Game not found")
+
+
 def _user_response(user: Any) -> Dict[str, Any]:
     return {
         "id": user.id,

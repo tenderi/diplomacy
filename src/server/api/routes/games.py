@@ -14,7 +14,7 @@ from datetime import datetime
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from .admin import require_admin
-from .auth import require_bot_or_game_member, require_bot_or_user, resolve_user_or_telegram, get_current_user_optional, http_bearer
+from .auth import require_bot_or_game_member, require_game_reader, require_bot_or_user, resolve_user_or_telegram, get_current_user_optional, http_bearer
 from .channels import link_or_409
 from .auth import _check_rate_limit, _hash_password, _record_attempt, _verify_password
 from .orders import _authorize_power
@@ -797,7 +797,7 @@ async def process_turn(
     }
 
 
-@router.get("/games/{game_id}/state")
+@router.get("/games/{game_id}/state", dependencies=[Depends(require_game_reader)])
 @cached_response(ttl=30, key_params=["game_id"])
 def get_game_state(game_id: str) -> Dict[str, Any]:
     """Current game state in the new GameState-native shape (see GameService.view)."""
@@ -806,7 +806,7 @@ def get_game_state(game_id: str) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail="Game not found")
     return view
 
-@router.get("/games/{game_id}/last_resolution")
+@router.get("/games/{game_id}/last_resolution", dependencies=[Depends(require_game_reader)])
 def get_last_resolution(game_id: str) -> Dict[str, Any]:
     """The most recently adjudicated turn's per-order outcomes.
 
@@ -825,7 +825,7 @@ def get_last_resolution(game_id: str) -> Dict[str, Any]:
     return view
 
 
-@router.get("/games/{game_id}/orders_status")
+@router.get("/games/{game_id}/orders_status", dependencies=[Depends(require_game_reader)])
 def get_orders_status(game_id: str) -> Dict[str, Any]:
     """Which powers have submitted orders for the current phase, and which are
     still outstanding. Powers of eliminated/no-unit players are never "missing"
@@ -879,7 +879,7 @@ def submit_draw_vote(
     return result
 
 
-@router.get("/games/{game_id}/draw_vote_status")
+@router.get("/games/{game_id}/draw_vote_status", dependencies=[Depends(require_game_reader)])
 def draw_vote_status(game_id: str) -> Dict[str, Any]:
     """Who's voted yes to draw this phase, how many are needed, and whether
     quorum is reached. Read-only, no auth required (same as other status-read
@@ -1018,7 +1018,7 @@ def list_games(x_bot_secret: Optional[str] = Header(None)) -> Dict[str, Any]:
         })
     return {"games": result}
 
-@router.get("/games/{game_id}/players")
+@router.get("/games/{game_id}/players", dependencies=[Depends(require_game_reader)])
 @cached_response(ttl=60, key_params=["game_id"])
 def get_players(game_id: str) -> List[Dict[str, Any]]:
     """A game's seats. An anonymous game says which are held, never by whom
@@ -1425,7 +1425,7 @@ def _deadline_text(iso_value: Optional[str], game_id: str) -> str:
     return api_shared.format_scheduled_deadline(datetime.fromisoformat(iso_value), api_shared.game_schedule(game_id))
 
 
-@router.get("/games/{game_id}/deadline")
+@router.get("/games/{game_id}/deadline", dependencies=[Depends(require_game_reader)])
 def get_deadline(game_id: str) -> Dict[str, Any]:
     """Get the current deadline for a game, and any pending majority-vote
     proposal to change it (see ``POST .../deadline/propose``)."""
@@ -1741,7 +1741,7 @@ def set_deadline(
         ),
     }
 
-@router.get("/games/{game_id}/history/{turn}")
+@router.get("/games/{game_id}/history/{turn}", dependencies=[Depends(require_game_reader)])
 def get_game_history(game_id: str, turn: str) -> Dict[str, Any]:
     """Everything known about one turn: the board it was played on, the orders
     submitted to get there, and what those orders did.
@@ -1793,7 +1793,7 @@ def _game_history(game_id: str, row: Any, turn: int) -> Dict[str, Any]:
     }
 
 
-@router.get("/games/{game_id}/resolutions")
+@router.get("/games/{game_id}/resolutions", dependencies=[Depends(require_game_reader)])
 def get_resolution_history(game_id: str) -> Dict[str, Any]:
     """Per-turn adjudication outcomes, ``{turn: resolution}`` -- the outcome half of
     ``GET /games/{id}/orders/history``.
@@ -1834,7 +1834,7 @@ def save_game_snapshot(game_id: str, _: None = Depends(require_bot_or_game_membe
     )
     return {"status": "ok", "snapshot_id": snapshot.id, "turn": turn}
 
-@router.get("/games/{game_id}/snapshots")
+@router.get("/games/{game_id}/snapshots", dependencies=[Depends(require_game_reader)])
 def get_game_snapshots(game_id: str) -> Dict[str, Any]:
     """Get all snapshots for a game"""
     game = db_service.get_game_by_game_id(game_id)
@@ -1921,7 +1921,7 @@ def _require_power(power: str) -> str:
     return name
 
 
-@router.get("/games/{game_id}/legal_orders/{power}")
+@router.get("/games/{game_id}/legal_orders/{power}", dependencies=[Depends(require_game_reader)])
 def get_legal_orders_for_power(game_id: str, power: str) -> Dict[str, Any]:
     """Phase-aware legal order strings for every unit ``power`` controls.
 

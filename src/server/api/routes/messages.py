@@ -10,7 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from typing import Dict, Any, Optional
 from datetime import datetime
 
-from .auth import resolve_user_or_telegram, get_current_user, http_bearer
+from .auth import resolve_user_or_telegram, get_current_user, http_bearer, require_game_reader
 from ..client_timestamp import normalize_client_timestamp, sent_at_suffix
 from ..shared import (
     db_service, game_service, scheduler_logger, logger, notify_players, notify_user,
@@ -258,7 +258,7 @@ def send_broadcast_message(
         
     return {"status": "ok", "message_id": msg.id, "timestamp": msg.timestamp.isoformat()}
 
-@router.get("/games/{game_id}/messages")
+@router.get("/games/{game_id}/messages", dependencies=[Depends(require_game_reader)])
 def get_game_messages(
     game_id: str,
     telegram_id: Optional[str] = None,

@@ -2644,6 +2644,21 @@ describe('GameView — turn status stays current (BQ3)', () => {
     expect(box.stateGets).toBe(before + 2)
   })
 
+  it('shows a private game the viewer is not in as one to join, not an error (EU-M3)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        url.endsWith('/api/games')
+          ? jsonResponse({ games: [{ id: 10, private: true, players: [] }] })
+          : jsonResponse({ detail: 'Game not found' }, 404)
+      )
+    )
+    const { container } = renderGame10()
+    expect(await within(container).findByText('🔒 Private game 10')).toBeInTheDocument()
+    expect(within(container).getByLabelText('Game password')).toBeInTheDocument()
+    expect(within(container).queryByText('Game not found')).toBeNull()
+  })
+
   it('stops polling a game that does not exist (DW2)', async () => {
     const urls: string[] = []
     vi.stubGlobal(

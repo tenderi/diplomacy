@@ -16,7 +16,7 @@
 
 ## Status
 
-- **Last updated:** 2026-12-25. EU-L1 (shared Telegram identities refused) and EU-L8 (health probes leak no exception text) are done. EU-M4 and EU-M1 are done (the `/link` limit is per Telegram user only; web sessions can be revoked: `users.token_version`, password reset and "Log out everywhere" end every session, and a refresh chain ends 30 days after login). Track ES (the bot play-through findings) is done.
+- **Last updated:** 2026-12-25. EU-M3 is done (a group or password game's reads answer only its members and the bot; anyone else gets 404). EU-L1 (shared Telegram identities refused) and EU-L8 (health probes leak no exception text) are done. EU-M4 and EU-M1 are done (the `/link` limit is per Telegram user only; web sessions can be revoked: `users.token_version`, password reset and "Log out everywhere" end every session, and a refresh chain ends 30 days after login). Track ES (the bot play-through findings) is done.
 - **Open tracks:** EU (the December 2026 security review — highest priority, EU-C1 and EU-H1 are done; EU-C1 takes effect once the maintainer reinstalls the host toolkit), ER (drop a temporary pip-audit ignore), F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
@@ -44,7 +44,7 @@ host toolkit or the compose file and need the maintainer's approval on the host.
       from the lead agent's PAT; add user data and secrets to the charter's hard limits.
 - [x] **EU-M4**: key the `/auth/telegram/link` limit on the Telegram user, not the bot's address.
 - [x] **EU-M1**: `users.token_version`, bumped on password reset and "log out everywhere".
-- [ ] **EU-M3**: decide and enforce the read visibility of group and private games.
+- [x] **EU-M3**: decide and enforce the read visibility of group and private games.
 - [ ] **EU-M2**: per-user game-creation quota and rate limit; sandbox rate limit;
       *(host)* a CPU limit on the API container.
 - [x] **EU-L1**: the bot refuses updates from Telegram's shared identities (anonymous admins, channel posts, 777000).
