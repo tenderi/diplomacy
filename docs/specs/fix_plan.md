@@ -16,7 +16,7 @@
 
 ## Status
 
-- **Last updated:** 2026-12-24. Track ES (the bot play-through findings: typed order entry, the game menu and commands, full province names) is done.
+- **Last updated:** 2026-12-25. EU-M4 done (the `/link` limit is per Telegram user only). Track ES (the bot play-through findings: typed order entry, the game menu and commands, full province names) is done.
 - **Open tracks:** EU (the December 2026 security review — highest priority, EU-C1 and EU-H1 are done; EU-C1 takes effect once the maintainer reinstalls the host toolkit), ER (drop a temporary pip-audit ignore), F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
@@ -42,7 +42,7 @@ host toolkit or the compose file and need the maintainer's approval on the host.
       and never printed.
 - [ ] **EU-H2** (maintainer): required review for trust-model paths; drop Workflows: write
       from the lead agent's PAT; add user data and secrets to the charter's hard limits.
-- [ ] **EU-M4**: key the `/auth/telegram/link` limit on the Telegram user, not the bot's address.
+- [x] **EU-M4**: key the `/auth/telegram/link` limit on the Telegram user, not the bot's address.
 - [ ] **EU-M1**: `users.token_version`, bumped on password reset and "log out everywhere".
 - [ ] **EU-M3**: decide and enforce the read visibility of group and private games.
 - [ ] **EU-M2**: per-user game-creation quota and rate limit; sandbox rate limit;

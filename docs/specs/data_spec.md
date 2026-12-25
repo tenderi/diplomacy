@@ -347,7 +347,9 @@ The player sends the code to the bot (`/link <code>`), and the bot redeems it wi
 `POST /auth/telegram/link {telegram_id, code}`, which takes **the bot secret only** (401
 otherwise, and the code stays unused): the body's `telegram_id` is trusted as the account
 that sent the code, which only the bot can vouch for. If that Telegram account already
-exists without a web login, it takes over the code's web login (`merged: true`).
+exists without a web login, it takes over the code's web login (`merged: true`). Attempts are
+rate limited per Telegram user (5 per 10 minutes, right or wrong), never per IP: every call comes
+from the bot, so one user's bad codes must not block anyone else.
 
 **The view carries no pending orders.** It is public (`GET /games/{id}/state` needs no
 login, and game ids are sequential), and orders are secret until the turn is processed.

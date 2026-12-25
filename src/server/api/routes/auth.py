@@ -749,19 +749,20 @@ def reset_password(req: ResetPasswordRequest) -> Dict[str, Any]:
     return {"message": "Password has been reset. You can now log in."}
 
 
-def _check_link_rate_limit(ip: str, telegram_id: str) -> None:
-    """Raise 429 if too many link attempts from this IP or telegram_id in the window."""
-    _check_rate_limit(f"link_ip:{ip}", _LINK_RATE_LIMIT_MAX, _LINK_RATE_LIMIT_WINDOW)
-    _check_rate_limit(f"link_tid:{telegram_id}", _LINK_RATE_LIMIT_MAX, _LINK_RATE_LIMIT_WINDOW)
-    # Record this attempt (both keys, regardless of outcome -- matches the
-    # original behavior of this endpoint's limiter).
-    _record_attempt(f"link_ip:{ip}")
-    _record_attempt(f"link_tid:{telegram_id}")
+def _check_link_rate_limit(telegram_id: str) -> None:
+    """Raise 429 if this Telegram user made too many link attempts in the window.
+
+    Keyed on the Telegram user alone: the endpoint is bot-only, so the client IP is
+    always the bot's and an IP bucket would be shared by every user.
+    """
+    key = f"link_tid:{telegram_id}"
+    _check_rate_limit(key, _LINK_RATE_LIMIT_MAX, _LINK_RATE_LIMIT_WINDOW)
+    _record_attempt(key)  # counted regardless of outcome
 
 
 @router.post("/telegram/link")
 def link_telegram(
-    req: LinkTelegramRequest, request: Request, _: None = Depends(require_bot_secret)
+    req: LinkTelegramRequest, _: None = Depends(require_bot_secret)
 ) -> Dict[str, Any]:
     """Link Telegram to an account using a code: the bot's ``/link <code>``. **Bot secret only.**
 
@@ -770,8 +771,7 @@ def link_telegram(
     user could mint a code for their own account and bind it to anyone's
     ``telegram_id`` (taking over a bot-only account through the merge below).
     """
-    client_ip = request.client.host if request.client else "unknown"
-    _check_link_rate_limit(client_ip, req.telegram_id)
+    _check_link_rate_limit(req.telegram_id)
     user_id = db_service.consume_link_code(req.code)
     if user_id is None:
         raise HTTPException(status_code=400, detail="Invalid or expired code")
