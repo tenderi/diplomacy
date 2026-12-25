@@ -32,7 +32,8 @@ def test_probes_check_the_database(client: TestClient, path: str) -> None:
     with patch.object(db_service, "execute_query", side_effect=OperationalError("SELECT 1", {}, Exception("db down"))):
         down = client.get(path)
     assert down.status_code == 500
-    assert "Health check failed" in down.json()["detail"] and "db down" in down.json()["detail"]
+    assert down.json() == {"status": "error"}
+    assert "db down" not in down.text
 
 
 def test_no_anonymous_environment_dump(client: TestClient) -> None:

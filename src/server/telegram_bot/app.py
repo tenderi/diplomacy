@@ -14,7 +14,7 @@ from telegram import BotCommand, BotCommandScopeAllGroupChats, Update, InlineKey
 from telegram.error import BadRequest, NetworkError, TelegramError, TimedOut
 from telegram.ext import (
     Application, ApplicationBuilder, ApplicationHandlerStop, CommandHandler, ContextTypes, CallbackQueryHandler,
-    MessageHandler, filters
+    MessageHandler, TypeHandler, filters
 )
 
 # Import directly from modules
@@ -208,10 +208,44 @@ async def group_command_guard(update: Update, context: ContextTypes.DEFAULT_TYPE
     raise ApplicationHandlerStop
 
 
+# Telegram's shared identities: every anonymous group admin arrives as
+# GroupAnonymousBot, every post sent as a channel as Channel_Bot, and service
+# messages (a channel post forwarded into its discussion group) as 777000.
+# Their ids are the same for everyone, so treating one as a player would give
+# all of those senders one account and its seats.
+SHARED_TELEGRAM_IDS = frozenset({1087968824, 136817688, 777000})
+SHARED_IDENTITY_TEXT = (
+    "I can't tell who you are while you post anonymously or as a channel. "
+    "Please post as yourself (turn off Remain anonymous) and try again."
+)
+
+
+async def shared_identity_guard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Runs first, for every update (handler group -2): an update from a shared
+    Telegram identity, or sent on behalf of a chat, is stopped before any handler
+    can register or authorize it. Only a command or a button press gets an
+    answer; ordinary group chatter is dropped without a reply."""
+    user = update.effective_user
+    message = update.message
+    sender_chat = message.sender_chat if message is not None else None
+    if not ((user is not None and user.id in SHARED_TELEGRAM_IDS) or sender_chat is not None):
+        return
+    query = update.callback_query
+    try:
+        if query is not None:
+            await query.answer(SHARED_IDENTITY_TEXT, show_alert=True)
+        elif message is not None and (message.text or "").startswith("/"):
+            await message.reply_text(SHARED_IDENTITY_TEXT)
+    except TelegramError as e:
+        logger.warning(f"Could not answer a shared Telegram identity: {e}")
+    raise ApplicationHandlerStop
+
+
 def register_handlers(app: Application) -> None:
     """Wire every handler into ``app``. The group guard reads the registered
     ``CommandHandler``s back from ``app.handlers`` to tell this bot's commands
     from everyone else's."""
+    app.add_handler(TypeHandler(Update, shared_identity_guard), group=-2)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("register", register))
     app.add_handler(CommandHandler("join", join))

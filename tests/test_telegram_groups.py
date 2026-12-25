@@ -936,3 +936,50 @@ class TestOlderChannelCommands:
             asyncio.run(channel_commands.channel_settings(update, context))
         post.assert_not_called()
         assert update.message.reply_text.call_args[0][0] == reply
+
+
+def _shared_update(text: str, user_id: int = 555) -> tuple[Mock, Mock]:
+    update, context = _message_update(text, user_id=user_id)
+    update.callback_query = None
+    update.message.sender_chat = None
+    return update, context
+
+
+class TestSharedIdentityGuard:
+    @pytest.mark.parametrize("user_id", [1087968824, 136817688, 777000])
+    def test_a_shared_identity_command_is_refused(self, user_id: int) -> None:
+        update, context = _shared_update("/newgame", user_id)
+        with pytest.raises(ApplicationHandlerStop):
+            asyncio.run(bot_app.shared_identity_guard(update, context))
+        assert update.message.reply_text.call_args[0][0] == bot_app.SHARED_IDENTITY_TEXT
+
+    def test_a_message_sent_as_a_chat_is_refused(self) -> None:
+        update, context = _shared_update("/newgame")
+        update.message.sender_chat = Mock(id=-100)
+        with pytest.raises(ApplicationHandlerStop):
+            asyncio.run(bot_app.shared_identity_guard(update, context))
+        update.message.reply_text.assert_awaited_once()
+
+    def test_ordinary_chatter_from_one_is_dropped_silently(self) -> None:
+        update, context = _shared_update("hello", 1087968824)
+        with pytest.raises(ApplicationHandlerStop):
+            asyncio.run(bot_app.shared_identity_guard(update, context))
+        update.message.reply_text.assert_not_called()
+
+    def test_a_button_press_is_answered_with_an_alert(self) -> None:
+        update, context = _shared_update("x", 1087968824)
+        update.message = None
+        update.callback_query = Mock(answer=AsyncMock())
+        with pytest.raises(ApplicationHandlerStop):
+            asyncio.run(bot_app.shared_identity_guard(update, context))
+        update.callback_query.answer.assert_awaited_once_with(bot_app.SHARED_IDENTITY_TEXT, show_alert=True)
+
+    def test_a_real_user_passes(self) -> None:
+        update, context = _shared_update("/newgame")
+        assert asyncio.run(bot_app.shared_identity_guard(update, context)) is None
+        update.message.reply_text.assert_not_called()
+
+    def test_the_guard_runs_before_every_other_handler(self) -> None:
+        handlers = BOT_APPLICATION.handlers
+        assert min(handlers) == -2
+        assert handlers[-2][0].callback is bot_app.shared_identity_guard

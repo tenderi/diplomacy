@@ -12,9 +12,9 @@ Route modules are organized by functionality:
 - auth: Register, login, JWT, link Telegram
 """
 import os
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from typing import Dict, Any
 import contextlib
 from contextlib import asynccontextmanager
@@ -256,21 +256,23 @@ def scheduler_status() -> Dict[str, Any]:
     return {"status": "ok", "scheduler": {"status": "running", "mode": "lifespan"}}
 
 @app.get("/healthz")
-def healthz() -> Dict[str, str]:
+def healthz() -> Any:
     """Kubernetes-style liveness probe."""
     try:
         db_service.execute_query('SELECT 1')
         return {"status": "ok"}
-    except SQLAlchemyError as e:
-        raise HTTPException(status_code=500, detail=f"Health check failed: {e}") from e
+    except SQLAlchemyError:
+        logger.exception("Health check failed")  # the driver message names hosts and the db user: keep it out of the public body
+        return JSONResponse(status_code=500, content={"status": "error"})
 
 @app.get("/health")
-def health_check() -> Dict[str, str]:
+def health_check() -> Any:
     try:
         db_service.execute_query('SELECT 1')
         return {"status": "ok"}
-    except SQLAlchemyError as e:
-        raise HTTPException(status_code=500, detail=f"Health check failed: {e}") from e
+    except SQLAlchemyError:
+        logger.exception("Health check failed")  # the driver message names hosts and the db user: keep it out of the public body
+        return JSONResponse(status_code=500, content={"status": "error"})
 
 @app.get("/version")
 def version() -> Dict[str, str]:
