@@ -99,7 +99,7 @@ class TestWaitFlag:
     def test_an_admin_marking_a_seat_inactive_lowers_its_flag(self, client):
         game_id, seats = _full_table(client)
         assert client.post(f"/games/{game_id}/wait", json=_as(seats["ENGLAND"], power="ENGLAND", waiting=True)).status_code == 200
-        r = client.post(f"/games/{game_id}/players/ENGLAND/mark_inactive", json={"admin_token": ADMIN_TOKEN})
+        r = client.post(f"/games/{game_id}/players/ENGLAND/mark_inactive", headers={"X-Admin-Token": ADMIN_TOKEN})
         assert r.status_code == 200, r.text
         assert client.get(f"/games/{game_id}/orders_status").json()["waiting"] == []
 

@@ -27,7 +27,9 @@ With a `DOMAIN`, only Caddy (ports 80/443) is reachable from the internet:
 loopback. The API is published on loopback only (for `upgrade.sh` and debugging); the
 bot and nginx reach the API by its compose service name. DAIDE is published on
 `${DAIDE_BIND:-127.0.0.1}:8432` -- loopback unless you set `DAIDE_BIND` in `.env`
-(`ensure_env.sh` never does). Postgres is not published at all.
+(`ensure_env.sh` never does). Leave it on loopback unless the firewall limits who may reach
+the port: a DAIDE passcode is only 13 bits, and the listener's lockout and global connection
+cap slow guessing but do not stop it. Postgres is not published at all.
 Without a `DOMAIN`, Caddy does not run and nginx serves plain HTTP on
 `${WEB_BIND:-0.0.0.0}`, i.e. publicly unless you set `WEB_BIND`.
 

@@ -270,9 +270,18 @@ passcode is drawn with `secrets` from 1..8191 (the positive DAIDE integer range)
 reconnecting client sends `IAM (power) (passcode)`, gets `YES (IAM ...)`, and asks for what
 it needs; an `IAM` that fails (a wrong passcode, a power still held by a live connection,
 an unknown power, no game yet) gets `REJ (IAM ...)` and the connection is closed. A wrong
-passcode also locks that power for `IAM_LOCKOUT_SECONDS` (5 s): every `IAM` for it is
-refused until then, the right passcode included, so guessing runs at one try per 5 s and
-a sweep of the 8191 values takes over 11 hours. The price is that someone sending wrong
+passcode also locks that power: every `IAM` for it is refused until the lockout ends, the
+right passcode included (otherwise guessing during a lockout would leak the code). The
+lockout is `IAM_LOCKOUT_SECONDS` (5 s) after the first wrong passcode and doubles with each
+consecutive one (10 s, 20 s, 40 s) up to `IAM_LOCKOUT_MAX_SECONDS` (60 s); a right `IAM`
+resets it, and an attempt during the lockout neither extends it nor counts. The cap is a
+tradeoff: a longer one would let a griefer keep a power locked out for good with one wrong
+`IAM` per window, while at 60 s an owner waits at most a minute and sweeping the 8191 values
+still averages about 4096 minutes (about three days). The listener also holds at most
+`MAX_CONNECTIONS` (64) connections open in all and closes the rest at once; that is a
+resource bound, not protection from one client, since behind Docker's published port every
+client has the same peer address. The passcode is still only 13 bits: `DAIDE_BIND` must
+stay loopback unless the host also limits who may reach the port. The price is that someone sending wrong
 guesses can keep the rightful owner from reconnecting while they keep at it; a client `HLO` re-sends its
 `HLO` at any time. `HLO` comes only after `YES (MAP ...)` (or a client `HLO`), never straight after `NME`. `OBS` gets `REJ`:
 observers are out of scope. Every other command before a power is held gets `REJ`.

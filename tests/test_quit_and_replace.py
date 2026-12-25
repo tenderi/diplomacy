@@ -204,9 +204,9 @@ class TestFillingAVacatedSeat:
     def test_an_admin_marks_a_seat_inactive_once(self, client):
         game_id, _a = _game_with_france(client)
         path = f"/games/{game_id}/players/FRANCE/mark_inactive"
-        assert client.post(path, json={"admin_token": ADMIN_TOKEN}).json()["status"] == "ok"
-        assert client.post(path, json={"admin_token": ADMIN_TOKEN}).json() == {"status": "already_inactive"}
-        assert client.post(f"/games/{game_id}/players/ITALY/mark_inactive", json={"admin_token": ADMIN_TOKEN}).status_code == 404
+        assert client.post(path, headers={"X-Admin-Token": ADMIN_TOKEN}).json()["status"] == "ok"
+        assert client.post(path, headers={"X-Admin-Token": ADMIN_TOKEN}).json() == {"status": "already_inactive"}
+        assert client.post(f"/games/{game_id}/players/ITALY/mark_inactive", headers={"X-Admin-Token": ADMIN_TOKEN}).status_code == 404
 
 
 class TestJoinAndQuitRefusals:
@@ -282,7 +282,7 @@ class TestVacantSeatBlocksDraw:
         game_id, a, b = self._table(client)
         assert client.post(f"/games/{game_id}/concede", json=_as(b, power="GERMANY")).status_code == 200
         with patch("server.api.routes.games.notify_players") as notify:
-            r = client.post(f"/games/{game_id}/players/GERMANY/mark_inactive", json={"admin_token": ADMIN_TOKEN})
+            r = client.post(f"/games/{game_id}/players/GERMANY/mark_inactive", headers={"X-Admin-Token": ADMIN_TOKEN})
         assert r.status_code == 200, r.text
         assert notify.call_args[0][1] == "GERMANY (eliminated) has been marked inactive by admin."
 

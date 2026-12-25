@@ -20,7 +20,7 @@ Two authentication modes coexist and resolve to the same user:
 `require_bot_or_user` (a dependency admitting either kind of caller; a Bearer token
 counts only while its user exists and is active, as everywhere else) and
 `require_bot_secret` (the bot only). Every endpoint that acts for a power checks that the
-caller holds it and answers **403** otherwise. Admin routes take `X-Admin-Token`. Every
+caller holds it and answers **403** otherwise. Admin routes take `X-Admin-Token` (the header only, never a body; every use is logged at WARNING by `diplomacy.server.admin_audit`, the token never). Every
 secret comparison is constant-time.
 
 ## Endpoints by area
@@ -46,7 +46,7 @@ match queue; the server creates a game when seven players are waiting.
 
 - **Lifecycle:** `POST /games/create`, `GET /games`, `GET /games/{id}/state` (the
   GameState-native view — see [`data_spec.md`](../../docs/specs/data_spec.md)), `players`,
-  `join`, `quit`, `replace`, `players/{power}/mark_inactive` (admin).
+  `join`, `quit`, `replace`, `players/{power}/mark_inactive` (admin, `X-Admin-Token`).
 - **Settings:** `join_password` (private games), `dummies` (civil-disorder seats),
   `auto_process` (process as soon as every order is in), `wait` (a player's "wait for me").
 - **Turns:** `POST /process_turn` — the game's creator, the bot or an admin;
