@@ -162,6 +162,39 @@ def group_read_game(chat_id: Any, typed_game_id: Optional[str] = None) -> str:
     return game_id
 
 
+def not_visible_text(game_id: str) -> str:
+    """The reply for a game id a private chat may not read: the same whether
+    the game is missing or private, as the API's 404 is."""
+    return f"Game {game_id} not found, or it is private: only its players can see it."
+
+
+def private_read_game(user_id: str, typed_game_id: str) -> str:
+    """The game a read command typed in a private chat with an explicit id
+    (``/map <id>``, ``/replay <id> <turn>``) may show: one of the caller's own
+    games, or an *open* one. The bot reads with its secret, which the API
+    trusts with every game, so the bot must keep a group or password game
+    (EU-M3) to its players, as the web does: ``GET /games/{id}/state`` says
+    ``private``, ``GET /games/{id}/channel/group`` whether a group owns it.
+
+    Returns the canonical id (``"01"`` is game ``"1"``). Raises
+    ``GameContextError`` with a ready reply, the same for a missing game as
+    for a private one, and ``requests.RequestException`` when the API can't
+    answer.
+    """
+    game_id = str(int(typed_game_id))
+    if any(str(g["game_id"]) == game_id for g in fetch_user_games(user_id)):
+        return game_id
+    try:
+        state = api_get(f"/games/{game_id}/state") or {}
+    except requests.HTTPError as e:
+        if e.response is not None and e.response.status_code == 404:
+            raise GameContextError(not_visible_text(game_id)) from e
+        raise
+    if state.get("private") or (api_get(f"/games/{game_id}/channel/group") or {}).get("linked"):
+        raise GameContextError(not_visible_text(game_id))
+    return game_id
+
+
 _GAME_ID_RE = re.compile(r"[0-9]{1,18}")
 _TURN_RE = re.compile(r"[0-9]{1,6}|[SFWsfw][0-9]{4}[MRAmra]")
 

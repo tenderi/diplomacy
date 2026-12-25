@@ -117,7 +117,7 @@ async def test_a_draw_completed_over_daide_is_announced_and_seen_by_the_api() ->
     api_shared.db_service.link_game_to_channel(game_id, GROUP, any_displacer=True)
     # Cache the board while the game is still active: the DAIDE path must
     # invalidate it, as the HTTP route does, or the API keeps serving ACTIVE.
-    assert client.get(f"/games/{game_id}/state").json()["status"] == "ACTIVE"
+    assert client.get(f"/games/{game_id}/state", headers={"X-Bot-Secret": api_shared.BOT_SECRET}).json()["status"] == "ACTIVE"
     session, writer = _daide_seat(game_id, "TURKEY")
 
     with OutboxProbe() as probe:
@@ -139,7 +139,7 @@ async def test_a_draw_completed_over_daide_is_announced_and_seen_by_the_api() ->
     assert [(r["telegram_id"], r["message"]) for r in probe.rows() if r["kind"] == "channel_text"] == [
         (GROUP, f"🤝 Draw - Game {game_id}\n{drawn}")
     ]
-    assert client.get(f"/games/{game_id}/state").json()["status"] == "COMPLETED"
+    assert client.get(f"/games/{game_id}/state", headers={"X-Bot-Secret": api_shared.BOT_SECRET}).json()["status"] == "COMPLETED"
 
 
 async def test_a_draw_completed_over_daide_sends_drw_once_with_the_listener_live(

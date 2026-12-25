@@ -19,12 +19,13 @@ adjudicating and rendering cost CPU, so they are not open to anonymous traffic.
 """
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import Response
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
 
 from ..shared import game_service
-from .auth import require_bot_or_user
+from .auth import http_bearer, require_bot_or_user, require_game_reader
 from engine.types import GameState, GameStatus
 from rendering.map import Map
 from rendering.order_overlay import orders_by_power_to_viz, resolution_dict_to_viz, standoff_provinces
@@ -72,10 +73,17 @@ def _orders(req: SandboxOrdersRequest) -> Dict[str, List[str]]:
 
 
 @router.post("/sandbox/start")
-def start_sandbox(req: SandboxStartRequest) -> Dict[str, Any]:
-    """The board a sandbox begins from: ``game_id``'s current position (any game's
-    board is public, as ``GET /games/{id}/state`` is), or the opening one."""
+def start_sandbox(
+    req: SandboxStartRequest,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(http_bearer),
+    x_bot_secret: Optional[str] = Header(None),
+) -> Dict[str, Any]:
+    """The board a sandbox begins from: ``game_id``'s current position, or the
+    opening one. A game's board is readable here exactly when
+    ``GET /games/{id}/state`` would answer the caller (``require_game_reader``):
+    a restricted game's only by its members (EU-M3)."""
     if req.game_id:
+        require_game_reader(req.game_id, credentials, x_bot_secret)
         state_json = game_service.state_json(req.game_id)
         if state_json is None:
             raise HTTPException(status_code=404, detail="Game not found")

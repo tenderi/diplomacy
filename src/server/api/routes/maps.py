@@ -18,7 +18,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.exc import SQLAlchemyError
 
 from ..shared import db_service, game_service, is_bot_secret, resolve_turn
-from .auth import get_current_user_optional, http_bearer, require_bot_or_game_member, require_bot_secret
+from .auth import get_current_user_optional, http_bearer, require_bot_or_game_member, require_bot_secret, require_game_reader
 from rendering.board import MapVariant
 from rendering.map import Map
 from rendering.order_overlay import orders_by_power_to_viz, resolution_dict_to_viz, standoff_provinces
@@ -141,7 +141,7 @@ def get_map_preview_png(map_name: str) -> Response:
     return Response(content=img_bytes, media_type="image/png")
 
 
-@router.get("/games/{game_id}/map", response_class=Response)
+@router.get("/games/{game_id}/map", response_class=Response, dependencies=[Depends(require_game_reader)])
 def get_game_map_png(game_id: str, variant: MapVariant = "default") -> Response:
     """Return the current game state as a PNG map. ``variant=phone`` swaps the province
     labels for the larger set that stays legible at phone width (``rendering.phone_labels``)."""
@@ -191,7 +191,7 @@ def _own_pending_orders(
     return {power: pending} if pending else {}
 
 
-@router.get("/games/{game_id}/map/orders", response_class=Response)
+@router.get("/games/{game_id}/map/orders", response_class=Response, dependencies=[Depends(require_game_reader)])
 def get_game_orders_map_png(
     game_id: str,
     telegram_id: Optional[str] = None,
@@ -260,7 +260,7 @@ def _render_turn(board: Dict[str, Any], resolution: Dict[str, Any], turn: int, v
     )
 
 
-@router.get("/games/{game_id}/map/resolution", response_class=Response)
+@router.get("/games/{game_id}/map/resolution", response_class=Response, dependencies=[Depends(require_game_reader)])
 def get_game_resolution_map_png(game_id: str, variant: MapVariant = "default") -> Response:
     """Stream the picture of the last processed turn: its orders, each drawn with its
     outcome, on the board they were given on -- the same picture as
@@ -292,7 +292,7 @@ def get_game_resolution_map_png(game_id: str, variant: MapVariant = "default") -
     return Response(content=img_bytes, media_type="image/png")
 
 
-@router.get("/games/{game_id}/map/history/{turn}", response_class=Response)
+@router.get("/games/{game_id}/map/history/{turn}", response_class=Response, dependencies=[Depends(require_game_reader)])
 def get_game_map_history_png(game_id: str, turn: str) -> Response:
     """Return the rendered PNG for a historical turn (``_turn_board``).
 
@@ -318,7 +318,7 @@ def get_game_map_history_png(game_id: str, turn: str) -> Response:
     return Response(content=img_bytes, media_type="image/png", headers={"X-Phase-Code": str(hist_view["phase"])})
 
 
-@router.get("/games/{game_id}/map/turn/{turn}/orders", response_class=Response)
+@router.get("/games/{game_id}/map/turn/{turn}/orders", response_class=Response, dependencies=[Depends(require_game_reader)])
 def get_turn_orders_map_png(game_id: str, turn: str) -> Response:
     """The orders of processed turn ``turn`` on the board they were given on, each
     arrow coloured by what it did, with standoffs marked.

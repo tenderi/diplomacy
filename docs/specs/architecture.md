@@ -172,6 +172,47 @@ that started the chain; refreshing carries it forward and is refused 30 days aft
 token without `auth_time` starts its clock at that refresh. The bot does not use JWTs: it
 authenticates with `X-Bot-Secret` and acts for a `telegram_id`.
 
+## Who may read a game
+
+An **open** game is public: every read of it needs no login. A **restricted** game, one
+linked to a Telegram group (`games.channel_id`) or with a join password, answers its
+reads only to:
+
+- the bot secret. The bot decides who in Telegram sees what: in a group only the group's
+  own game (`group_read_game`), and in private a player's own games
+  (`resolve_game_and_power`). A read command that takes any game id in private (`/map
+  <id>`, `/replay <id> <turn>`) goes through `game_context.private_read_game`, which
+  allows the caller's own games and open ones and answers a group or password game
+  exactly like a missing one;
+- a signed-in **member**: the user holding one of its seats now, and its creator. An
+  eliminated or conceded power keeps its seat, so its player still reads the game; a
+  player who quit or was replaced no longer holds a seat and loses access. Past seat
+  holders are not recorded, so "ever held a seat" is not checked.
+
+Anyone else gets `404 Game not found`, the same answer as for a game that does not exist,
+so walking the sequential ids does not even reveal which restricted games exist. A game
+id in a path may reach a game two ways (the `game_id` string, or the numeric `games.id`
+that `GameRepo` falls back to, so `01`, `+1` and ` 1` are game 1), and the check must
+admit the caller to every game either lookup finds (`DatabaseService.game_read_access`).
+The web fetches every map image with its Bearer token into a blob URL, never a bare
+`<img src>`, which would carry no credentials.
+
+One dependency enforces it, `routes/auth.py` `require_game_reader`, on every `GET
+/games/{game_id}/...` route (`state`, `players`, `messages`, `orders`, `orders/history`,
+`orders/{power}`, `last_resolution`, `orders_status`, `draw_vote_status`, `deadline`,
+`history/{turn}`, `resolutions`, `snapshots`, `legal_orders/{power}` and every `map*`
+image), and on `POST /sandbox/start` with a `game_id`. It runs as a dependency, before the
+response cache: the cached `/state` and `/players` answers are the same for every reader,
+and a refused caller never reaches them. The `channel*` reads are stricter (players or the
+bot), and `GET /games/{id}/export` is admin-only. A finished restricted game stays
+restricted. `tests/test_game_read_visibility.py` runs every game read route against every
+kind of caller and game, and fails when a new game read route is not in it.
+
+`GET /games` leaves group games out (except for the bot) but lists password games, so a
+web user can find one and join it with the password: the web's game page, refused a
+game's state, shows a listed password game as "Private game" with its open powers and a
+password field, and anything else as "Game not found".
+
 ## Rendering
 
 `src/rendering/` renders PNGs from a `GameState`-derived unit/ownership view (not from

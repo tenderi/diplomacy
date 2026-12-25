@@ -353,8 +353,10 @@ exists without a web login, it takes over the code's web login (`merged: true`).
 rate limited per Telegram user (5 per 10 minutes, right or wrong), never per IP: every call comes
 from the bot, so one user's bad codes must not block anyone else.
 
-**The view carries no pending orders.** It is public (`GET /games/{id}/state` needs no
-login, and game ids are sequential), and orders are secret until the turn is processed.
+**The view carries no pending orders.** An open game's view is public (`GET
+/games/{id}/state` needs no login, and game ids are sequential; a group or password game's
+reads answer only its members and the bot, architecture.md §Who may read a game), and
+orders are secret until the turn is processed.
 A player reads their own from `GET /games/{id}/orders/{power}` (or `GET
 /games/{id}/orders`), which answer only the user holding that power; server code reads
 them from `GameService.pending_orders_view` (every power, for trusted callers only).
@@ -433,7 +435,8 @@ stored: reads derive them.
 stored turn with the stored `phase` and its results decorated exactly as `/last_resolution`'s
 (`GameService.resolution_history_view`: `power`, `order_str`, `reason`, `bounced_off`,
 `bounced_with`, `beaten_by`). Like
-`/last_resolution` it needs no auth and hides nothing: adjudicated outcomes are public. The
+`/last_resolution` it needs no auth in an open game and hides nothing: adjudicated outcomes
+are public to whoever may read the game. The
 web's "Previous turns" selector reads it (the newest turn is the "last turn" section above it).
 
 `GET /games/{id}/last_resolution` (added so a client can re-fetch this after a page

@@ -9,7 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
 from typing import Any, Dict, List, Optional
 
-from .auth import get_current_user_optional, resolve_user_or_telegram, http_bearer
+from .auth import get_current_user_optional, resolve_user_or_telegram, http_bearer, require_game_reader
 from ..client_timestamp import FUTURE_TOLERANCE, normalize_client_timestamp
 from .. import shared as api_shared
 from ...response_cache import invalidate_cache
@@ -243,7 +243,7 @@ def get_order_notes(
     return {"power": player.power_name, **notes}
 
 
-@router.get("/games/{game_id}/orders")
+@router.get("/games/{game_id}/orders", dependencies=[Depends(require_game_reader)])
 def get_orders(
     game_id: str,
     telegram_id: Optional[str] = None,
@@ -274,7 +274,7 @@ def get_orders(
     ]
 
 
-@router.get("/games/{game_id}/orders/history")
+@router.get("/games/{game_id}/orders/history", dependencies=[Depends(require_game_reader)])
 def get_order_history(game_id: str) -> Dict[str, Any]:
     """Per-turn history of submitted orders, ``{turn: {power: [order_str]}}``, and
     ``phases``, ``{turn: phase_code}`` -- the phase each of those turns was (the
@@ -298,7 +298,7 @@ def get_order_history(game_id: str) -> Dict[str, Any]:
     }
 
 
-@router.get("/games/{game_id}/orders/{power}")
+@router.get("/games/{game_id}/orders/{power}", dependencies=[Depends(require_game_reader)])
 def get_orders_for_power(
     game_id: str,
     power: str,

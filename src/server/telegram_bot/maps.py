@@ -16,7 +16,9 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from .api_client import api_get_bytes
-from .game_context import GameContextError, group_read_game, in_group, is_game_id, is_turn, resolve_game_and_power
+from .game_context import (
+    GameContextError, group_read_game, in_group, is_game_id, is_turn, private_read_game, resolve_game_and_power,
+)
 
 logger = logging.getLogger("diplomacy.telegram_bot.maps")
 
@@ -112,7 +114,16 @@ async def map_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     if not is_game_id(args[0]):
         await update.message.reply_text("Usage: /map <game_id> -- the game id is a number.")
         return
-    await send_game_map(update, context, args[0])
+    try:
+        # Another game than the caller's own: only an open one (EU-M3).
+        game_id = private_read_game(str(user.id), args[0])
+    except GameContextError as e:
+        await update.message.reply_text(e.message)
+        return
+    except requests.RequestException as e:
+        await update.message.reply_text(f"Could not find game {args[0]}: {e}")
+        return
+    await send_game_map(update, context, game_id)
 
 
 async def replay(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -135,6 +146,19 @@ async def replay(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.message.reply_text(
             "Usage: /replay <game_id> <turn> -- a game number, and a turn number (3) or phase (S1901M)."
         )
+        return
+    try:
+        # In a group only the group's game; in private the caller's own games
+        # or an open one -- never a group or password game they are not in (EU-M3).
+        if in_group(update.effective_chat):
+            game_id = group_read_game(update.effective_chat.id, game_id)
+        else:
+            game_id = private_read_game(str(user.id), game_id)
+    except GameContextError as e:
+        await update.message.reply_text(e.message)
+        return
+    except requests.RequestException as e:
+        await update.message.reply_text(f"Could not find game {game_id}: {e}")
         return
     try:
         headers: dict[str, str] = {}

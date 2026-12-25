@@ -37,7 +37,7 @@ def _create(client: TestClient, tg: str, **settings: object) -> dict:
 
 
 def _seats(client: TestClient, game_id: str) -> dict[str, bool]:
-    return {p["power"]: p["seated"] for p in client.get(f"/games/{game_id}/players").json() if p["seated"]}
+    return {p["power"]: p["seated"] for p in client.get(f"/games/{game_id}/players", headers=_BOT).json() if p["seated"]}
 
 
 class TestTheBot:

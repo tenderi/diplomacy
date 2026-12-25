@@ -35,8 +35,8 @@ def _private_game(client: TestClient) -> tuple[str, dict]:
 
 
 def test_private_is_visible_and_the_hash_never_is(client: TestClient) -> None:
-    game_id, _creator = _private_game(client)
-    state = client.get(f"/games/{game_id}/state")
+    game_id, creator = _private_game(client)
+    state = client.get(f"/games/{game_id}/state", headers=creator)
     listing = client.get("/games")
     export = client.get(f"/games/{game_id}/export", headers=ADMIN)
     assert state.json()["private"] is True
