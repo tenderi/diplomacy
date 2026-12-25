@@ -17,9 +17,9 @@
 #   ssh <host> toolkit                    which commit the host toolkit came from
 #
 # <service>: diplomacy_api diplomacy_bot diplomacy_web diplomacy_docs postgres caddy.
-# The diplomacy_agent role (agent_db_role.sql) can read every table except the
-# columns holding emails, password hashes, reset tokens and link codes, private
-# message text, and bot notification payloads.
+# The diplomacy_agent role (agent_db_role.sql) reads only an allow-list of
+# columns: no emails, password hashes, tokens, Telegram ids, message text or
+# senders, notification bodies; a new table or column is unreadable until listed.
 #
 set -euo pipefail
 
@@ -46,7 +46,7 @@ MAX_SQL_BYTES=65536
 MAX_OUTPUT_BYTES=2000000
 
 usage() {
-    sed -n '/^#   ssh <host> status/,/^# columns holding/p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '/^#   ssh <host> status/,/^# senders, notification/p' "$0" | sed 's/^# \{0,1\}//'
 }
 deny() {
     echo "agent_shell: $*" >&2
@@ -110,6 +110,18 @@ case "$cmd" in
         # (With -c psql sends the string to the server as SQL anyway; this is the
         # second lock.)
         case "$query" in *\\*) deny "backslashes are not allowed (no psql meta-commands)" ;; esac
+        # The role's statement_timeout (30s) and read-only default are session
+        # settings: refuse every way a batch could change one. SET/RESET and
+        # set_config() directly; DO and CREATE (a function's body or SET clause)
+        # dynamically; U& escapes, which spell an identifier without its letters.
+        # Whole words, any case, so `offset` or `created_at` still pass. Residual
+        # risk: a built-in that runs a query string (query_to_xml) is STABLE, and
+        # Postgres refuses SET inside one.
+        lowered="${query,,}"
+        if [[ "$lowered" =~ (^|[^a-z0-9_])(set|reset|set_config|do|create)([^a-z0-9_]|$) ]] \
+            || [[ "$lowered" == *"u&"* ]]; then
+            deny "SET, RESET, set_config, DO, CREATE and U& are not allowed (the timeout stays)"
+        fi
         docker compose exec -T --user postgres postgres \
             psql -X -q -v ON_ERROR_STOP=1 -P pager=off "${fmt[@]}" \
             -U diplomacy_agent -d diplomacy_db -c "$query" 2>&1 | head -c "$MAX_OUTPUT_BYTES"

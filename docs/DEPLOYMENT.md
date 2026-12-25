@@ -308,7 +308,9 @@ or full, or a tag). Nothing is built on the VPS. The workflow has three jobs:
       also empties the BuildKit build cache (`docker builder prune -af`),
       printing its size;
    5. waits for `http://127.0.0.1:8000/healthz`, re-applies the lead agent's
-      read-only database role (`host/agent_db_role.sql`), and checks
+      read-only database role (`host/agent_db_role.sql`: revokes everything, then
+      grants its column allow-list, so a new table or column stays unreadable
+      until it is listed), and checks
       `http://127.0.0.1/api/healthz` (nginx → API), and **fails the workflow** if
       either does not answer.
 
@@ -363,7 +365,9 @@ images go to your own GHCR namespace only if you change `ghcr.io/tenderi/` in
 
 The lead agent (`.github/workflows/lead-agent.yml`) has its own key, never the
 deploy key; its forced command is `agent_shell.sh` (status, health, logs, journal, a
-read-only `sql`, backup status):
+read-only `sql`, backup status). Its `sql` refuses a batch containing `SET`, `RESET`,
+`set_config`, `DO`, `CREATE` or `U&`, so the role's 30 s `statement_timeout` cannot be
+lifted:
 
 ```bash
 ssh-keygen -t ed25519 -f agent_key -N "" -C "diplomacy-lead-agent"   # this exact comment

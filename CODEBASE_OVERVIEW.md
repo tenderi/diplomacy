@@ -293,7 +293,7 @@ and the nginx template are under `docker/`; host scripts are `install.sh` (first
 root only from the *host toolkit* (`/usr/local/lib/diplomacy`, installed by the maintainer
 with `install.sh --toolkit`), alongside `host/`: `deploy_hook.sh` and `agent_shell.sh`, the
 forced commands of the deploy key and the lead agent's key, and `agent_db_role.sql`, the
-agent's read-only database role. Full walkthrough:
+agent's read-only database role (a column allow-list). Full walkthrough:
 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) (Hardening, Approving a host change).
 
 `.github/workflows/deploy.yml` deploys after a green Test Suite on `main`: it builds the

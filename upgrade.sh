@@ -178,8 +178,8 @@ for _ in $(seq 1 45); do
 done
 if [ "$api_ok" = 1 ]; then
     echo "    API healthy."
-    # After the API's migrations: the lead agent's read-only role, re-granted so
-    # new tables and columns are covered (host/agent_db_role.sql).
+    # After the API's migrations: the lead agent's read-only role, re-granted from
+    # its column allow-list (host/agent_db_role.sql; unlisted columns stay hidden).
     role_sql="$HERE/agent_db_role.sql"
     [ -f "$role_sql" ] || role_sql="$HERE/host/agent_db_role.sql"
     if [ -f "$role_sql" ]; then
