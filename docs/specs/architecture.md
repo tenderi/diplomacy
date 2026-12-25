@@ -504,6 +504,7 @@ There are three delivery surfaces, and they are not interchangeable:
   "taken" (anonymous), "open" or "civil disorder" (a private `/players` adds a line on
   `/nickname <name>` when the caller's own seat has no nickname); a bare
   `/unlinkgroup` detaches it. Every other game command is private (the group guard).
+  The bot refuses every update from a shared Telegram identity (anonymous group admins `1087968824`, posts sent as a channel `136817688`, service messages `777000`) or sent on behalf of a chat (`sender_chat`), before any handler registers or authorizes it (`shared_identity_guard`, handler group -2). A command or button press gets "post as yourself"; other chatter is dropped silently. `/health` and `/healthz` answer a database failure with 500 and `{"status": "error"}`; the exception goes to the log only.
 - **Web client** — pull-only. The SPA polls `GET /games/{id}/state`; nothing is pushed. Any row
   below is therefore "visible on next poll" for the browser, and that is not a gap to close
   with websockets unless someone decides it is.
