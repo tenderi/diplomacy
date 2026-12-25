@@ -330,6 +330,25 @@ def test_telegram_link_invalid_code(client):
     assert resp.status_code == 400
 
 
+def test_link_rate_limit_is_per_telegram_user(client):
+    """One user's wrong codes must not block another user's link (every call comes from the bot)."""
+    _skip_if_no_db()
+    token = client.post("/auth/register", json={
+        "email": _unique_email("linkrl"), "password": "pass12345",
+    }).json()["access_token"]
+    code = client.post("/auth/me/link_code", headers={"Authorization": f"Bearer {token}"}).json()["code"]
+    a, b = f"tg_a_{int(time.time() * 1000)}", f"tg_b_{int(time.time() * 1000)}"
+    for _ in range(5):
+        r = client.post("/auth/telegram/link", json={"telegram_id": a, "code": "000000"}, headers=_BOT)
+        assert r.status_code == 400
+    # A is now limited ...
+    r = client.post("/auth/telegram/link", json={"telegram_id": a, "code": code}, headers=_BOT)
+    assert r.status_code == 429
+    # ... but B links with the correct code.
+    r = client.post("/auth/telegram/link", json={"telegram_id": b, "code": code}, headers=_BOT)
+    assert r.status_code == 200
+
+
 def test_refresh_token(client):
     """POST /auth/refresh with refresh_token returns new tokens."""
     _skip_if_no_db()

@@ -47,8 +47,7 @@ def _register(client: TestClient, tag: str) -> tuple[dict, str]:
 
     The telegram_id is set through ``DatabaseService.set_user_telegram_id`` rather
     than the real ``POST /auth/telegram/link`` flow, which needs a one-time link
-    code *and* is per-IP rate limited (`_check_link_rate_limit`) — seven users in
-    one test would trip the limiter. What is under test here is the notification
+    code *and* is rate limited (`_check_link_rate_limit`). What is under test here is the notification
     fan-out, not the linking handshake, so the fixture takes the direct route.
     """
     stamp = f"{int(time.time() * 1000000)}_{tag}_{next(_telegram_seq)}"
