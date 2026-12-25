@@ -23,6 +23,7 @@ from persistence.database_service import DatabaseService, DeadlineProposalChange
 from persistence.game_repo import DeadlineChangedError, GameRepo, StaleGameError
 from sqlalchemy.exc import SQLAlchemyError
 from ..server import Server
+from .error_log import audit_logger as _admin_audit_logger, current_request
 from ..nickname import sender_label
 from ..game_service import GameOverError, GameService
 from .. import deadline_schedule
@@ -127,8 +128,20 @@ def _matches(supplied: Optional[str], expected: str) -> bool:
 
 
 def is_admin_token(supplied: Optional[str]) -> bool:
-    """Is ``supplied`` the admin token? Every admin check goes through here."""
-    return _matches(supplied, ADMIN_TOKEN)
+    """Is ``supplied`` the admin token? Every admin check goes through here, and
+    every use is audited at WARNING: a proven token marks the request (the
+    middleware logs the route and status once it is answered); a wrong one is
+    logged now. A request with no token is not logged (dual-auth routes call
+    this for callers who never meant to be admin). The token is never logged."""
+    ok = _matches(supplied, ADMIN_TOKEN)
+    info = current_request.get()
+    where = info["where"] if info else "(no request)"
+    if ok:
+        if info is not None:
+            info["admin"] = True
+    elif supplied:
+        _admin_audit_logger.warning("ADMIN TOKEN REJECTED on %s", where)
+    return ok
 
 
 def is_bot_secret(supplied: Optional[str]) -> bool:

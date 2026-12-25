@@ -219,7 +219,7 @@ def test_marking_a_player_inactive_drops_the_game_from_their_list(client: TestCl
     game_id, tg = _game(client)
     client.post(f"/games/{game_id}/join", json=_as(tg, power="FRANCE"))
     assert game_id in _my_games(client, tg)  # warm
-    resp = client.post(f"/games/{game_id}/players/FRANCE/mark_inactive", json={"admin_token": ADMIN_TOKEN})
+    resp = client.post(f"/games/{game_id}/players/FRANCE/mark_inactive", headers={"X-Admin-Token": ADMIN_TOKEN})
     assert resp.status_code == 200, resp.text
     assert game_id not in _my_games(client, tg)
 

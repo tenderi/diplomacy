@@ -55,9 +55,14 @@ KEEPALIVE_PROBES = 6
 # (`DaideSession._cmd_iam`): each guess costs a new connection and handshake.
 MAX_PASSCODE = 8191
 # After a wrong `IAM` passcode for a power, every `IAM` for that power is
-# refused for this many seconds, right passcode or not, so guesses cannot
-# be made faster than one per lockout (a sweep of 8191 takes over 11 hours).
+# refused, right passcode or not, so guesses cannot be made faster than one
+# per lockout. The lockout starts at this many seconds and doubles with each
+# consecutive wrong passcode (5 s, 10 s, 20 s ...) up to the cap; a right
+# `IAM` resets it. A sweep of 8191 guesses therefore takes far longer than a game.
 IAM_LOCKOUT_SECONDS: float = 5.0
+IAM_LOCKOUT_MAX_SECONDS: float = 3600.0
+# Concurrent connections one peer address may hold open on the listener.
+MAX_CONNECTIONS_PER_IP = 8
 
 
 def enable_keepalive(sock: socket.socket) -> None:
@@ -161,6 +166,11 @@ class DaideServer:
         self._passcodes: dict[str, dict[str, str]] = {}
         # game_id -> power -> time.monotonic() before which IAM is refused
         self._iam_locked_until: dict[str, dict[str, float]] = {}
+        # game_id -> power -> consecutive wrong IAM passcodes (sets the lockout)
+        self._iam_failures: dict[str, dict[str, int]] = {}
+        # peer address -> open connections; ``_now`` is the clock (tests replace it)
+        self._connections_by_ip: dict[str, int] = {}
+        self._now: Callable[[], float] = time.monotonic
         # game_id -> powers already reported eliminated (diffed each notify)
         self._eliminated_seen: dict[str, frozenset[str]] = {}
         # game_id -> has a completion (DRW or SLO) already been broadcast.
@@ -301,11 +311,25 @@ class DaideServer:
         # a connection that never sends a successful `NME` never mints a
         # game; `DaideSession` tolerates `current_game_id` being `None` until
         # then.
-        sock = writer.get_extra_info("socket")
-        if sock is not None:
-            enable_keepalive(sock)
-        daide_session = DaideSession(reader, writer, self)
-        await daide_session.run()
+        peer = writer.get_extra_info("peername")
+        ip = str(peer[0]) if peer else ""
+        if self._connections_by_ip.get(ip, 0) >= MAX_CONNECTIONS_PER_IP:
+            _logger.warning("DAIDE: refusing a connection from %s: %d already open", ip, MAX_CONNECTIONS_PER_IP)
+            writer.close()
+            return
+        self._connections_by_ip[ip] = self._connections_by_ip.get(ip, 0) + 1
+        try:
+            sock = writer.get_extra_info("socket")
+            if sock is not None:
+                enable_keepalive(sock)
+            daide_session = DaideSession(reader, writer, self)
+            await daide_session.run()
+        finally:
+            left = self._connections_by_ip.get(ip, 1) - 1
+            if left > 0:
+                self._connections_by_ip[ip] = left
+            else:
+                self._connections_by_ip.pop(ip, None)
 
     # -- registry ---------------------------------------------------------
 
@@ -349,17 +373,23 @@ class DaideServer:
         slot if the passcode matches what `register` issued and no other live
         session currently holds it.
 
-        A wrong passcode locks ``power`` for `IAM_LOCKOUT_SECONDS`: until then
-        every `IAM` for it fails, the right passcode included. An attempt
-        during the lockout does not extend it."""
-        now = time.monotonic()
+        A wrong passcode locks ``power``: until then every `IAM` for it fails,
+        the right passcode included. The lockout is `IAM_LOCKOUT_SECONDS` after
+        the first wrong passcode and doubles with each consecutive one, up to
+        `IAM_LOCKOUT_MAX_SECONDS`; a right `IAM` resets it. An attempt during
+        the lockout neither extends it nor counts as a failure."""
+        now = self._now()
         locked_until = self._iam_locked_until.setdefault(game_id, {})
         if now < locked_until.get(power, 0.0):
             return False
         stored = self._passcodes.get(game_id, {}).get(power)
+        failures = self._iam_failures.setdefault(game_id, {})
         if stored is None or not hmac.compare_digest(stored, self._verifier(game_id, power, passcode)):
-            locked_until[power] = now + IAM_LOCKOUT_SECONDS
+            count = failures.get(power, 0)
+            failures[power] = count + 1
+            locked_until[power] = now + min(IAM_LOCKOUT_SECONDS * 2 ** min(count, 30), IAM_LOCKOUT_MAX_SECONDS)
             return False
+        failures.pop(power, None)
         sessions = self._sessions.setdefault(game_id, {})
         if power in sessions:
             return False  # slot is live under another connection right now
@@ -433,7 +463,8 @@ class DaideServer:
     def _forget_game(self, game_id: str) -> None:
         """Drop everything kept for ``game_id`` but its completion flag; if it is
         the listener's game, the next `NME` creates a new one."""
-        for registry in (self._sessions, self._passcodes, self._iam_locked_until, self._eliminated_seen,
+        for registry in (self._sessions, self._passcodes, self._iam_locked_until, self._iam_failures,
+                         self._eliminated_seen,
                          self._clients, self._elimination_years):
             registry.pop(game_id, None)
         if self._game_id == game_id:

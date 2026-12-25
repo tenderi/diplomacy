@@ -225,10 +225,6 @@ def _require_join_password(game_id: str, user: Any, supplied: Optional[str]) -> 
         ),
     )
 
-class MarkInactiveRequest(BaseModel):
-    admin_token: str
-
-
 class DrawVoteRequest(BaseModel):
     """Request model for casting a draw vote for a power."""
     power: str
@@ -1441,9 +1437,12 @@ def replace_player(
     return {"status": "ok", "message": "Player replaced successfully"}
 
 @router.post("/games/{game_id}/players/{power}/mark_inactive")
-def mark_player_inactive(game_id: int, power: str, req: MarkInactiveRequest) -> Dict[str, Any]:
-    """Admin endpoint to mark a player as inactive (for replacement)."""
-    if not is_admin_token(req.admin_token):
+def mark_player_inactive(
+    game_id: int, power: str, x_admin_token: Optional[str] = Header(None)
+) -> Dict[str, Any]:
+    """Admin endpoint to mark a player as inactive (for replacement); the token
+    is the ``X-Admin-Token`` header, like every other admin route."""
+    if not is_admin_token(x_admin_token):
         raise HTTPException(status_code=403, detail="Invalid admin token")
     player = db_service.get_player_by_game_id_and_power(game_id=game_id, power=power)
     if not player:

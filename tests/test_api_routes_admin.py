@@ -174,7 +174,7 @@ class TestAdminMarkPlayerInactive:
         game_id = int(game_resp.json()["game_id"])
         client.post(f"/games/{game_id}/join", json={"telegram_id": "inactive_user", "bot_secret": BOT_SECRET or "", "game_id": game_id, "power": "FRANCE"})
 
-        resp = client.post(f"/games/{game_id}/players/FRANCE/mark_inactive", json={"admin_token": ADMIN_TOKEN})
+        resp = client.post(f"/games/{game_id}/players/FRANCE/mark_inactive", headers={"X-Admin-Token": ADMIN_TOKEN})
         assert resp.status_code == 200
         data = resp.json()
         assert data["status"] == "ok"
@@ -185,7 +185,7 @@ class TestAdminMarkPlayerInactive:
         game_resp = client.post("/games/create", json={"map_name": "standard", "initial_phase": "Movement"}, headers=bot_headers)
         game_id = int(game_resp.json()["game_id"])
 
-        resp = client.post(f"/games/{game_id}/players/FRANCE/mark_inactive", json={"admin_token": "invalid"})
+        resp = client.post(f"/games/{game_id}/players/FRANCE/mark_inactive", headers={"X-Admin-Token": "invalid"})
         assert resp.status_code == 403
 
 
@@ -202,3 +202,27 @@ class TestAdminUnauthorized:
         """Admin endpoints must reject requests with wrong token (403)."""
         resp = client.get("/admin/map_cache_stats", headers={"X-Admin-Token": "wrong-token"})
         assert resp.status_code == 403
+
+
+@pytest.mark.unit
+class TestMarkInactiveHeaderAndAudit:
+    @pytest.mark.skipif(not _get_db_url(), reason="Database URL not configured")
+    def test_a_token_in_the_body_is_not_accepted(self, client, bot_headers):
+        game_id = int(client.post("/games/create", json={"map_name": "standard", "initial_phase": "Movement"}, headers=bot_headers).json()["game_id"])
+        resp = client.post(f"/games/{game_id}/players/FRANCE/mark_inactive", json={"admin_token": ADMIN_TOKEN})
+        assert resp.status_code == 403
+
+    @pytest.mark.skipif(not _get_db_url(), reason="Database URL not configured")
+    def test_admin_use_is_logged_at_warning_without_the_token(self, client, bot_headers, caplog):
+        game_id = int(client.post("/games/create", json={"map_name": "standard", "initial_phase": "Movement"}, headers=bot_headers).json()["game_id"])
+        path = f"/games/{game_id}/players/FRANCE/mark_inactive"
+        with caplog.at_level("WARNING", logger="diplomacy.server.admin_audit"):
+            client.post(path, headers={"X-Admin-Token": "wrong-token-value"})
+            client.post(path, headers={"X-Admin-Token": ADMIN_TOKEN})
+        records = [r for r in caplog.records if r.name == "diplomacy.server.admin_audit"]
+        assert [r.getMessage() for r in records] == [
+            f"ADMIN TOKEN REJECTED on POST {path}",
+            f"ADMIN ACTION POST {path} -> HTTP 404",
+        ]
+        assert {r.levelname for r in records} == {"WARNING"}
+        assert "wrong-token-value" not in caplog.text and ADMIN_TOKEN not in caplog.text

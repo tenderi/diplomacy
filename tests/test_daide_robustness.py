@@ -474,10 +474,9 @@ class TestIamGuessing:
         assert server.register(gid, "AUSTRIA", DaideSession(asyncio.StreamReader(), DeadWriter(raises=False), server)) == 8191
         assert bounds == [8191]
 
-    async def test_a_wrong_guess_locks_the_power_for_iam_for_a_while(
-        self, server: DaideServer, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(server_mod, "IAM_LOCKOUT_SECONDS", 2.0, raising=False)
+    async def test_a_wrong_guess_locks_the_power_for_iam_for_a_while(self, server: DaideServer) -> None:
+        clock = [1000.0]
+        server._now = lambda: clock[0]
         owner = await _connect(server)
         passcode = _passcode(await _nme(owner))
         owner[1].close()
@@ -490,11 +489,78 @@ class TestIamGuessing:
         await _send(early[1], *_iam(t.AUS, passcode))
         assert (await _recv_tokens(early[0]))[0] == t.REJ
         early[1].close()
-        await asyncio.sleep(2.1)
+        clock[0] += server_mod.IAM_LOCKOUT_SECONDS + 0.1
         back = await _connect(server)
         await _send(back[1], *_iam(t.AUS, passcode))
         assert (await _recv_tokens(back[0]))[0] == t.YES
         back[1].close()
+
+
+class TestIamLockoutGrowth:
+    def _seated(self, server: DaideServer) -> str:
+        gid = server.ensure_game_id()
+        server.register(gid, "AUSTRIA", DaideSession(asyncio.StreamReader(), DeadWriter(raises=False), server))
+        return gid
+
+    async def test_the_lockout_doubles_per_consecutive_failure_up_to_the_cap(self, server: DaideServer) -> None:
+        clock = [0.0]
+        server._now = lambda: clock[0]
+        gid = self._seated(server)
+        session = DaideSession(asyncio.StreamReader(), DeadWriter(raises=False), server)
+        waits = []
+        for _ in range(14):
+            assert not server.try_reclaim(gid, "AUSTRIA", 0, session)
+            waits.append(server._iam_locked_until[gid]["AUSTRIA"] - clock[0])
+            clock[0] = server._iam_locked_until[gid]["AUSTRIA"]
+        assert waits[:4] == [5.0, 10.0, 20.0, 40.0]
+        assert waits[-1] == server_mod.IAM_LOCKOUT_MAX_SECONDS == 3600.0
+
+    async def test_a_guess_during_the_lockout_does_not_count(self, server: DaideServer) -> None:
+        clock = [0.0]
+        server._now = lambda: clock[0]
+        gid = self._seated(server)
+        session = DaideSession(asyncio.StreamReader(), DeadWriter(raises=False), server)
+        server.try_reclaim(gid, "AUSTRIA", 0, session)
+        for _ in range(5):
+            server.try_reclaim(gid, "AUSTRIA", 0, session)
+        assert server._iam_failures[gid]["AUSTRIA"] == 1
+
+    async def test_a_right_passcode_resets_the_lockout(self, server: DaideServer) -> None:
+        clock = [0.0]
+        server._now = lambda: clock[0]
+        gid = server.ensure_game_id()
+        owner = DaideSession(asyncio.StreamReader(), DeadWriter(raises=False), server)
+        passcode = server.register(gid, "AUSTRIA", owner)
+        server._sessions[gid].pop("AUSTRIA")
+        session = DaideSession(asyncio.StreamReader(), DeadWriter(raises=False), server)
+        wrong = passcode % 8191 + 1
+        for _ in range(3):
+            assert not server.try_reclaim(gid, "AUSTRIA", wrong, session)
+            clock[0] = server._iam_locked_until[gid]["AUSTRIA"]
+        assert server.try_reclaim(gid, "AUSTRIA", passcode, session)
+        server._sessions[gid].pop("AUSTRIA")
+        assert not server.try_reclaim(gid, "AUSTRIA", wrong, session)
+        assert server._iam_locked_until[gid]["AUSTRIA"] - clock[0] == 5.0
+
+
+class TestConnectionCapPerIp:
+    async def test_the_ninth_connection_from_one_address_is_closed(self, server: DaideServer) -> None:
+        held = [await _connect(server) for _ in range(server_mod.MAX_CONNECTIONS_PER_IP)]
+        extra = await _connect(server, handshake=False)
+        try:
+            assert await extra[0].read(1) == b""  # closed by the server
+        except ConnectionResetError:
+            pass  # the same, as a reset
+        held[0][1].close()
+        for _ in range(100):  # a slot frees once the server sees the close
+            if sum(server._connections_by_ip.values()) < server_mod.MAX_CONNECTIONS_PER_IP:
+                break
+            await asyncio.sleep(0.05)
+        again = await _connect(server)
+        await _send(again[1], t.NME, *text_clause("Bot"), *text_clause("1.0"))
+        assert (await _recv_tokens(again[0]))[0] == t.YES
+        for conn in [*held[1:], again, extra]:
+            conn[1].close()
 
 
 class TestClaimedPowers:
