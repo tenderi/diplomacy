@@ -1039,7 +1039,8 @@ class TestAgentShell:
         result, calls = self._run(tmp_path, "sql -tA", stdin="select count(*) from games;\n")
         assert result.returncode == 0, result.stderr
         assert calls == [
-            "docker compose exec -T --user postgres postgres psql -X -q -v ON_ERROR_STOP=1 -P pager=off"
+            "docker compose exec -T --user postgres postgres timeout -s INT -k 5 60"
+            " psql -X -q -v ON_ERROR_STOP=1 -P pager=off"
             " -t -A -F \t -U diplomacy_agent -d diplomacy_db -c select count(*) from games;"
         ]
 
@@ -1048,6 +1049,31 @@ class TestAgentShell:
         result, calls = self._run(tmp_path, "sql", stdin=query)
         assert result.returncode == 2
         assert calls == []
+
+    @pytest.mark.parametrize(
+        "query",
+        ["SET statement_timeout = 0; select pg_sleep(600)",
+         "select 1;\nreset statement_timeout;",
+         "select set_config('statement_timeout', '0', false)",
+         "select pg_catalog.SET_CONFIG('statement_timeout', '0', false)",
+         "do $x$ begin execute 'se' || 't statement_timeout = 0'; end $x$",
+         "create function pg_temp.f() returns void language sql as 'select 1'",
+         "select U&\"!0073et_config\" UESCAPE '!' ('statement_timeout', '0', false)",
+         "update pg_settings set setting = '0' where name = 'statement_timeout'",
+         "begin read write; select lo_from_bytea(0, convert_to(repeat('x', 100), 'UTF8')); commit;",
+         "START TRANSACTION READ\tWRITE; select 1; commit"],
+    )
+    def test_sql_refuses_whatever_could_lift_the_timeout(self, tmp_path: Path, query: str) -> None:
+        result, calls = self._run(tmp_path, "sql", stdin=query)
+        assert result.returncode == 2
+        assert "the timeout stays" in result.stderr
+        assert calls == []
+
+    def test_sql_allows_words_that_only_contain_a_refused_one(self, tmp_path: Path) -> None:
+        query = "select created_at, settings_x from games order by id offset 5 limit 1"
+        result, calls = self._run(tmp_path, "sql", stdin=query)
+        assert result.returncode == 0, result.stderr
+        assert calls[0].endswith(f"-c {query}")
 
     def test_logs_and_journal_of_this_stack_only(self, tmp_path: Path) -> None:
         result, calls = self._run(tmp_path, "logs diplomacy_api 6h")
@@ -1075,12 +1101,71 @@ class TestAgentShell:
             assert cmd in result.stdout, cmd
 
 
+def _agent_allow_list() -> dict[str, list[str]]:
+    """The column allow-list in host/agent_db_role.sql (the jsonb literal between its
+    `allow-list begin` / `end` markers)."""
+    sql = (PROJECT_ROOT / "host" / "agent_db_role.sql").read_text()
+    block = sql.split("-- allow-list begin", 1)[1].split("-- allow-list end", 1)[0]
+    return json.loads(block[block.index("'") + 1 : block.rindex("'")])
+
+
+# Every model column the agent role deliberately may NOT read. A new column must go
+# into the allow-list in host/agent_db_role.sql or here: a decision, not a default.
+AGENT_NOT_GRANTED: dict[str, set[str]] = {
+    "users": {"telegram_id", "email", "password_hash"},
+    "players": {"telegram_id"},
+    "waiting_list": {"telegram_id"},
+    "bot_outbox": {"telegram_id", "message", "payload"},
+    "password_reset_tokens": {"id", "user_id", "token", "expires_at", "created_at"},
+    "link_codes": {"code"},
+    "games": {"join_password_hash", "daide_passcodes"},
+    "messages": {"text", "sender_user_id"},
+    "idempotency_keys": {"response_json"},
+}
+
+
+# Columns the migrations leave in the database that no model maps any more.
+DB_ONLY_COLUMNS: dict[str, set[str]] = {
+    "games": {"state", "is_active"},
+    "messages": {"recipient_user_id"},
+    "players": {"telegram_id"},
+}
+
+
+def _schema_from_models() -> dict[str, set[str]]:
+    from persistence.database import Base
+
+    schema = {t.name: {c.name for c in t.columns} for t in Base.metadata.sorted_tables}
+    for table, columns in DB_ONLY_COLUMNS.items():
+        schema[table] |= columns
+    schema["alembic_version"] = {"version_num"}
+    return schema
+
+
+class TestAgentDbRoleAllowList:
+    def test_every_model_column_is_either_granted_or_deliberately_not(self) -> None:
+        allow = _agent_allow_list()
+        schema = _schema_from_models()
+        undecided = {
+            (table, column)
+            for table, columns in schema.items()
+            for column in columns
+            if column not in set(allow.get(table, [])) | AGENT_NOT_GRANTED.get(table, set())
+        }
+        assert undecided == set(), "add each to host/agent_db_role.sql's allow-list or AGENT_NOT_GRANTED"
+        both = {(t, c) for t, cs in allow.items() for c in cs if c in AGENT_NOT_GRANTED.get(t, set())}
+        assert both == set()
+        stale = {(t, c) for t, cs in allow.items() for c in cs if c not in schema.get(t, set())}
+        stale |= {(t, c) for t, cs in AGENT_NOT_GRANTED.items() for c in cs if c not in schema.get(t, set())}
+        assert stale == set()
+
+
 class TestAgentDbRole:
     """Apply host/agent_db_role.sql to the test database inside a transaction that is
     rolled back, then query as the role. Needs a role that may CREATE ROLE (CI's
     superuser test role)."""
 
-    def test_reads_game_data_but_no_personal_secret_and_writes_nothing(self, temp_db) -> None:
+    def test_reads_the_allow_list_only_and_writes_nothing(self, temp_db) -> None:
         from sqlalchemy import exc, text
 
         with temp_db.connect() as conn:
@@ -1092,23 +1177,76 @@ class TestAgentDbRole:
             conn.rollback()  # end the query's autobegun transaction
             trans = conn.begin()
             try:
+                # As an older version of the file left it: whole tables and a fail-open
+                # default. The new file must take all of that back.
+                conn.exec_driver_sql(
+                    "DO $$ BEGIN CREATE ROLE diplomacy_agent LOGIN;"
+                    " EXCEPTION WHEN duplicate_object THEN NULL; END $$"
+                )
+                conn.exec_driver_sql("GRANT SELECT ON ALL TABLES IN SCHEMA public TO diplomacy_agent")
+                conn.exec_driver_sql(
+                    "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO diplomacy_agent"
+                )
                 # Raw cursor, no parameters: the file's format('%I') must reach the server
-                # as written, the way psql sends it.
-                conn.connection.cursor().execute((PROJECT_ROOT / "host" / "agent_db_role.sql").read_text())
+                # as written, the way psql sends it. Twice: it is re-run on every upgrade.
+                for _ in range(2):
+                    conn.connection.cursor().execute((PROJECT_ROOT / "host" / "agent_db_role.sql").read_text())
+                # What a later migration adds is not readable until it is listed.
+                conn.exec_driver_sql("CREATE TABLE zz_agent_new_table (id int)")
+                conn.exec_driver_sql("ALTER TABLE games ADD COLUMN zz_agent_new_col int")
+                # The migrated database has exactly the columns the models (and
+                # DB_ONLY_COLUMNS) name, so the decision above covers all of it.
+                rows = conn.execute(
+                    text(
+                        "select table_name, column_name from information_schema.columns"
+                        " where table_schema = 'public' and table_name not like 'zz_agent_%'"
+                        " and column_name <> 'zz_agent_new_col'"
+                    )
+                ).all()
+                db_schema: dict[str, set[str]] = {}
+                for table, column in rows:
+                    db_schema.setdefault(table, set()).add(column)
+                assert db_schema == _schema_from_models()
+                settings = conn.execute(
+                    text(
+                        "select array_to_string(setconfig, ',') from pg_db_role_setting s"
+                        " join pg_roles r on r.oid = s.setrole where r.rolname = 'diplomacy_agent'"
+                    )
+                ).scalar()
+                assert settings == (
+                    "default_transaction_read_only=on,statement_timeout=30s,client_connection_check_interval=2s"
+                )
                 conn.exec_driver_sql("SET ROLE diplomacy_agent")
-                assert conn.execute(text("select count(nickname) >= 0 from users")).scalar() is True
-                assert conn.execute(text("select count(*) >= 0 from games")).scalar() is True
+                for table, columns in _agent_allow_list().items():
+                    cols = ", ".join(f'"{c}"' for c in columns)
+                    assert conn.execute(text(f"select count(*) >= 0 from (select {cols} from {table}) q")).scalar()
                 denied = [
+                    "select * from users",
+                    "select telegram_id from users",
                     "select email from users",
                     "select password_hash from users",
-                    "select * from password_reset_tokens",
+                    "select telegram_id from players",
+                    "select telegram_id from waiting_list",
+                    "select telegram_id from bot_outbox",
+                    "select id from password_reset_tokens",
                     "select code from link_codes",
                     "select join_password_hash from games",
                     "select daide_passcodes from games",
                     "select text from messages",
+                    "select sender_user_id from messages",
                     "select payload from bot_outbox",
                     "select response_json from idempotency_keys",
+                    "select * from zz_agent_new_table",
+                    "select zz_agent_new_col from games",
                     "delete from feedback",
+                    "insert into alembic_version values ('x')",
+                    # Large objects need no table privilege; PUBLIC's EXECUTE is revoked.
+                    "select lo_from_bytea(0, convert_to('x', 'UTF8'))",
+                    "select lo_create(0)",
+                    "select lo_creat(-1)",
+                    "select lo_put(1, 0, 'x'::bytea)",
+                    "select lo_unlink(1)",
+                    "select lo_open(1, 131072)",
                 ]
                 for statement in denied:
                     nested = conn.begin_nested()

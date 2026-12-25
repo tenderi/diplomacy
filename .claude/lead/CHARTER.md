@@ -242,10 +242,14 @@ ssh diplomacy-vps sql -tA <<< 'select count(*) from games;'
 ssh diplomacy-vps backup-status
 ```
 
-`sql` runs one batch as the read-only `diplomacy_agent` role (`host/agent_db_role.sql`): every
-table, except that emails, password hashes, reset tokens, link codes, join-password hashes,
-private message text and bot notification payloads are not readable. Name your columns:
-`select *` on such a table is refused. No psql backslash commands. Nightly backups run at
+`sql` runs one batch as the read-only `diplomacy_agent` role (`host/agent_db_role.sql`): an
+allow-list of columns (game state and status, players' powers, outbox delivery state,
+feedback, counts). Not readable: emails, password hashes, reset tokens, link codes,
+join-password hashes, Telegram ids, message text and senders, notification bodies, and any
+table or column not yet in the list. Name your columns: `select *` on such a table is
+refused. No psql backslash commands, and no `SET`, `RESET`, `set_config`, `DO`, `CREATE`,
+`WRITE` or `U&`, so the session stays read-only with a 30 s timeout per statement; the whole
+call is cancelled after 60 s. Nightly backups run at
 03:17 UTC and the host may reboot at 04:30 UTC; a failed SSH call around then is that.
 
 ## The weekly journal
