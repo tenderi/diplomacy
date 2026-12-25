@@ -15,6 +15,8 @@ type AuthState = {
   login: (email: string, password: string) => Promise<void>
   register: (email: string, password: string, nickname?: string) => Promise<void>
   logout: () => void
+  /** Revoke every session of this account on the server (all devices), then log out here. */
+  logoutAll: () => Promise<void>
   refreshUser: () => Promise<void>
 }
 
@@ -94,12 +96,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null)
   }, [])
 
+  const logoutAll = useCallback(async () => {
+    try {
+      await apiJson<{ status: string }>('/auth/logout_all', { method: 'POST' })
+    } finally {
+      // Even if the server could not be reached, this device is logged out; the
+      // caller reports the error, since other devices are then still signed in.
+      logout()
+    }
+  }, [logout])
+
   const value: AuthState = {
     user,
     loading,
     login,
     register,
     logout,
+    logoutAll,
     refreshUser,
   }
 

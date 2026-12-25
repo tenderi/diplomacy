@@ -156,7 +156,7 @@ unit and dislodged-unit positions; `place_unit_anchors.py` and `place_dislodged_
 | `games.py` | Create/list/get games (anonymous or public naming, chosen or random powers), join/quit/replace, private-game passwords, dummies, auto-process and wait flags, deadlines (set and majority vote), process turn, snapshots + restore, history and resolutions, draw vote and concede, legal orders. |
 | `orders.py` | Submit orders (replace, or merge one per unit), get current orders, clear orders, order history. |
 | `users.py` | Register a Telegram user, list a user's games. |
-| `auth.py` | JWT register/login/token/refresh/me, forgot + reset password, Telegram link code and link/unlink. |
+| `auth.py` | JWT register/login/token/refresh/me, log out everywhere (the `tv` token-version claim), forgot + reset password, Telegram link code and link/unlink. |
 | `messages.py` | Private messages, broadcasts and rumours (anonymous broadcasts), message history. |
 | `maps.py` | Board / orders / resolution PNGs, per-turn boards and each turn's orders map (what the Telegram group gets after every turn), map preview, and `GET /maps/{map}/provinces` — province metadata (full name, type, supply-centre flag, coasts), the one server-side source of display names for both clients. |
 | `waiting_list.py` | Automatic game matching: join/leave the queue, queue status. Owns the `waiting_list` table and creates the game itself when the queue fills, claiming exactly seven entries in one transaction first so a failure cannot orphan a game. |

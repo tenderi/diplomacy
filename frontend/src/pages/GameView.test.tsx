@@ -42,7 +42,7 @@ const mockAuth = {
   login: vi.fn(),
   register: vi.fn(),
   logout: vi.fn(),
-  refreshUser: vi.fn(),
+  refreshUser: vi.fn(), logoutAll: vi.fn(),
 }
 
 /** Build a `fetch` stub keyed on the pieces GameView needs: /state, /players, /orders,

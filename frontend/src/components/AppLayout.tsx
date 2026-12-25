@@ -7,7 +7,21 @@ import { LinkTelegramButton } from '@/components/LinkTelegramButton'
 export const SOURCE_URL = 'https://github.com/tenderi/diplomacy'
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
-  const { user, loading, logout } = useAuth()
+  const { user, loading, logout, logoutAll } = useAuth()
+  const logoutEverywhere = (
+    <Button
+      variant="ghost"
+      size="sm"
+      title="End every session of this account, on all devices"
+      onClick={() => {
+        logoutAll().catch(() =>
+          window.alert('Could not reach the server: you are logged out here, but other devices may still be signed in.')
+        )
+      }}
+    >
+      Log out everywhere
+    </Button>
+  )
   const [menuOpen, setMenuOpen] = useState(false)
   // On a game page, feedback is about that game.
   const gameMatch = useLocation().pathname.match(/^\/games\/([^/]+)/)
@@ -42,6 +56,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                     )}
                   </Button>
                   <LinkTelegramButton variant="ghost" size="sm" />
+                  {logoutEverywhere}
                 </div>
                 <Button
                   variant="outline"
@@ -70,6 +85,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                     )}
                   </Button>
                   <LinkTelegramButton variant="ghost" size="sm" />
+                  {logoutEverywhere}
                   </div>
                 )}
                 <Button variant="outline" size="sm" onClick={logout} className="order-4">

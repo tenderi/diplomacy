@@ -170,6 +170,10 @@ class UserModel(Base):
     #: Never a real name: the system stores none (the bot does not send Telegram names).
     nickname = Column(String(24), nullable=True)
     is_active = Column(Boolean, default=True)
+    #: Every access and refresh token carries this as its ``tv`` claim; a token whose
+    #: claim differs is rejected, so bumping it ends every session (password reset,
+    #: "log out everywhere", deactivation). A token with no claim counts as 0.
+    token_version = Column(Integer, nullable=False, default=0, server_default=text("0"))
     created_at = Column(DateTime, default=utcnow_naive)
     updated_at = Column(DateTime, default=utcnow_naive, onupdate=utcnow_naive)
     

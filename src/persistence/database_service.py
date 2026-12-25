@@ -10,7 +10,7 @@ from typing import Callable, List, Optional, Dict, Any, Tuple
 from datetime import datetime, timezone, timedelta
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from sqlalchemy import text, or_
+from sqlalchemy import text, or_, update
 from sqlalchemy import func as sa_func
 import logging
 from .database import (
@@ -366,7 +366,27 @@ class DatabaseService:
             if not user:
                 raise ValueError(f"User {user_id} not found")
             user.is_active = active
+            if not active:
+                # A SQL expression, not a Python read-modify-write: concurrent bumps all count.
+                user.token_version = UserModel.token_version + 1
             session.commit()
+
+    def bump_token_version(self, user_id: int) -> int:
+        """Invalidate every access and refresh token issued to the user so far
+        (EU-M1): tokens carry the version as their ``tv`` claim and a mismatch is
+        rejected. Returns the new version. Atomic in SQL, so two concurrent bumps
+        both count."""
+        with self.session_factory() as session:
+            new_version = session.execute(
+                update(UserModel)
+                .where(UserModel.id == user_id)
+                .values(token_version=UserModel.token_version + 1)
+                .returning(UserModel.token_version)
+            ).scalar()
+            if new_version is None:
+                raise ValueError(f"User {user_id} not found")
+            session.commit()
+            return int(new_version)
 
     def get_user_count(self) -> int:
         with self.session_factory() as session:
