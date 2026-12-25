@@ -10,8 +10,9 @@ let refreshToken: string | null = null
 /**
  * The refresh token is the session: it is kept in localStorage so a reload stays
  * signed in. Every token the API issues replaces it there -- the API's refresh
- * tokens slide (7 days from each refresh), and keeping only the one from login
- * logged an everyday player out a week after they signed in.
+ * tokens slide (7 days from each refresh, up to 30 days from the login), and
+ * keeping only the one from login logged an everyday player out a week after
+ * they signed in.
  */
 function persistRefreshToken(token: string | null) {
   try {

@@ -11,7 +11,7 @@ function renderAs(telegramLinked: boolean) {
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
-    refreshUser: vi.fn(),
+    refreshUser: vi.fn(), logoutAll: vi.fn(),
   }
   return render(
     <MemoryRouter>

@@ -4,7 +4,7 @@ import { AuthProvider, useAuth } from './AuthContext'
 import { clearTokens, getAccessToken, REFRESH_STORAGE_KEY } from '@/api/client'
 
 function TestConsumer() {
-  const { user, loading, login, logout } = useAuth()
+  const { user, loading, login, logout, logoutAll } = useAuth()
   return (
     <div>
       <span data-testid="loading">{loading ? 'yes' : 'no'}</span>
@@ -14,6 +14,9 @@ function TestConsumer() {
       </button>
       <button type="button" onClick={logout}>
         Logout
+      </button>
+      <button type="button" onClick={() => logoutAll().catch(() => {})}>
+        Log out everywhere
       </button>
     </div>
   )
@@ -177,5 +180,35 @@ describe('AuthContext', () => {
     await waitFor(() => expect(text('loading')).toBe('no'))
     expect(text('user')).toBe('null')
     expect(store[REFRESH_STORAGE_KEY]).toBeUndefined()
+  })
+
+  it.each([
+    [true, 200],
+    [false, 503],
+  ])('log out everywhere asks the server to revoke every session and logs out here (server ok: %s)', async (ok, status) => {
+    const fetchMock = vi.fn((url: string) => {
+      if (url.includes('/auth/login')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ user: mockUser, access_token: 'access', refresh_token: 'refresh' }),
+        } as Response)
+      }
+      if (url.includes('/auth/logout_all')) {
+        return Promise.resolve({ ok, status, json: () => Promise.resolve({ status: 'ok' }), text: () => Promise.resolve('') } as Response)
+      }
+      return Promise.resolve({ ok: false, status: 401 } as Response)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { container, text } = renderAuth()
+    await waitFor(() => expect(text('loading')).toBe('no'))
+    fireEvent.click(container.querySelector('button[type="button"]')!)
+    await waitFor(() => expect(text('user')).toBe('a@b.com'))
+    fireEvent.click(Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Log out everywhere')!)
+    await waitFor(() => expect(text('user')).toBe('null'))
+    const call = fetchMock.mock.calls.find(([url]) => String(url).includes('/auth/logout_all')) as unknown as [string, RequestInit]
+    expect(call[1].method).toBe('POST')
+    expect(new Headers(call[1].headers).get('Authorization')).toBe('Bearer access')
+    expect(store[REFRESH_STORAGE_KEY]).toBeUndefined()
+    expect(getAccessToken()).toBeNull()
   })
 })

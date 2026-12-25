@@ -62,7 +62,7 @@ describe('App', () => {
           login: async () => setUser(mockUser),
           register: vi.fn(),
           logout: vi.fn(),
-          refreshUser: vi.fn(),
+          refreshUser: vi.fn(), logoutAll: vi.fn(),
         }
         return (
           <AuthContext.Provider value={auth}>
@@ -99,7 +99,7 @@ describe('App', () => {
         login: vi.fn(),
         register: vi.fn(),
         logout: vi.fn(),
-        refreshUser: vi.fn(),
+        refreshUser: vi.fn(), logoutAll: vi.fn(),
       }
       vi.stubGlobal(
         'fetch',

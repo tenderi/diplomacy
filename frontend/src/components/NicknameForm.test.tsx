@@ -10,7 +10,7 @@ describe('NicknameForm', () => {
     const refreshUser = vi.fn(() => Promise.resolve())
     const auth = {
       user: { id: 1, email: 'a@b.com', nickname: null, telegram_id: null, telegram_linked: false },
-      loading: false, login: vi.fn(), register: vi.fn(), logout: vi.fn(), refreshUser,
+      loading: false, login: vi.fn(), register: vi.fn(), logout: vi.fn(), refreshUser, logoutAll: vi.fn(),
     }
     const { container } = render(
       <AuthContext.Provider value={auth}>

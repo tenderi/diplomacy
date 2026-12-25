@@ -52,6 +52,8 @@ if JWT_SECRET == _JWT_SECRET_DEFAULT:
 JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 REFRESH_TOKEN_EXPIRE_DAYS = 7
+#: A refresh chain ends this long after the password login that started it.
+SESSION_MAX_AGE_DAYS = 30
 
 # Optional Bearer (for routes that support both Bearer and body telegram_id)
 http_bearer = HTTPBearer(auto_error=False)
@@ -259,26 +261,81 @@ _DUMMY_PASSWORD_HASH: Optional[str] = (
 )
 
 
-def _create_access_token(user_id: int) -> str:
+def _create_access_token(user_id: int, token_version: int = 0) -> str:
     expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    payload = {"sub": str(user_id), "exp": expire, "type": "access"}
+    payload = {"sub": str(user_id), "exp": expire, "type": "access", "tv": token_version}
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
-def _create_refresh_token(user_id: int) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
-    payload = {"sub": str(user_id), "exp": expire, "type": "refresh"}
+def _create_refresh_token(user_id: int, token_version: int = 0, auth_time: Optional[int] = None) -> str:
+    """``auth_time`` is the epoch second of the password login that started the
+    session; every refresh carries it forward, so the chain ends SESSION_MAX_AGE_DAYS
+    after that login however often it is refreshed."""
+    now = datetime.now(timezone.utc)
+    expire = now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    payload = {
+        "sub": str(user_id),
+        "exp": expire,
+        "type": "refresh",
+        "tv": token_version,
+        "auth_time": int(now.timestamp()) if auth_time is None else auth_time,
+    }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
-def _decode_token(token: str, expected_type: str) -> Optional[int]:
+def _issue_tokens(user: Any, auth_time: Optional[int] = None) -> Dict[str, str]:
+    """A fresh access/refresh pair for ``user`` at its current token_version."""
+    version = int(getattr(user, "token_version", 0) or 0)
+    return {
+        "access_token": _create_access_token(user.id, version),
+        "refresh_token": _create_refresh_token(user.id, version, auth_time),
+        "token_type": "bearer",
+    }
+
+
+def _decode_token(token: str, expected_type: str) -> Optional[Dict[str, Any]]:
+    """The token's claims if it is a valid, unexpired token of ``expected_type``."""
     try:
         payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
         if payload.get("type") != expected_type:
             return None
-        return int(payload["sub"])
-    except (jwt.InvalidTokenError, ValueError, KeyError):
+        payload["sub"] = int(payload["sub"])
+        payload["tv"] = int(payload.get("tv", 0))
+        return payload
+    except (jwt.InvalidTokenError, ValueError, KeyError, TypeError):
         return None
+
+
+class _BadToken(Exception):
+    """The token does not decode, has expired, or has been revoked."""
+
+
+def _token_user(token: str, expected_type: str) -> Optional[Any]:
+    """The user row a token names: None if the account is gone, and possibly
+    inactive (callers check ``is_active``). Raises ``_BadToken`` for a token that
+    does not decode or has been revoked."""
+    payload = _decode_token(token, expected_type)
+    if payload is None:
+        raise _BadToken()
+    return _payload_user(payload)
+
+
+def _payload_user(payload: Dict[str, Any]) -> Optional[Any]:
+    """The user decoded claims name (see ``_token_user``).
+
+    Raises ``_BadToken`` when the token's ``tv`` claim no longer matches the
+    user's ``token_version`` (EU-M1): bumping the version (password reset, log
+    out everywhere, deactivation) revokes every token issued before. A token
+    issued before the claim existed counts as version 0, so it keeps working
+    until the first bump. An inactive user's token is returned as is, so it is
+    refused as inactive rather than as revoked.
+    """
+    user = db_service.get_user_by_id(payload["sub"])
+    if user is None or not getattr(user, "is_active", True):
+        return user
+    if payload["tv"] != int(getattr(user, "token_version", 0) or 0):
+        raise _BadToken()
+    return user
 
 
 # --- Dependencies ---
@@ -288,11 +345,10 @@ def get_current_user(
     """Require valid Bearer access token; return user model or raise 401."""
     if not credentials:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
-    token = credentials.credentials
-    user_id = _decode_token(token, "access")
-    if user_id is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
-    user = db_service.get_user_by_id(user_id)
+    try:
+        user = _token_user(credentials.credentials, "access")
+    except _BadToken:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from None
     if not user or not getattr(user, "is_active", True):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
     return user
@@ -304,12 +360,11 @@ def get_current_user_optional(
     """If Bearer token present and valid, return user; else return None. Used with telegram_id fallback."""
     if not credentials:
         return None
-    token = credentials.credentials
-    user_id = _decode_token(token, "access")
-    if user_id is None:
+    try:
+        user = _token_user(credentials.credentials, "access")
+    except _BadToken:
         return None
-    user = db_service.get_user_by_id(user_id)
-    if not user or not getattr(user, "is_active", True):
+    if user is None or not getattr(user, "is_active", True):
         return None
     return user
 
@@ -329,9 +384,10 @@ def resolve_user_or_telegram(
     """
     user = None
     if credentials:
-        user_id = _decode_token(credentials.credentials, "access")
-        if user_id is not None:
-            user = db_service.get_user_by_id(user_id)
+        try:
+            user = _token_user(credentials.credentials, "access")
+        except _BadToken:
+            user = None
     if user is None and telegram_id:
         if not is_bot_secret(bot_secret):
             raise HTTPException(
@@ -390,9 +446,11 @@ def require_bot_or_user(
     """
     token_user_inactive = False
     if credentials:
-        user_id = _decode_token(credentials.credentials, "access")
-        if user_id is not None:
-            user = db_service.get_user_by_id(user_id)
+        try:
+            user = _token_user(credentials.credentials, "access")
+        except _BadToken:
+            pass
+        else:
             if user and getattr(user, "is_active", True):
                 return
             token_user_inactive = True
@@ -478,14 +536,7 @@ def register(req: RegisterRequest, request: Request) -> Dict[str, Any]:
         if "nickname" not in constraint and db_service.get_user_by_email(email):
             raise HTTPException(status_code=409, detail="Email already registered") from e
         raise HTTPException(status_code=409, detail="That nickname is taken") from e
-    access = _create_access_token(user.id)
-    refresh = _create_refresh_token(user.id)
-    return {
-        "user": _user_response(user),
-        "access_token": access,
-        "refresh_token": refresh,
-        "token_type": "bearer",
-    }
+    return {"user": _user_response(user), **_issue_tokens(user)}
 
 
 @router.post("/login")
@@ -512,14 +563,7 @@ def login(req: LoginRequest, request: Request) -> Dict[str, Any]:
         raise HTTPException(status_code=401, detail="Invalid email or password")
     if not getattr(user, "is_active", True):
         raise HTTPException(status_code=401, detail="Account inactive")
-    access = _create_access_token(user.id)
-    refresh = _create_refresh_token(user.id)
-    return {
-        "user": _user_response(user),
-        "access_token": access,
-        "refresh_token": refresh,
-        "token_type": "bearer",
-    }
+    return {"user": _user_response(user), **_issue_tokens(user)}
 
 
 @router.post("/token")
@@ -542,31 +586,28 @@ def token(request: Request, form: OAuth2PasswordRequestForm = Depends()) -> Dict
         raise HTTPException(status_code=401, detail="Invalid email or password")
     if not getattr(user, "is_active", True):
         raise HTTPException(status_code=401, detail="Account inactive")
-    access = _create_access_token(user.id)
-    refresh = _create_refresh_token(user.id)
-    return {
-        "access_token": access,
-        "refresh_token": refresh,
-        "token_type": "bearer",
-    }
+    return _issue_tokens(user)
 
 
 @router.post("/refresh")
 def refresh(req: RefreshRequest) -> Dict[str, Any]:
     """Exchange refresh token for new access (and refresh) token."""
-    user_id = _decode_token(req.refresh_token, "refresh")
-    if user_id is None:
-        raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
-    user = db_service.get_user_by_id(user_id)
+    payload = _decode_token(req.refresh_token, "refresh")
+    try:
+        if payload is None:
+            raise _BadToken()
+        user = _payload_user(payload)
+    except _BadToken:
+        raise HTTPException(status_code=401, detail="Invalid or expired refresh token") from None
     if not user or not getattr(user, "is_active", True):
         raise HTTPException(status_code=401, detail="User not found or inactive")
-    access = _create_access_token(user.id)
-    new_refresh = _create_refresh_token(user.id)
-    return {
-        "access_token": access,
-        "refresh_token": new_refresh,
-        "token_type": "bearer",
-    }
+    # A refresh token from before the auth_time claim starts its session clock now.
+    auth_time = payload.get("auth_time")
+    if not isinstance(auth_time, int):
+        auth_time = int(datetime.now(timezone.utc).timestamp())
+    if datetime.now(timezone.utc).timestamp() - auth_time > SESSION_MAX_AGE_DAYS * 86400:
+        raise HTTPException(status_code=401, detail="Session expired: log in again")
+    return _issue_tokens(user, auth_time)
 
 
 @router.get("/me")
@@ -629,6 +670,14 @@ def unlink_telegram(current_user: Any = Depends(get_current_user)) -> Dict[str, 
     db_service.unlink_telegram(current_user.id)
     invalidate_user_caches(int(current_user.id), current_user.telegram_id)
     return {"status": "ok", "message": "Telegram unlinked."}
+
+
+@router.post("/logout_all")
+def logout_all(current_user: Any = Depends(get_current_user)) -> Dict[str, Any]:
+    """Log out everywhere: revoke every access and refresh token issued to the
+    current user, this one included (requires Bearer token)."""
+    db_service.bump_token_version(int(current_user.id))
+    return {"status": "ok", "message": "Logged out on every device."}
 
 
 # Forgot password: TTL for reset token (minutes)
@@ -746,6 +795,8 @@ def reset_password(req: ResetPasswordRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail="Invalid or expired reset link")
     password_hash = _hash_password(req.new_password)
     db_service.set_user_password(user_id, password_hash)
+    # The usual reason to reset is that someone else got in: end every session.
+    db_service.bump_token_version(user_id)
     return {"message": "Password has been reset. You can now log in."}
 
 

@@ -57,7 +57,7 @@ describe('AppLayout', () => {
       login: vi.fn(),
       register: vi.fn(),
       logout: vi.fn(),
-      refreshUser: vi.fn(),
+      refreshUser: vi.fn(), logoutAll: vi.fn(),
     }
     const { container } = render(
       <MemoryRouter>
@@ -80,7 +80,7 @@ describe('AppLayout', () => {
       login: vi.fn(),
       register: vi.fn(),
       logout: vi.fn(),
-      refreshUser: vi.fn(),
+      refreshUser: vi.fn(), logoutAll: vi.fn(),
     }
     const { container } = render(
       <MemoryRouter>
@@ -115,7 +115,7 @@ describe('AppLayout', () => {
       login: vi.fn(),
       register: vi.fn(),
       logout: vi.fn(),
-      refreshUser: vi.fn(),
+      refreshUser: vi.fn(), logoutAll: vi.fn(),
     }
     const { container } = render(
       <MemoryRouter>
@@ -131,7 +131,7 @@ describe('AppLayout', () => {
 
   it('links to the source code in the footer (AGPL section 13)', () => {
     const auth = {
-      user: null, loading: false, login: vi.fn(), register: vi.fn(), logout: vi.fn(), refreshUser: vi.fn(),
+      user: null, loading: false, login: vi.fn(), register: vi.fn(), logout: vi.fn(), refreshUser: vi.fn(), logoutAll: vi.fn(),
     }
     const { container } = render(
       <MemoryRouter>
@@ -147,7 +147,7 @@ describe('AppLayout', () => {
   it('offers feedback to a signed-in user, about the game on screen', () => {
     const auth = {
       user: { id: 1, email: 'a@b.com', nickname: 'Test', telegram_id: null, telegram_linked: false },
-      loading: false, login: vi.fn(), register: vi.fn(), logout: vi.fn(), refreshUser: vi.fn(),
+      loading: false, login: vi.fn(), register: vi.fn(), logout: vi.fn(), refreshUser: vi.fn(), logoutAll: vi.fn(),
     }
     const onGame = render(
       <MemoryRouter initialEntries={['/games/42']}>
@@ -170,7 +170,7 @@ describe('AppLayout', () => {
 
   it('shows no feedback link when signed out', () => {
     const auth = {
-      user: null, loading: false, login: vi.fn(), register: vi.fn(), logout: vi.fn(), refreshUser: vi.fn(),
+      user: null, loading: false, login: vi.fn(), register: vi.fn(), logout: vi.fn(), refreshUser: vi.fn(), logoutAll: vi.fn(),
     }
     const { container } = render(
       <MemoryRouter>
@@ -188,7 +188,7 @@ describe('AppLayout', () => {
   ])('header shows nickname %s as the link "%s" to the form', (nickname, label) => {
     const auth = {
       user: { id: 1, email: 'a@b.com', nickname, telegram_id: null, telegram_linked: false },
-      loading: false, login: vi.fn(), register: vi.fn(), logout: vi.fn(), refreshUser: vi.fn(),
+      loading: false, login: vi.fn(), register: vi.fn(), logout: vi.fn(), refreshUser: vi.fn(), logoutAll: vi.fn(),
     }
     const { container } = render(
       <MemoryRouter>
@@ -199,4 +199,48 @@ describe('AppLayout', () => {
     )
     expect(within(container).getByRole('link', { name: label })).toHaveAttribute('href', '/')
   })
+
+  it('Log out everywhere calls logoutAll, from the header and the phone menu', () => {
+    const logoutAll = vi.fn(() => Promise.resolve())
+    const auth = {
+      user: { id: 1, email: 'a@b.com', nickname: 'Test', telegram_id: null, telegram_linked: false },
+      loading: false, login: vi.fn(), register: vi.fn(), logout: vi.fn(), refreshUser: vi.fn(), logoutAll,
+    }
+    const { container } = render(
+      <MemoryRouter>
+        <AuthContext.Provider value={auth}>
+          <AppLayout><p>page</p></AppLayout>
+        </AuthContext.Provider>
+      </MemoryRouter>
+    )
+    const c = within(container)
+    fireEvent.click(within(c.getByTestId('header-links')).getByRole('button', { name: 'Log out everywhere' }))
+    expect(logoutAll).toHaveBeenCalledTimes(1)
+    fireEvent.click(c.getByRole('button', { name: 'Menu' }))
+    fireEvent.click(within(c.getByTestId('mobile-menu')).getByRole('button', { name: 'Log out everywhere' }))
+    expect(logoutAll).toHaveBeenCalledTimes(2)
+    expect(auth.logout).not.toHaveBeenCalled()
+  })
+
+  it('Log out everywhere says so when the server could not be reached', async () => {
+    const alert = vi.fn()
+    vi.stubGlobal('alert', alert)
+    const auth = {
+      user: { id: 1, email: 'a@b.com', nickname: 'Test', telegram_id: null, telegram_linked: false },
+      loading: false, login: vi.fn(), register: vi.fn(), logout: vi.fn(), refreshUser: vi.fn(),
+      logoutAll: vi.fn(() => Promise.reject(new Error('offline'))),
+    }
+    const { container } = render(
+      <MemoryRouter>
+        <AuthContext.Provider value={auth}>
+          <AppLayout><p>page</p></AppLayout>
+        </AuthContext.Provider>
+      </MemoryRouter>
+    )
+    fireEvent.click(within(within(container).getByTestId('header-links')).getByRole('button', { name: 'Log out everywhere' }))
+    await waitFor(() =>
+      expect(alert).toHaveBeenCalledWith('Could not reach the server: you are logged out here, but other devices may still be signed in.')
+    )
+  })
 })
+

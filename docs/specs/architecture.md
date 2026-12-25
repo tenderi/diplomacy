@@ -156,6 +156,22 @@ appended `order_history`, then clears `pending_orders`. `view` builds the
 GameState-native API response shape consumed by the frontend, the bot, and DAIDE (see
 `data_spec.md` §API view shape).
 
+## Web sessions
+
+A browser logs in with email and password (`POST /auth/login`, `/auth/register`,
+`/auth/token`) and gets two HS256 JWTs signed with `DIPLOMACY_JWT_SECRET`: an access token
+(30 minutes, sent as `Authorization: Bearer`) and a refresh token (7 days, exchanged at
+`POST /auth/refresh` for a new pair). Both carry `tv`, the user's `users.token_version`; a
+token whose `tv` differs from the column is refused with 401, so bumping the column ends
+every session at once. It is bumped by a password reset (`POST /auth/reset_password`), by
+"Log out everywhere" (`POST /auth/logout_all`, the web app's account menu), and by
+deactivating the account. A token without `tv` (issued before the claim existed) counts as
+version 0. The refresh token also carries `auth_time`, the second of the password login
+that started the chain; refreshing carries it forward and is refused 30 days after it
+(`SESSION_MAX_AGE_DAYS`), so a stolen refresh token cannot be renewed forever. A refresh
+token without `auth_time` starts its clock at that refresh. The bot does not use JWTs: it
+authenticates with `X-Bot-Secret` and acts for a `telegram_id`.
+
 ## Rendering
 
 `src/rendering/` renders PNGs from a `GameState`-derived unit/ownership view (not from
