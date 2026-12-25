@@ -876,6 +876,18 @@ class DatabaseService:
         with self.session_factory() as session:
             return session.query(GameModel).all()
 
+    def count_unfinished_games_created_by(self, user_id: int, *, excluding_map: Optional[str]) -> int:
+        """Games ``user_id`` created that are not completed, other than those on
+        ``excluding_map`` (the bot's demo game): the count the per-user cap on
+        running games is checked against (EU-M2)."""
+        with self.session_factory() as session:
+            query = session.query(GameModel).filter(
+                GameModel.created_by_user_id == user_id, GameModel.status != 'completed'
+            )
+            if excluding_map is not None:
+                query = query.filter(GameModel.map_name != excluding_map)
+            return query.count()
+
     def get_game_count(self) -> int:
         with self.session_factory() as session:
             return session.query(GameModel).count()

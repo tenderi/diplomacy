@@ -460,6 +460,14 @@ them type `/newgame`, so that line would unmask them; their own DM still names t
   refusal>}`, or the reason "The server failed while seating you: ..." if the database
   fails during the join (`SQLAlchemyError`; the game stays). A bare `X-Bot-Secret` with no `telegram_id` creates an ownerless game and seats
   nobody (`seat` null).
+- **Limits per creator (EU-M2).** A game's board is rewritten every turn and an
+  auto-processing game keeps the scheduler busy, so one account is bounded: at most 5 games it
+  created that are not completed (`MAX_UNFINISHED_GAMES_PER_CREATOR`), and 10 creations per hour
+  (`GAME_CREATE_RATE_MAX`, the shared in-process limiter), each refused with 429 and a message
+  the bot and the web show as is. The bot's own demo game (the bot secret,  `map_name` `demo`) does not count towards
+  the cap and is never refused by it, so repeated `/demo` cannot lock a player out of real games;
+  it does count towards the hourly rate (recorded once the game exists, so refused requests cost nothing). A web caller asking for `demo` gets no exemption: it is capped, counting every unfinished game. A bare `X-Bot-Secret` has no creator and is not limited.
+  The cap check is not atomic with the insert: two simultaneous creates can overshoot it by one.
 - **The clients.** The web's create form asks "Your power" (not in a random-powers game) and
   keeps *Create* disabled until it is chosen; the toast names the power or the reason. The
   bot's demo sends `power: GERMANY`. `/newgame` in a group can't ask for a power in the group
@@ -1194,7 +1202,10 @@ The **sandbox** (`/sandbox`, `/sandbox?game=<id>`) is a scratch board on which a
 orders all seven powers and steps through the phases, from a game's current position or the
 opening one. It is stateless on the server: the page holds the serialized `GameState` and
 sends it to `POST /sandbox/*` (`data_spec.md` §4), which validate, adjudicate and render it
-through `GameService` without touching the database. Leaving the page discards it.
+through `GameService` without touching the database. Leaving the page discards it. An
+uncached render costs 0.35-0.7 CPU-seconds, so `POST /sandbox/map` is limited to 30 a minute
+per signed-in user (120 a minute for `/sandbox/adjudicate`), refused with 429; the page shows
+the server's message.
 
 ## Out of scope for this document
 

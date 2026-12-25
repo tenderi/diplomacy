@@ -31,7 +31,7 @@ from ...response_cache import cached_response, invalidate_cache
 from persistence.database import utcnow_naive
 from persistence.database_service import DummySeatError, SeatHeldError
 from persistence.game_repo import StaleGameError
-from server.game_service import GameOverError, OrderError
+from server.game_service import DEMO_MAP_NAME, GameOverError, OrderError
 from server.nickname import display_name
 
 router = APIRouter()
@@ -327,6 +327,12 @@ def create_game(
         creator = resolve_user_or_telegram(credentials, req.telegram_id, bot_secret=x_bot_secret)
         creator_id = int(creator.id)
     _check_creator_power(req, creator is not None)
+    if creator_id is not None:
+        _check_creation_limits(
+            creator_id,
+            demo_requested=req.map_name == DEMO_MAP_NAME,
+            demo_exempt=req.map_name == DEMO_MAP_NAME and is_bot_secret(x_bot_secret),
+        )
     try:
         game_id = game_service.create_game(
             map_name=req.map_name,
@@ -341,6 +347,8 @@ def create_game(
         )
     except OrderError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    if creator_id is not None:
+        _record_attempt(f"game_create:{creator_id}")
     result: Dict[str, Any] = {"game_id": game_id}
     if req.channel_id is not None:
         try:
@@ -356,6 +364,38 @@ def create_game(
         quiet=req.map_name == "demo" and is_bot_secret(x_bot_secret),
     )
     return result
+
+
+# EU-M2: what one account may create. A game's board is rewritten on every turn
+# and an auto-processing one keeps the scheduler busy, so creation is bounded.
+MAX_UNFINISHED_GAMES_PER_CREATOR = 5
+GAME_CREATE_RATE_MAX = 10
+GAME_CREATE_RATE_WINDOW = 3600  # seconds
+
+
+def _check_creation_limits(creator_id: int, *, demo_exempt: bool, demo_requested: bool) -> None:
+    """Refuse (429) a creator at the cap on unfinished games or the hourly creation
+    rate. ``demo_exempt`` is the bot's own demo game (``DEMO_MAP_NAME`` from the bot
+    secret): it skips the cap, and real creations do not count demo games, so repeated
+    /demo cannot lock a player out. A web caller asking for ``demo`` gets no such
+    exemption: it is capped, counting every unfinished game. The attempt is recorded
+    by ``_record_game_created``, only once the game exists."""
+    if not demo_exempt:
+        running = db_service.count_unfinished_games_created_by(
+            creator_id, excluding_map=None if demo_requested else DEMO_MAP_NAME
+        )
+        if running >= MAX_UNFINISHED_GAMES_PER_CREATOR:
+            raise HTTPException(
+                status_code=429,
+                detail=(
+                    f"You already run {MAX_UNFINISHED_GAMES_PER_CREATOR} unfinished games: "
+                    "finish or end one before creating another."
+                ),
+            )
+    _check_rate_limit(
+        f"game_create:{creator_id}", GAME_CREATE_RATE_MAX, GAME_CREATE_RATE_WINDOW,
+        detail=f"You have created {GAME_CREATE_RATE_MAX} games in the last hour: please try again later.",
+    )
 
 
 def _check_creator_power(req: CreateGameRequest, has_creator: bool) -> None:

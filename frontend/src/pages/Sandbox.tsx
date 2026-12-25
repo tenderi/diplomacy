@@ -210,7 +210,13 @@ export default function Sandbox() {
         body: JSON.stringify(body),
       })
         .then(async (res) => {
-          if (cancelled || !res.ok) return
+          if (cancelled) return
+          if (res.status === 429) {
+            const body = await res.json().catch(() => null)
+            setError(body?.detail ?? 'Too many requests: wait a moment and try again.')
+            return
+          }
+          if (!res.ok) return
           const url = URL.createObjectURL(await res.blob())
           if (cancelled) {
             URL.revokeObjectURL(url)
