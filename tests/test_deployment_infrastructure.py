@@ -1039,7 +1039,8 @@ class TestAgentShell:
         result, calls = self._run(tmp_path, "sql -tA", stdin="select count(*) from games;\n")
         assert result.returncode == 0, result.stderr
         assert calls == [
-            "docker compose exec -T --user postgres postgres psql -X -q -v ON_ERROR_STOP=1 -P pager=off"
+            "docker compose exec -T --user postgres postgres timeout -s INT -k 5 60"
+            " psql -X -q -v ON_ERROR_STOP=1 -P pager=off"
             " -t -A -F \t -U diplomacy_agent -d diplomacy_db -c select count(*) from games;"
         ]
 
@@ -1058,7 +1059,9 @@ class TestAgentShell:
          "do $x$ begin execute 'se' || 't statement_timeout = 0'; end $x$",
          "create function pg_temp.f() returns void language sql as 'select 1'",
          "select U&\"!0073et_config\" UESCAPE '!' ('statement_timeout', '0', false)",
-         "update pg_settings set setting = '0' where name = 'statement_timeout'"],
+         "update pg_settings set setting = '0' where name = 'statement_timeout'",
+         "begin read write; select lo_from_bytea(0, convert_to(repeat('x', 100), 'UTF8')); commit;",
+         "START TRANSACTION READ\tWRITE; select 1; commit"],
     )
     def test_sql_refuses_whatever_could_lift_the_timeout(self, tmp_path: Path, query: str) -> None:
         result, calls = self._run(tmp_path, "sql", stdin=query)
@@ -1210,7 +1213,9 @@ class TestAgentDbRole:
                         " join pg_roles r on r.oid = s.setrole where r.rolname = 'diplomacy_agent'"
                     )
                 ).scalar()
-                assert settings == "default_transaction_read_only=on,statement_timeout=30s"
+                assert settings == (
+                    "default_transaction_read_only=on,statement_timeout=30s,client_connection_check_interval=2s"
+                )
                 conn.exec_driver_sql("SET ROLE diplomacy_agent")
                 for table, columns in _agent_allow_list().items():
                     cols = ", ".join(f'"{c}"' for c in columns)
@@ -1235,6 +1240,13 @@ class TestAgentDbRole:
                     "select zz_agent_new_col from games",
                     "delete from feedback",
                     "insert into alembic_version values ('x')",
+                    # Large objects need no table privilege; PUBLIC's EXECUTE is revoked.
+                    "select lo_from_bytea(0, convert_to('x', 'UTF8'))",
+                    "select lo_create(0)",
+                    "select lo_creat(-1)",
+                    "select lo_put(1, 0, 'x'::bytea)",
+                    "select lo_unlink(1)",
+                    "select lo_open(1, 131072)",
                 ]
                 for statement in denied:
                     nested = conn.begin_nested()

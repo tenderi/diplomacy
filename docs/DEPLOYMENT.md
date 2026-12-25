@@ -366,8 +366,11 @@ images go to your own GHCR namespace only if you change `ghcr.io/tenderi/` in
 The lead agent (`.github/workflows/lead-agent.yml`) has its own key, never the
 deploy key; its forced command is `agent_shell.sh` (status, health, logs, journal, a
 read-only `sql`, backup status). Its `sql` refuses a batch containing `SET`, `RESET`,
-`set_config`, `DO`, `CREATE` or `U&`, so the role's 30 s `statement_timeout` cannot be
-lifted:
+`set_config`, `DO`, `CREATE`, `WRITE` or `U&`, so the role's read-only default and 30 s
+`statement_timeout` (per statement) cannot be lifted, and runs psql under `timeout 60`
+inside the container, so a batch of many statements, and the locks it holds, ends after
+60 s whatever it does. The role script also revokes the large-object write functions from
+`PUBLIC` (they need no table privilege):
 
 ```bash
 ssh-keygen -t ed25519 -f agent_key -N "" -C "diplomacy-lead-agent"   # this exact comment

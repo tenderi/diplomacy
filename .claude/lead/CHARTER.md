@@ -247,8 +247,9 @@ allow-list of columns (game state and status, players' powers, outbox delivery s
 feedback, counts). Not readable: emails, password hashes, reset tokens, link codes,
 join-password hashes, Telegram ids, message text and senders, notification bodies, and any
 table or column not yet in the list. Name your columns: `select *` on such a table is
-refused. No psql backslash commands, and no `SET`, `RESET`, `set_config`, `DO`, `CREATE` or
-`U&` (the 30 s statement timeout stays). Nightly backups run at
+refused. No psql backslash commands, and no `SET`, `RESET`, `set_config`, `DO`, `CREATE`,
+`WRITE` or `U&`, so the session stays read-only with a 30 s timeout per statement; the whole
+call is cancelled after 60 s. Nightly backups run at
 03:17 UTC and the host may reboot at 04:30 UTC; a failed SSH call around then is that.
 
 ## The weekly journal

@@ -15,7 +15,11 @@
 -- models: a new column must be added here or to that test's not-granted list.
 --
 -- statement_timeout and read-only are role defaults, which a session could lift
--- with SET; agent_shell.sh refuses any batch that could (see its `sql`).
+-- with SET or BEGIN READ WRITE; agent_shell.sh refuses any batch that could, and
+-- bounds the whole call to 60 s (see its `sql`). The large-object functions that
+-- write are revoked from PUBLIC: Postgres grants them to everyone, and they would
+-- write to disk with no table privilege at all. The application connects as the
+-- owner and uses no large objects.
 
 DO $$
 BEGIN
@@ -27,6 +31,23 @@ $$;
 
 ALTER ROLE diplomacy_agent SET default_transaction_read_only = on;
 ALTER ROLE diplomacy_agent SET statement_timeout = '30s';
+ALTER ROLE diplomacy_agent SET client_connection_check_interval = '2s';
+
+DO $$
+DECLARE
+    f regprocedure;
+BEGIN
+    FOR f IN
+        SELECT p.oid::regprocedure FROM pg_proc p
+         WHERE p.pronamespace = 'pg_catalog'::regnamespace
+           AND p.proname IN ('lo_from_bytea', 'lo_create', 'lo_creat', 'lo_import',
+                             'lo_put', 'lowrite', 'lo_truncate', 'lo_truncate64',
+                             'lo_unlink', 'lo_open', 'lo_export')
+    LOOP
+        EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f);
+    END LOOP;
+END
+$$;
 
 DO $$
 DECLARE

@@ -244,7 +244,8 @@ serves the host's other sites. The lead agent's key runs only `host/agent_shell.
 read-only diagnostics and a `sql` that uses a role without access to personal data
 (`host/agent_db_role.sql`, a column allow-list: a new table or column is unreadable until
 added to it, and `tests/test_deployment_infrastructure.py` fails until each new column is
-either in the allow-list or deliberately in its `AGENT_NOT_GRANTED`).
+either in the allow-list or deliberately in its `AGENT_NOT_GRANTED`; `agent_shell.sh` keeps
+the session read-only and cancels a call after 60 s).
 Changing those files, or the compose file's mounts, capabilities or limits, means the
 maintainer must review and approve it on the host: keep such changes rare and say so in the PR.
 

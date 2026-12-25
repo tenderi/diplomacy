@@ -43,6 +43,7 @@ export COMPOSE_FILE COMPOSE_PATH_SEPARATOR=:
 
 SERVICES=(diplomacy_api diplomacy_bot diplomacy_web diplomacy_docs postgres caddy)
 MAX_SQL_BYTES=65536
+SQL_TIMEOUT=60
 MAX_OUTPUT_BYTES=2000000
 
 usage() {
@@ -113,17 +114,23 @@ case "$cmd" in
         # The role's statement_timeout (30s) and read-only default are session
         # settings: refuse every way a batch could change one. SET/RESET and
         # set_config() directly; DO and CREATE (a function's body or SET clause)
-        # dynamically; U& escapes, which spell an identifier without its letters.
-        # Whole words, any case, so `offset` or `created_at` still pass. Residual
-        # risk: a built-in that runs a query string (query_to_xml) is STABLE, and
-        # Postgres refuses SET inside one.
+        # dynamically; WRITE (`BEGIN READ WRITE` lifts read-only without a SET);
+        # U& escapes, which spell an identifier without its letters. Whole words,
+        # any case, so `offset` or `created_at` still pass. Residual risk: a
+        # built-in that runs a query string (query_to_xml) is STABLE, and Postgres
+        # refuses SET inside one.
         lowered="${query,,}"
-        if [[ "$lowered" =~ (^|[^a-z0-9_])(set|reset|set_config|do|create)([^a-z0-9_]|$) ]] \
+        if [[ "$lowered" =~ (^|[^a-z0-9_])(set|reset|set_config|do|create|write)([^a-z0-9_]|$) ]] \
             || [[ "$lowered" == *"u&"* ]]; then
-            deny "SET, RESET, set_config, DO, CREATE and U& are not allowed (the timeout stays)"
+            deny "SET, RESET, set_config, DO, CREATE, WRITE and U& are not allowed (the timeout stays)"
         fi
+        # statement_timeout bounds each statement, not a batch of many: the whole
+        # call is bounded too, inside the container (killing `docker compose exec`
+        # on the host would leave psql running). SIGINT makes psql cancel the
+        # running query on the server; -k kills it if that hangs. The role's
+        # client_connection_check_interval ends a backend whose psql is gone.
         docker compose exec -T --user postgres postgres \
-            psql -X -q -v ON_ERROR_STOP=1 -P pager=off "${fmt[@]}" \
+            timeout -s INT -k 5 "$SQL_TIMEOUT" psql -X -q -v ON_ERROR_STOP=1 -P pager=off "${fmt[@]}" \
             -U diplomacy_agent -d diplomacy_db -c "$query" 2>&1 | head -c "$MAX_OUTPUT_BYTES"
         ;;
     backup-status)
