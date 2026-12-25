@@ -25,7 +25,9 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
 
 from ..shared import game_service
-from .auth import http_bearer, require_bot_or_user, require_game_reader
+from .auth import (
+    _check_rate_limit, _record_attempt, get_current_user_optional, http_bearer, require_bot_or_user, require_game_reader,
+)
 from engine.types import GameState, GameStatus
 from rendering.map import Map
 from rendering.order_overlay import orders_by_power_to_viz, resolution_dict_to_viz, standoff_provinces
@@ -34,6 +36,24 @@ from server.game_service import GameOverError, OrderError
 from server.legal_orders import legal_orders_for_power
 
 router = APIRouter(dependencies=[Depends(require_bot_or_user)])
+
+# EU-M2: an uncached render costs 0.35-0.7 CPU-seconds, and the cache is keyed by
+# the board, so each distinct board is a fresh one. Per caller (the signed-in user,
+# else the bot), per route family.
+SANDBOX_MAP_RATE_MAX = 30
+SANDBOX_ADJUDICATE_RATE_MAX = 120
+SANDBOX_RATE_WINDOW = 60  # seconds
+
+
+def _limit(kind: str, max_calls: int, user: Optional[Any]) -> None:
+    caller = f"user:{user.id}" if user is not None else "bot"
+    key = f"sandbox_{kind}:{caller}"
+    _check_rate_limit(
+        key, max_calls, SANDBOX_RATE_WINDOW,
+        detail="Too many sandbox requests: wait a moment and try again.",
+    )
+    _record_attempt(key)
+
 
 # More than any power can have (34 centres' worth of units), so a real board never
 # hits it; it only bounds what a hand-made request can make the server parse.
@@ -109,10 +129,13 @@ def sandbox_legal_orders(req: SandboxLegalOrdersRequest) -> Dict[str, Any]:
 
 
 @router.post("/sandbox/adjudicate")
-def sandbox_adjudicate(req: SandboxOrdersRequest) -> Dict[str, Any]:
+def sandbox_adjudicate(
+    req: SandboxOrdersRequest, user: Optional[Any] = Depends(get_current_user_optional)
+) -> Dict[str, Any]:
     """Resolve every power's orders and advance one phase (see
     ``GameService.sandbox_adjudicate``). A unit with no order holds; an order that
     fails validation is reported in ``order_results`` and left out."""
+    _limit("adjudicate", SANDBOX_ADJUDICATE_RATE_MAX, user)
     state = _state(req.state)
     try:
         return game_service.sandbox_adjudicate(state, _orders(req))
@@ -123,11 +146,12 @@ def sandbox_adjudicate(req: SandboxOrdersRequest) -> Dict[str, Any]:
 
 
 @router.post("/sandbox/map", response_class=Response)
-def sandbox_map(req: SandboxMapRequest) -> Response:
+def sandbox_map(req: SandboxMapRequest, user: Optional[Any] = Depends(get_current_user_optional)) -> Response:
     """The sandbox board as a PNG. ``overlay``: ``board`` (units only), ``orders``
     (``orders`` drawn as pending arrows) or ``resolution`` (``orders`` adjudicated
     on this board and drawn coloured by outcome, standoffs marked -- the picture
     of a turn on the board it was played on). Illegal orders are left off."""
+    _limit("map", SANDBOX_MAP_RATE_MAX, user)
     state = _state(req.state)
     view = game_service.sandbox_view(state)
     kinds = {u["location"].split("/")[0]: u["kind"] for u in view["units"]}

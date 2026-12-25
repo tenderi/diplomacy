@@ -233,6 +233,18 @@ class TestNewGame:
         post.assert_called_once()
         assert update.message.reply_text.call_args[0][0].endswith("It replaces Game 3, which no longer belongs to this group.")
 
+    @pytest.mark.usefixtures("_group_has_no_game")
+    def test_the_apis_refusal_to_create_a_game_reaches_the_player(self) -> None:
+        from server.telegram_bot.api_client import ApiError
+
+        refusal = "You already run 5 unfinished games: finish or end one before creating another."
+        update, context = _message_update("/newgame public")
+        with patch.object(channel_commands, "fetch_user_games", return_value=[]), \
+             patch.object(channel_commands, "ensure_registered"), \
+             patch.object(channel_commands, "api_post", side_effect=ApiError(refusal)):
+            asyncio.run(newgame(update, context))
+        assert update.message.reply_text.call_args[0][0] == f"\u274c Could not create a game: {refusal}"
+
     @staticmethod
     def _press(data: str, user_id: int = 555) -> tuple[Mock, Mock]:
         query = Mock(data=data)

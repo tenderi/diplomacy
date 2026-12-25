@@ -53,14 +53,14 @@ function json(body: unknown, status = 200): Promise<Response> {
 }
 
 /** A fetch stub for every sandbox endpoint; records each call with its JSON body. */
-function stubFetch(handlers: { start?: () => Promise<Response>; adjudicate?: () => Promise<Response> } = {}) {
+function stubFetch(handlers: { start?: () => Promise<Response>; adjudicate?: () => Promise<Response>; map?: () => Promise<Response> } = {}) {
   const calls: Call[] = []
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null })
     if (url.includes('/sandbox/start')) return handlers.start ? handlers.start() : json(OPENING)
     if (url.includes('/sandbox/legal_orders')) return json(LEGAL_AUSTRIA)
     if (url.includes('/sandbox/adjudicate')) return handlers.adjudicate ? handlers.adjudicate() : json({})
-    if (url.includes('/sandbox/map')) return json({})
+    if (url.includes('/sandbox/map')) return handlers.map ? handlers.map() : json({})
     if (url.includes('/provinces')) return json({ provinces: {} })
     return json({}, 404)
   })
@@ -260,6 +260,15 @@ describe('Sandbox', () => {
       })
     )
     expect(await screen.findByText("this board's game is over")).toBeInTheDocument()
+  })
+
+  it('tells the player when the map renders are rate-limited', async () => {
+    stubFetch({
+      map: () => json({ detail: 'Too many sandbox requests: wait a moment and try again.' }, 429),
+    })
+    renderAt('/sandbox')
+
+    expect(await screen.findByText('Too many sandbox requests: wait a moment and try again.')).toBeInTheDocument()
   })
 
   it('offers only stepping back once the game on the board is over', async () => {

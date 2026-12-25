@@ -91,7 +91,9 @@ def reset_rate_limits() -> None:
     _rate_limit_attempts.clear()
 
 
-def _check_rate_limit(key: str, max_attempts: int, window_seconds: int) -> None:
+def _check_rate_limit(
+    key: str, max_attempts: int, window_seconds: int, detail: str = "Too many attempts. Please try again later."
+) -> None:
     """Raise HTTP 429 with a Retry-After header if `key` already has
     max_attempts counted attempts within the trailing window_seconds.
 
@@ -116,7 +118,7 @@ def _check_rate_limit(key: str, max_attempts: int, window_seconds: int) -> None:
         retry_after = max(1, int(bucket[0] + window_seconds - now) + 1)
         raise HTTPException(
             status_code=429,
-            detail="Too many attempts. Please try again later.",
+            detail=detail,
             headers={"Retry-After": str(retry_after)},
         )
 
