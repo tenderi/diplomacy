@@ -2,7 +2,7 @@ import { TAP_LINK, TAP_ROW } from '@/lib/touch'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, Link } from 'react-router'
 import { toast } from 'sonner'
-import { apiJson, apiFetch, API_BASE, ApiError } from '@/api/client'
+import { apiJson, apiFetch, ApiError } from '@/api/client'
 import {
   provinceLabel,
   provinceNamesFromResponse,
@@ -372,6 +372,8 @@ export default function GameView() {
   /** The default render of the same map, for the full-screen viewer, when `mapUrl` is the
    * phone variant (larger labels); null when `mapUrl` already is the default render. */
   const [mapFullUrl, setMapFullUrl] = useState<string | null>(null)
+  /** Bumped to re-fetch the map images (after joining); also busts the browser's cache. */
+  const [mapNonce, setMapNonce] = useState(() => Date.now())
   /** The pending-orders map could not be fetched. */
   const [mapFailed, setMapFailed] = useState(false)
   /** The phone's floating "Map" button opened the full-screen viewer over the Orders block. */
@@ -600,39 +602,30 @@ export default function GameView() {
   useEffect(() => {
     if (!gameId) return
     setMapFailed(false)
-    if (mapMode !== 'orders') {
-      const suffix = mapMode === 'board' ? '' : `/${mapMode}`
-      const url = `${API_BASE}/games/${gameId}/map${suffix}?t=${Date.now()}`
-      const phone = isPhoneWidth()
-      setMapUrl(phone ? `${url}&variant=phone` : url)
-      setMapFullUrl(phone ? url : null)
-      setMapUrlMode(mapMode)
-      return
-    }
-    // Pending orders are secret: the server draws only the caller's own, so the
-    // image needs the Bearer token, which a plain <img src> would not send.
+    // Every map is fetched with the Bearer token, which a plain <img src> would not
+    // send: pending orders are secret (the server draws only the caller's own), and a
+    // group or password game's board answers only its players (EU-M3).
     const made: string[] = []
     let cancelled = false
     const phone = isPhoneWidth()
+    const path = `/games/${gameId}/map${mapMode === 'board' ? '' : `/${mapMode}`}`
     // Every blob URL made is tracked here, so a cancelled effect or a half-failed pair
     // revokes them all instead of leaking the ones nobody will show.
-    const fetchBlob = async (path: string): Promise<string> => {
-      const res = await apiFetch(path)
+    const fetchBlob = async (variant: string | null): Promise<string> => {
+      const query = new URLSearchParams({ t: String(mapNonce), ...(variant ? { variant } : {}) })
+      const res = await apiFetch(`${path}?${query}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const url = URL.createObjectURL(await res.blob())
       made.push(url)
       return url
     }
     const revokeAll = () => made.splice(0).forEach((u) => URL.revokeObjectURL(u))
-    Promise.all([
-      fetchBlob(`/games/${gameId}/map/orders${phone ? '?variant=phone' : ''}`),
-      phone ? fetchBlob(`/games/${gameId}/map/orders`) : Promise.resolve(null),
-    ])
+    Promise.all([fetchBlob(phone ? 'phone' : null), phone ? fetchBlob(null) : Promise.resolve(null)])
       .then(([inline, full]) => {
         if (cancelled) return revokeAll()
         setMapUrl(inline)
         setMapFullUrl(full)
-        setMapUrlMode('orders')
+        setMapUrlMode(mapMode)
       })
       .catch(() => {
         revokeAll()
@@ -642,7 +635,7 @@ export default function GameView() {
       cancelled = true
       revokeAll()
     }
-  }, [gameId, state?.phase, mapMode])
+  }, [gameId, state?.phase, mapMode, mapNonce])
 
   // A phase change means the previously chosen overlay may no longer be the most useful
   // default (e.g. "pending orders" from a phase that's now resolved) -- reset to board and
@@ -849,10 +842,7 @@ export default function GameView() {
       setJoinPower('')
       setJoinPassword('')
       load()
-      const url = `${API_BASE}/games/${gameId}/map?t=${Date.now()}`
-      const phone = isPhoneWidth()
-      setMapUrl(phone ? `${url}&variant=phone` : url)
-      setMapFullUrl(phone ? url : null)
+      setMapNonce(Date.now())
     } catch (e) {
       setJoinError(describeActionError(e, 'Join failed'))
     } finally {

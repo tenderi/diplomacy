@@ -1,8 +1,9 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { render, within, waitFor, fireEvent, screen, cleanup } from '@testing-library/react'
 import { MemoryRouter, Routes, Route, useNavigate } from 'react-router'
 import { AuthContext } from '@/contexts/AuthContext'
 import GameView from './GameView'
+import { clearTokens, setTokens } from '@/api/client'
 import { toast } from 'sonner'
 
 vi.mock('sonner', async (orig) => {
@@ -27,6 +28,12 @@ function jsonResponse(body: unknown, status = 200): Promise<Response> {
 // portal, which renders outside `container`) would otherwise match stale nodes from
 // earlier tests in this file.
 afterEach(() => cleanup())
+// jsdom has no object URLs, and every map is shown from one (fetched with the token).
+// The default names the URL the blob was fetched from, so a test can tell the maps apart.
+beforeEach(() => {
+  URL.createObjectURL = vi.fn((b: Blob | MediaSource) => `blob:${(b as { fetchedFrom?: string }).fetchedFrom ?? 'map'}`)
+  URL.revokeObjectURL = vi.fn()
+})
 
 const mockUser = {
   id: 1,
@@ -558,12 +565,12 @@ function stubFetchActive(
       return jsonResponse({
         phase: 'S1901M', game_status: 'ACTIVE', required: [], votes: [], missing: [], quorum_reached: false,
       })
-    if (url.includes('/map/orders'))
+    if (/\/games\/\d+\/map(\/|\?|$)/.test(url))
       return Promise.resolve({
         ok: true,
         status: 200,
-        blob: () => Promise.resolve(new Blob(['png'], { type: 'image/png' })),
-      } as Response)
+        blob: () => Promise.resolve(Object.assign(new Blob(['png'], { type: 'image/png' }), { fetchedFrom: url })),
+      } as unknown as Response)
     if (url.includes('/legal_orders/'))
       return jsonResponse(opts.legalOrders ?? { orders: [], orders_by_unit: {} })
     if (url.includes('/users/me/games')) return jsonResponse({ games: opts.myGames ?? [] })
@@ -1703,37 +1710,40 @@ describe('GameView — results panel (E4)', () => {
       const fetchMock = stubFetchActive(activeMovementState, francePlayers)
       vi.stubGlobal('fetch', fetchMock)
       vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query === '(max-width: 639px)' })))
-      let n = 0
-      URL.createObjectURL = vi.fn(() => `blob:orders-${++n}`)
-      URL.revokeObjectURL = vi.fn()
       const { container } = renderGame()
       await inlineMap(container)
       fireEvent.click(within(container).getByRole('button', { name: 'My pending orders' }))
-      await waitFor(() =>
-        expect((container.querySelector('[data-testid="map-inline"]') as HTMLImageElement).src).toBe('blob:orders-1')
-      )
+      await waitFor(() => {
+        const src = (container.querySelector('[data-testid="map-inline"]') as HTMLImageElement).src
+        expect(src).toContain('/map/orders?')
+        expect(src).toContain('variant=phone')
+      })
       const urls = fetchMock.mock.calls.map(([url]) => String(url)).filter((u) => u.includes('/map/orders'))
-      expect(urls.some((u) => u.includes('/map/orders?variant=phone'))).toBe(true)
-      expect(urls.some((u) => u.endsWith('/map/orders'))).toBe(true)
+      expect(urls.some((u) => u.includes('variant=phone'))).toBe(true)
+      expect(urls.some((u) => !u.includes('variant'))).toBe(true)
       fireEvent.click(within(container).getByRole('button', { name: /enlarge map/i }))
-      expect((within(screen.getByRole('dialog')).getAllByRole('img')[0] as HTMLImageElement).src).toBe('blob:orders-2')
+      const full = (within(screen.getByRole('dialog')).getAllByRole('img')[0] as HTMLImageElement).src
+      expect(full).toContain('/map/orders?')
+      expect(full).not.toContain('variant')
     })
 
     it('revokes the blob URL of the pending-orders map when its sibling fetch fails', async () => {
       const base = stubFetchActive(activeMovementState, francePlayers)
       vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
-        if (String(url).endsWith('/map/orders')) return Promise.resolve(new Response('', { status: 500 }))
+        const u = String(url)
+        if (u.includes('/map/orders') && !u.includes('variant')) return Promise.resolve(new Response('', { status: 500 }))
         return base(url, init)
       }))
       vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query === '(max-width: 639px)' })))
-      URL.createObjectURL = vi.fn(() => 'blob:half')
-      URL.revokeObjectURL = vi.fn()
       const { container } = renderGame()
       await inlineMap(container)
       fireEvent.click(within(container).getByRole('button', { name: 'My pending orders' }))
       expect(await within(container).findByRole('alert')).toHaveTextContent('This map could not be loaded')
-      expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
-      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:half')
+      const made = vi.mocked(URL.createObjectURL).mock.results.map((r) => String(r.value))
+      const half = made.filter((u) => u.includes('/map/orders'))
+      expect(half).toHaveLength(1)
+      expect(half[0]).toContain('variant=phone')
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith(half[0])
     })
 
     it('requests the default render on a wide screen', async () => {
@@ -1746,13 +1756,50 @@ describe('GameView — results panel (E4)', () => {
     })
   })
 
+  it('fetches the board and resolution maps with the Bearer token, not a bare <img src> (EU-M3)', async () => {
+    const base = stubFetchActive(activeMovementState, francePlayers, {
+      lastResolution: { results: [{ order: { type: 'HOLD', power: 'FRANCE', unit: 'PAR' }, result: 'OK', dislodged: false, retreat_options: [], power: 'FRANCE', order_str: 'A PAR H' }] },
+    })
+    // The stub answers reads it doesn't know with 401, which would make apiFetch try a
+    // refresh and drop the token: answer them with an empty body instead.
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      const res = await base(url, init)
+      return res.status === 401 ? jsonResponse({}) : res
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    setTokens('the-access-token', 'the-refresh-token')
+    try {
+      const { container } = render(
+        <MemoryRouter initialEntries={['/games/10']}>
+          <AuthContext.Provider value={mockAuth}>
+            <Routes>
+              <Route path="/games/:gameId" element={<GameView />} />
+            </Routes>
+          </AuthContext.Provider>
+        </MemoryRouter>
+      )
+      await waitFor(() => expect(container.querySelector('[data-testid="map-inline"]')).not.toBeNull())
+      fireEvent.click(within(container).getByRole('button', { name: 'Board' }))
+      fireEvent.click(within(container).getByRole('button', { name: 'Last resolution' }))
+      await waitFor(() =>
+        expect((container.querySelector('[data-testid="map-inline"]') as HTMLImageElement).src).toContain(
+          'blob:/api/games/10/map/resolution?'
+        )
+      )
+      const mapCalls = fetchMock.mock.calls.filter(([url]) => /\/games\/10\/map(\/resolution)?\?/.test(String(url)))
+      expect(mapCalls.some(([url]) => String(url).includes('/map?'))).toBe(true)
+      expect(mapCalls.some(([url]) => String(url).includes('/map/resolution?'))).toBe(true)
+      for (const [, init] of mapCalls) {
+        expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer the-access-token')
+      }
+    } finally {
+      clearTokens()
+    }
+  })
+
   it('lets the viewer switch the board image between board / own pending orders / last resolution', async () => {
     const fetchMock = stubFetchActive(activeMovementState, francePlayers)
     vi.stubGlobal('fetch', fetchMock)
-    // jsdom has no object URLs; the orders map is shown from one.
-    URL.createObjectURL = vi.fn(() => 'blob:orders-map')
-    URL.revokeObjectURL = vi.fn()
-
     const { container } = render(
       <MemoryRouter initialEntries={['/games/10']}>
         <AuthContext.Provider value={mockAuth}>
@@ -1776,8 +1823,8 @@ describe('GameView — results panel (E4)', () => {
     // <img src> sends none) and shown from a blob URL.
     fireEvent.click(within(container).getByRole('button', { name: 'My pending orders' }))
     await waitFor(() => {
-      expect((container.querySelector('[data-testid="map-inline"]') as HTMLImageElement).src).toBe(
-        'blob:orders-map'
+      expect((container.querySelector('[data-testid="map-inline"]') as HTMLImageElement).src).toContain(
+        'blob:/api/games/10/map/orders?'
       )
     })
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/games/10/map/orders'))).toBe(true)
