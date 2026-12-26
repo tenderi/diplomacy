@@ -11,12 +11,11 @@ of reaching a new player.
 **The rules the examples must obey** (verified against
 ``engine/orders/parser.py`` and ``engine/map_loader.py``):
 
-- **Provinces are 3-letter codes** — ``BER``, ``KIE``, ``STP/SC``. Full names do
-  *not* parse: ``maps/standard.map``'s ``=`` lines register only their
-  right-hand-side spellings as aliases, and no full name is among them
-  (``aliases['berlin']`` is ``None``). Single-word aliases like ``baltic`` or
-  ``burg`` do work; multi-word names such as ``English Channel`` cannot, because
-  the grammar tokenizes on whitespace.
+- **Provinces are 3-letter codes or full names** -- ``BER``, ``Silesia``,
+  ``North Sea`` (each ``=`` line's left-hand side in ``maps/standard.map`` is an
+  alias; multi-word names are joined via ``name_phrases``). A coast is ``STP/SC``,
+  ``Spain(sc)``, ``Spain (sc)`` or ``Spain (south coast)``. Single-word aliases
+  like ``baltic`` or ``burg`` work too.
 - **The unit kind must be ``A`` or ``F``.** ``ARMY``/``FLEET`` are rejected
   outright (``expected unit kind 'A' or 'F'``).
 - **Verbs accept both short and long forms**, and mixing them with the short
@@ -50,13 +49,14 @@ REJECTED_ORDER_FORMS = (
 # The shared "how do I write an order" block. Imported by /rules, /help, and
 # the demo-game help so the three cannot disagree again.
 ORDER_FORMAT_NOTES = """*📝 Order Format:*
-• Provinces are 3-letter codes: `BER`, `KIE`, `MAO`, and `STP/SC` for a coast
-• Units are always `A` (army) or `F` (fleet), never spelled out
+• Provinces: 3-letter codes (`BER`, `MAO`) or full names (`A BER - Silesia`)
+• Coasts: `STP/SC` or spelled out (`F MAO - Spain (sc)`)
+• Units are `A` (army) or `F` (fleet), never spelled out
 • Verbs work short or long: `H`/`HOLD`, `S`/`SUPPORT`, `C`/`CONVOY`, `R`/`RETREAT`, `D`/`DISBAND`, `BUILD`
-• Mixing the two is fine: `A BER H` ✅ and `A BER HOLD` ✅ are the same order
+• Mixing is fine: `A BER H` and `A BER HOLD` are the same order
 • Case doesn't matter, and common aliases work (`baltic` for `BAL`)
 • Always start with the unit. Not accepted: `PAR H` (write `A PAR H`), `RETREAT F IRI - MAO` (write `F IRI R MAO`), `REMOVE F LIV` (write `D F LIV`), `A LON - NTH - BEL` (write `A LON - BEL VIA CONVOY`)
-• Not sure of a code? Use `/orderall` or `/selectunit` — they only offer legal orders"""
+• Unsure? `/orderall` and `/selectunit` only offer legal orders"""
 
 RULES_TEXT = f"""
 📜 *Diplomacy Rules & Order Syntax*
@@ -161,7 +161,7 @@ a notification about -- so the game id is only needed to switch games.
 *📝 Orders*
 • `/orderall` - Order every unit, one by one, then submit them together
 • `/selectunit` - Order a single unit
-• `/orders <orders>` - Type orders, separated by `;`. Each adds to the ones you sent before; a new order for a unit replaces its old one
+• `/orders <orders>` - Type orders, separated by `;`. They add to earlier ones; a new order for a unit replaces its old one
 • `/myorders`, `/clearorders`, `/orderhistory`
 • `/replay <game_id> <turn>` - The board at the start of a turn (a number, or a phase code such as `S1901M`)
 
