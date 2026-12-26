@@ -622,33 +622,23 @@ class _Resolver:
         convoying fleet takes part in dependency cycles like any other order."""
         return not self._is_dislodged(c.unit.province)
 
-    def _convoy_has_move(self, c: Convoy) -> bool:
-        """True if some legal Move order matches this convoy's army (origin→dest)."""
-        for item in self.items.values():
-            m = item.order
-            if (
-                isinstance(m, Move)
-                and m.unit.province == c.origin.province
-                and m.dest.province == c.dest.province
-            ):
-                return True
-        return False
-
-    def _convoy_path_intact(self, c: Convoy) -> bool:
-        """Does a working convoy path still exist for the army this fleet serves?
-
-        True even if the army merely bounced, as long as the fleet chain is whole;
-        False when the chain is broken by a dislodged sibling fleet.
-        """
-        for item in self.items.values():
-            m = item.order
-            if (
-                isinstance(m, Move)
-                and m.unit.province == c.origin.province
-                and m.dest.province == c.dest.province
-            ):
-                return self._convoy_path_works(m)
-        return False
+    def _convoyed_move(self, c: Convoy) -> Optional[Move]:
+        """The army move this convoy carries: the legal Move from its origin to its
+        destination that actually goes by convoy (``_uses_convoy``). ``None`` when
+        there is no such move, or when the army walks there instead (a foreign
+        convoy without VIA, adjudication.md §6): the convoy then carried nothing.
+        Reporting only; adjudication reads ``_uses_convoy`` on the move itself."""
+        item = self.items.get(c.origin.province)
+        if item is None:
+            return None
+        m = item.order
+        if (
+            isinstance(m, Move)
+            and m.dest.province == c.dest.province
+            and self._uses_convoy(m)
+        ):
+            return m
+        return None
 
     def _legal_move(self, m: Move, unit: Unit) -> bool:
         """Is ``m`` a legal move for ``unit`` (reachable destination)?"""
@@ -984,11 +974,13 @@ class _Resolver:
                 else:
                     code = ResultCode.CUT
             elif isinstance(o, Convoy):
-                if not self._convoy_has_move(o):
-                    code = ResultCode.VOID  # no matching army move to convoy (6.D.27)
+                carried = self._convoyed_move(o)
+                if carried is None:
+                    # No army move to convoy (6.D.27), or the army walked.
+                    code = ResultCode.VOID
                 elif not item.value:
                     code = ResultCode.DISLODGED
-                elif prov in self._disrupted or self._convoy_path_intact(o):
+                elif prov in self._disrupted or self._convoy_path_works(carried):
                     # A fleet whose convoy a paradox disrupted did all it was
                     # ordered to (DATC 6.F.16 to 6.F.18): OK, though no army crossed.
                     code = ResultCode.OK

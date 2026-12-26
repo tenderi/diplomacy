@@ -194,7 +194,8 @@ _BOARDS: dict[int, list[tuple[str, str, str, bool]]] = {
     ],
     23374: [
         ("ITALY", "F ADR C A TUN - NAP", "VOID", False),
-        ("FRANCE", "F AEG C A BUL - GRE", "OK", False),
+        # A BUL - GRE (no VIA) walks: the French convoy carried nothing (VOID).
+        ("FRANCE", "F AEG C A BUL - GRE", "VOID", False),
         ("ENGLAND", "F ALB S F EAS - ION", "OK", False),
         ("ITALY", "A BUL - GRE", "BOUNCE", False),
         ("ENGLAND", "F EAS - ION", "BOUNCE", False),

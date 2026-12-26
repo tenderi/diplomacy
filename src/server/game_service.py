@@ -19,6 +19,7 @@ from datetime import datetime
 from typing import Any, Optional, Sequence
 
 from persistence.game_repo import PhaseInputsChangedError, StaleGameError
+from engine.adjudicator.movement import convoy_route_possible
 from engine.adjudicator.retreats import compute_retreat_options
 from engine.map_loader import MapData, load_standard_map
 from engine.game import Game, powers_on_board
@@ -43,8 +44,10 @@ from engine.types import (
     Order,
     PhaseType,
     ProvinceType,
+    Season,
     SupportHold,
     SupportMove,
+    Unit,
     UnitKind,
     VICTORY_CENTERS,
     Waive,
@@ -2374,7 +2377,10 @@ def result_reason(r: dict[str, Any], results: list[dict[str, Any]]) -> Optional[
     - a ``VOID`` support of a move onto a unit of the supporter's own power that
       stayed: "it would dislodge your own A BUR" (DATC 6.D.10; the order was legal);
     - a ``NO_CONVOY`` move or convoy whose convoying fleet was dislodged:
-      "F NTH was dislodged".
+      "F NTH was dislodged";
+    - a ``VOID`` support or convoy that was legal but found no matching order:
+      "A VEN did not move to TRI", "A LON held", "A HOL moved by land, so the
+      convoy was not used".
 
     ``None`` when the code says it all."""
     order, code = r["order"], r["result"]
@@ -2394,6 +2400,8 @@ def result_reason(r: dict[str, Any], results: list[dict[str, Any]]) -> Optional[
         return None
     if order["type"] == "SUPPORT_HOLD" and code == "VOID":
         return _unordered_support_reason(r, results)
+    if order["type"] == "CONVOY" and code == "VOID":
+        return _unused_convoy_reason(r, results)
     if code == "NO_CONVOY" and order["type"] in ("MOVE", "CONVOY"):
         origin = _province(order.get("unit") if order["type"] == "MOVE" else order.get("origin"))
         dest = _province(order.get("dest"))
@@ -2445,6 +2453,44 @@ def _unordered_support_reason(r: dict[str, Any], results: list[dict[str, Any]]) 
         if _province(o["order"].get("unit")) == target and o["order"]["type"] == "MOVE":
             return f"{_unit_text(o)} moved" if o["result"] == "OK" else f"{_unit_text(o)} was ordered to move"
     return None
+
+
+def _convoy_route_through(r: dict[str, Any], results: list[dict[str, Any]], origin: str, dest: str) -> bool:
+    """Whether the convoying fleet lies on a possible route from ``origin`` to
+    ``dest`` on the turn's board (every unit has a result; only sea fleets make a
+    route): a convoy off any route is genuinely invalid."""
+    fleets = frozenset(
+        Unit(UnitKind.FLEET, o["order"]["power"], location_from_str(o["order"]["unit"]))
+        for o in results
+        if _unit_text(o).startswith("F")
+    )
+    board = GameState(1901, Season.SPRING, PhaseType.MOVEMENT, units=fleets)
+    fleet = _province(r["order"].get("unit"))
+    return convoy_route_possible(load_standard_map(), board, origin, dest, through=fleet)
+
+
+def _unused_convoy_reason(r: dict[str, Any], results: list[dict[str, Any]]) -> Optional[str]:
+    """Why a legal convoy carried nothing: the army walked there instead (a foreign
+    convoy without VIA, adjudication.md §6), moved elsewhere, held, or did
+    something else. ``None`` when the order was genuinely invalid (no army there,
+    or the fleet on no possible route), so the caller keeps "invalid"."""
+    order = r["order"]
+    origin, dest = _province(order.get("origin")), _province(order.get("dest"))
+    army = next((o for o in results if _province(o["order"].get("unit")) == origin), None)
+    if army is None or not _unit_text(army).startswith("A") or army["result"] == "VOID":
+        return None
+    if not _convoy_route_through(r, results, origin, dest):
+        return None
+    unit, kind, moved = _unit_text(army), army["order"]["type"], army["result"] == "OK"
+    if kind == "MOVE" and _province(army["order"].get("dest")) == dest:
+        how = "moved" if moved else "tried to move"
+        return f"{unit} {how} to {dest} by land, so the convoy was not used"
+    if kind == "MOVE":
+        there = _province(army["order"].get("dest"))
+        return f"{unit} moved to {there} instead" if moved else f"{unit} tried to move to {there} instead"
+    if kind == "HOLD":
+        return f"{unit} held"
+    return f"{unit} did not move to {dest}"
 
 
 def _ordered_province(order: str) -> str:
