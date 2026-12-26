@@ -110,32 +110,9 @@ def test_every_documented_order_parses(constant: str, order: str) -> None:
     except OrderParseError as exc:
         pytest.fail(
             f"help_text.{constant} documents {order!r}, which the engine rejects: "
-            f"{exc}. Use canonical 3-letter province codes and `A`/`F` for the "
+            f"{exc}. Use province codes or full names and `A`/`F` for the "
             f"unit kind (see help_text.py's module docstring)."
         )
-
-
-@pytest.mark.unit
-def test_help_text_teaches_no_full_province_names() -> None:
-    """Guard the specific regression: `A Berlin - Kiel` instead of `A BER - KIE`.
-
-    Track G1's decision was **codes only** — 26 of the map's province names are
-    multi-word (`English Channel`, `Gulf of Bothnia`) and the order grammar
-    tokenizes on whitespace, so supporting single-word names alone would make
-    `A Burgundy - Ruhr` work while `F English Channel - NTH` failed. A parse check
-    alone would not catch a *new* full name that happens to be a valid alias
-    (`A baltic - BER` parses), so assert the shape of the text too.
-    """
-    offenders = [
-        (name, order)
-        for name, order in HELP_TEXT_ORDERS
-        # A mixed-case province token (`Berlin`) rather than a code (`BER`).
-        if re.search(r"\b[A-Z][a-z]{2,}\b", order)
-    ]
-    assert not offenders, (
-        "help text uses full province names, which do not parse: "
-        + ", ".join(f"help_text.{n}: {o!r}" for n, o in offenders)
-    )
 
 
 @pytest.mark.unit
