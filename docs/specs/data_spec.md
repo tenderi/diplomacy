@@ -72,7 +72,14 @@ retreat-phase: `Retreat`, `Disband`; adjustment-phase: `Build`, `Disband` (share
 All `Location`-typed fields, not strings — there is no separate "target province name"
 field to keep in sync with a `Location`. A support-to-hold may end in a hold word (`H`,
 `HOLD`, `HOLDS`); `F BRE S A PAR H` parses to the same order as `F BRE S A PAR`. A coast
-is written `PROV/XX` or `PROV(XX)`; on a fleet it must be one of the province's coasts,
+is written `PROV/XX` or `PROV(XX)`. The parenthesised form may follow a space and may
+spell the coast out, in any case: `Spain (sc)`, `SPA (SC)`, `Spain (south coast)`,
+`St. Petersburg (north coast)` are `SPA/SC`, `SPA/SC`, `SPA/SC`, `STP/NC`, in every
+place an order names a location. The coast words (`north`, `south`, `east`, `west`
+followed by `coast`) are grammar in `orders/parser.py`, not map aliases; any two letters
+in parentheses are taken as a coast code and checked as below (`Spain (wc)` is `WC is not
+a coast of SPA`), and anything else in parentheses (`Spain (southern coast)`) is a parse
+error. On a fleet the coast must be one of the province's coasts,
 or the order is a parse error (`parse error: XX is not a coast of SPA (SPA/NC or SPA/SC)`;
 on a province with no coasts, `F BRE/NC H` is `parse error: NC is not a coast of BRE (BRE
 has no coasts)`). An army ignores a coast its province has (`A GAS - SPA/NC` is `A GAS - SPA`, DATC

@@ -16,8 +16,10 @@ Design notes:
   separate alias table in this module. Full names are aliases too; a
   multi-word one (``North Sea``) is joined into its one-token alias
   (``northsea``) before tokenizing, from ``MapData.name_phrases``.
-- Coasts are recognised in both ``PROV/XX`` and ``PROV(XX)`` spellings, and
-  a coast the map's alias lines name otherwise resolves to its coast
+- Coasts are recognised in both ``PROV/XX`` and ``PROV(XX)`` spellings; a
+  parenthesised coast may follow a space and may be spelt out (``Spain (sc)``,
+  ``St. Petersburg (north coast)``), which ``_join_coast_words`` rewrites to
+  ``/XX`` before tokenizing. A coast the map's alias lines name otherwise resolves to its coast
   (``MapData.coast_aliases``: ``BULGARIA/NC`` is ``BUL/EC``). An
   army ignores a coast the province has (DATC 6.B.12: ``A GAS - SPA/NC``) but
   is refused one it lacks (``A RUM - SER/SC``, ``A SPA/XX H``). A fleet coast
@@ -69,6 +71,18 @@ class OrderParseError(ValueError):
 
 _COAST_RE = re.compile(r"^([A-Z]+)(?:/([A-Z]{2})|\(([A-Z]{2})\))$")
 
+# Coast words are grammar, not province aliases: the map's coast lines name
+# coasts in words only in their display names, which add no alias.
+_COAST_WORDS = {"north": "NC", "south": "SC", "east": "EC", "west": "WC"}
+
+# A parenthesised coast right after a name, optionally after spaces: ``(sc)``,
+# ``( SC )``, ``(south coast)``, ``(south-coast)``. Any two letters count as a
+# coast code, so ``Spain (xx)`` is refused as a coast of SPA, as ``SPA(XX)`` is.
+_SPACED_COAST_RE = re.compile(
+    r"(?<=[a-z0-9])\s*\(\s*(?:([a-z]{2})|(north|south|east|west)[\s-]*coast)\s*\)(?![a-z0-9])",
+    re.IGNORECASE,
+)
+
 _HOLD_WORDS = ("H", "HOLD", "HOLDS")
 _SUPPORT_WORDS = ("S", "SUPPORT", "SUPPORTS")
 _CONVOY_WORDS = ("C", "CONVOY", "CONVOYS")
@@ -102,6 +116,22 @@ def _join_province_names(text: str, map: MapData) -> str:
     if pattern is None:
         return text
     return pattern.sub(lambda m: re.sub(r"[\s.'-]+", "", m.group(0)), text)
+
+
+def _join_coast_words(text: str) -> str:
+    """Write each parenthesised coast as ``/XX`` on the name before it:
+    ``Spain (south coast)`` and ``Spain (sc)`` become ``Spain/SC``.
+
+    ``PROV(XX)`` already parsed; this adds the spaced and spelt-out forms. The
+    rewritten token takes the same ``_split_coast_token`` path, so every coast
+    rule (army coasts, ``MapData.coast_aliases``, unknown coasts) applies as is.
+    """
+
+    def to_slash(match: re.Match[str]) -> str:
+        code = match.group(1) or _COAST_WORDS[match.group(2).lower()]
+        return f"/{code.upper()}"
+
+    return _SPACED_COAST_RE.sub(to_slash, text)
 
 
 def _tokenize(text: str) -> list[str]:
@@ -247,7 +277,7 @@ def parse_order(text: str, *, power: str, map: MapData) -> Order:
     if not text or not text.strip():
         raise OrderParseError("empty order text")
 
-    tokens = _tokenize(_join_province_names(text.strip(), map))
+    tokens = _tokenize(_join_coast_words(_join_province_names(text.strip(), map)))
     tokens = _strip_power_prefix(tokens, power, map)
 
     if not tokens:

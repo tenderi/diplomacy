@@ -10,14 +10,14 @@
 >   silently.
 > - **When a track completes, delete its section.** The commit message and the pull request
 >   carry the write-up (what was wrong, what changed, the evidence); `git log` is the
->   history. Track letters run in sequence; the next free one is **EV**.
+>   history. Track letters run in sequence; the next free one is **EW**.
 > - Other sessions may be working in parallel: fetch and rebase on `origin/main` before
 >   opening a PR, and take the next free version tag and track letter from `origin/main`.
 
 ## Status
 
-- **Last updated:** 2026-12-25. EU-L7 is done in the repository (the agent DB role is an allow-list; its timeout cannot be lifted); production needs the toolkit reinstalled. EU-M2's application part is done (5 unfinished games and 10 creations an hour per creator, the bot's demo exempt from the cap; sandbox map 30/min, adjudicate 120/min; its host CPU limit and history rows stay open). EU-L5's application part (`mark_inactive` header token, admin audit log) and EU-L6 (DAIDE lockout growth, connection cap) are done. EU-L2 (only the bot may backdate a message) and EU-L9 (per-game join-password failure budget, 8-character minimum) are done. EU-M3 is done (a group or password game's reads answer only its members and the bot; anyone else gets 404). EU-L3 (reset tokens and link codes stored as sha256, consumed atomically, one live per user) is done. EU-L1 (shared Telegram identities refused) and EU-L8 (health probes leak no exception text) are done. EU-M4 and EU-M1 are done (the `/link` limit is per Telegram user only; web sessions can be revoked: `users.token_version`, password reset and "Log out everywhere" end every session, and a refresh chain ends 30 days after login). Track ES (the bot play-through findings) is done.
-- **Open tracks:** EU (the December 2026 security review — highest priority, EU-C1 and EU-H1 are done; EU-C1 takes effect once the maintainer reinstalls the host toolkit), ER (drop a temporary pip-audit ignore), F (a human playing the game end to end — the first play-throughs are
+- **Last updated:** 2026-12-26. EV (coasts written `Spain (sc)` or `Spain (south coast)` parse) is done; its section goes once merged. EU-L7 is done in the repository (the agent DB role is an allow-list; its timeout cannot be lifted); production needs the toolkit reinstalled. EU-M2's application part is done (5 unfinished games and 10 creations an hour per creator, the bot's demo exempt from the cap; sandbox map 30/min, adjudicate 120/min; its host CPU limit and history rows stay open). EU-L5's application part (`mark_inactive` header token, admin audit log) and EU-L6 (DAIDE lockout growth, connection cap) are done. EU-L2 (only the bot may backdate a message) and EU-L9 (per-game join-password failure budget, 8-character minimum) are done. EU-M3 is done (a group or password game's reads answer only its members and the bot; anyone else gets 404). EU-L3 (reset tokens and link codes stored as sha256, consumed atomically, one live per user) is done. EU-L1 (shared Telegram identities refused) and EU-L8 (health probes leak no exception text) are done. EU-M4 and EU-M1 are done (the `/link` limit is per Telegram user only; web sessions can be revoked: `users.token_version`, password reset and "Log out everywhere" end every session, and a refresh chain ends 30 days after login). Track ES (the bot play-through findings) is done.
+- **Open tracks:** EU (the December 2026 security review — highest priority, EU-C1 and EU-H1 are done; EU-C1 takes effect once the maintainer reinstalls the host toolkit), ER (drop a temporary pip-audit ignore), EV (done, delete on merge), F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
@@ -70,6 +70,15 @@ that CairoSVG rendered from our own SVG.
 
 - [ ] Once Pillow releases a fix: bump it in the `.in`/`.txt` locks and remove
       `--ignore-vuln CVE-2026-137940` from `.github/workflows/test.yml`.
+
+# Track EV — Coast spellings players type
+
+From the review of PR #602 (v5.46.0): `Spain(sc)` and `SPA/SC` parse, but `Spain (sc)`,
+`St. Petersburg (nc)` and `Spain (south coast)` did not.
+
+- [x] **EV1**: a parenthesised coast may follow a space and be spelt out (`(nc)`, `(north
+      coast)`, any case) in every order position; a corpus check proves every order that
+      parsed before parses identically.
 
 # Track F — Manual acceptance (maintainer)
 
