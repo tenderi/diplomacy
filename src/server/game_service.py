@@ -72,6 +72,12 @@ DEMO_MAP_NAME = "demo"
 # lands between its read and its write (``PhaseInputsChangedError``).
 _ADJUDICATION_ATTEMPTS = 5
 
+# The reply to a WAIVE from a power owed builds that has nowhere to build.
+_NO_SITE_WAIVE_NOTE = (
+    "nothing to waive: you have no free home centre of your own to build on, "
+    "so your builds are waived anyway"
+)
+
 
 class OrderError(ValueError):
     """A submitted order was ill-formed or illegal for the current state."""
@@ -339,6 +345,13 @@ class GameService:
                 results.append({"order": raw, "ok": False, "reason": f"parse error: {exc}"})
                 continue
             vr = validate(order, state, self._map)
+            if vr.ok and isinstance(order, Waive) and self._owed_builds_without_a_site(state, power):
+                # Owed builds but no free home centre: the adjudicator waives
+                # them itself and the power is not waited on. A typed WAIVE
+                # says just that, so accept it as the no-op it is instead of
+                # refusing it as "0 builds; 1 build/waive submitted".
+                results.append({"order": raw, "ok": True, "reason": None, "stored": None, "note": _NO_SITE_WAIVE_NOTE})
+                continue
             if vr.ok:
                 needs_convoy = (
                     isinstance(order, Move)
@@ -518,6 +531,16 @@ class GameService:
         return (
             [s for i, s in enumerate(kept) if i not in drop],
             [s for i, s in enumerate(kept) if i in drop],
+        )
+
+    def _owed_builds_without_a_site(self, state: GameState, power: str) -> bool:
+        """An adjustment phase in which ``power`` has more centres than units
+        but no vacant, owned home centre to build on: it can only waive, and the
+        adjudicator does that for it (``powers_with_orders_to_give`` leaves it out)."""
+        return (
+            state.phase_type is PhaseType.ADJUSTMENT
+            and len(state.centers_of(power)) > len(state.units_of(power))
+            and adjustments_owed(self._map, state, power) == 0
         )
 
     def _parse_stored(self, stored: str, power: str) -> Optional[Order]:

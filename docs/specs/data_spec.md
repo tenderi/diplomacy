@@ -646,7 +646,11 @@ occupied; at a zero delta the order's own reason comes first (`no unit to disban
 is a whole-submission rule and lives in `GameService._check_orders`: a submission may hold
 at most `adjustments_owed` builds/waives (the delta, capped at the vacant owned home
 centres — the `adjustment.slots` of `legal_orders`, which also carries the `centers` and `units` the delta is made of) or disbands; the later ones beyond it
-are refused (`ENGLAND has 1 build; 2 builds/waives submitted`). When orders are merged
+are refused (`ENGLAND has 1 build; 2 builds/waives submitted`). One exception: a power owed
+builds with no vacant owned home centre (`slots` 0) has nothing to order, so a typed `WAIVE`
+from it is accepted as a no-op — not stored, `stored` null, with the note `nothing to waive:
+you have no free home centre of your own to build on, so your builds are waived anyway` —
+and `legal_orders` offers it an empty menu, not a lone `WAIVE`. When orders are merged
 (`merge=true`, every bot path) the stored ones are trimmed to make room for the new ones —
 stored waives first, then the oldest — so the stored list never exceeds the count: a
 `WAIVE` sent after `BUILD F KIE` replaces it, as a build sent after a waive does. The
@@ -688,8 +692,8 @@ phase, via `server.legal_orders.powers_with_orders_to_give`: every power with a 
 movement phase, only powers with a dislodged unit that has at least one retreat option
 (`DislodgedUnit.retreats`, from `compute_retreat_options`) in a retreat phase, and in an
 adjustment phase only powers that must disband or that are owed a build and have a vacant
-owned home centre to put it on. A power `legal_orders_for_power` would offer nothing but
-`WAIVE`, or nothing but disbands of units with nowhere to retreat, is not waited on: the
+owned home centre to put it on. A power owed builds with no such centre (an empty
+`legal_orders_for_power` menu), or one with nothing but disbands of units with nowhere to retreat, is not waited on: the
 adjudicator waives or disbands for it anyway, so it is in `nothing_to_do`. A power with
 one unit that can retreat is waited on, and owes an order for that unit only (a trapped
 unit needs none to make it complete).

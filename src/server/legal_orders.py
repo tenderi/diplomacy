@@ -89,7 +89,8 @@ def legal_orders_for_power(map: MapData, state: GameState, power: str) -> dict[s
     Every key of ``orders_by_unit`` is exactly ``f"{kind} {location}"`` (coast
     included), and every string in that bucket starts with that key. ``WAIVE``
     is not unit-specific and so appears only in the flat ``orders`` list, not
-    under any ``orders_by_unit`` key.
+    under any ``orders_by_unit`` key, and only when the power has a legal
+    build: one owed builds with no free home centre gets an empty menu.
     """
     power = power.upper()
     out: dict[str, Any] = {
@@ -154,8 +155,8 @@ def powers_with_orders_to_give(map: MapData, state: GameState) -> frozenset[str]
 
     Same delta and same ``legal_builds`` filter as ``legal_orders_for_power``,
     so a power is listed here exactly when that function would hand it a
-    non-empty menu (``WAIVE`` alone does not count, nor does a retreat menu of
-    nothing but disbands).
+    non-empty menu (one owed builds with no site gets an empty one, not a lone
+    ``WAIVE``; a retreat menu of nothing but disbands does not count).
     """
     if state.status is GameStatus.COMPLETED:
         return frozenset()  # nobody has anything left to order
@@ -428,12 +429,17 @@ def _adjustment_orders(
     delta = centers - len(my_units)
 
     if delta > 0:
-        for b in legal_builds(power, state, map):
+        builds = legal_builds(power, state, map)
+        for b in builds:
             key = f"{b.kind.value} {b.location}"
             s = format_order(b, {b.location.province: b.kind.value})
             orders_by_unit.setdefault(key, []).append(s)
             flat.append(s)
-        flat.append("WAIVE")
+        if builds:
+            # With no free home centre the power has nothing to order: the
+            # adjudicator waives its builds itself (``slots`` is 0), so the menu
+            # offers no WAIVE either -- the clients say "nothing to order".
+            flat.append("WAIVE")
         adjustment = {
             "delta": delta,
             "action": "build",
