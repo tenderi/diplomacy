@@ -245,8 +245,10 @@ unbroken chain, the move works — losing one fleet in a multi-fleet, multi-rout
 order does not fail the whole move.
 
 Three convoy-order result codes reflect fine distinctions DATC cares about:
-`VOID` (no matching army move exists to convoy — 6.D.27 — or the fleet is on no possible
-route, above), `DISLODGED` (the fleet itself
+`VOID` (the convoy carried nothing: no matching army move exists to convoy — 6.D.27 —,
+the army walked there instead because only a foreign convoy was on offer and it gave no
+VIA, or the fleet is on no possible route, both above; a void convoy is reported `VOID`
+even when the fleet is dislodged), `DISLODGED` (the fleet itself
 was dislodged this phase), and `NO_CONVOY` (the fleet survived but the chain is broken
 elsewhere, e.g. a sibling fleet died) vs. plain `OK` (chain intact, even if the convoyed
 army merely bounced at the far end — the convoy did its job; or the fleet's convoy was

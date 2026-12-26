@@ -504,7 +504,11 @@ In both responses `order` and the bare `result`/`dislodged`/`retreat_options`/`c
 passed through unchanged; `/last_resolution` adds `power` on top, and `reason` where the
 code alone would mislead (`GameService.result_reason`, read from the same resolution's other
 results): a `VOID` support of a move onto a unit of the supporter's own power that stayed,
-`"it would dislodge your own F TRI"`, and a `NO_CONVOY` move or convoy whose convoying fleet
+`"it would dislodge your own F TRI"`; a legal `VOID` support or convoy that found no
+matching order, `"A VEN did not move to TRI"`, `"A LON held"`, `"A LON moved to WAL
+instead"`, or for a convoy whose army walked, `"A HOL moved to BEL by land, so the convoy
+was not used"` (a convoy with no army at its origin or its fleet on no possible route keeps
+no reason: it was invalid); and a `NO_CONVOY` move or convoy whose convoying fleet
 was dislodged, `"F NTH was dislodged"` (`GameService.last_resolution_view`). This is what a
 client uses to answer "what happened to my orders?" without re-deriving adjudication itself. The web results
 list (`OrderEntry.tsx` `ResultList`, text from `lib/resultText.ts` `describeResult`) shows

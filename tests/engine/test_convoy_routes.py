@@ -173,3 +173,47 @@ def test_possible_route_through_a_fleet_needs_a_simple_path() -> None:
     assert not r._possible_route("LVP", "HOL", through="MAO", without="ENG")
     # NWG touches EDI, so there it ends a route: LVP - IRI - ENG - NTH - NWG - EDI.
     assert r._possible_route("LVP", "EDI", through="NWG")
+
+
+def test_a_foreign_convoy_of_an_army_that_walks_is_void_not_broken() -> None:
+    """Repro A: A HOL - BEL without VIA walks (only foreign convoys are on
+    offer, adjudication.md §6), so the dislodgement of F NTH breaks nothing:
+    both English convoys carried nothing and are VOID, not NO_CONVOY."""
+    h = Harness()
+    h.units("GERMANY", "A HOL")
+    h.units("ENGLAND", "F HEL", "F NTH")
+    h.units("FRANCE", "F ENG", "F LON")
+    h.orders("GERMANY", "A HOL - BEL")
+    h.orders("ENGLAND", "F HEL C A HOL - BEL", "F NTH C A HOL - BEL")
+    h.orders("FRANCE", "F ENG - NTH", "F LON S F ENG - NTH")
+    h.adjudicate()
+    h.assert_result("A HOL", ResultCode.OK)
+    h.assert_result("F HEL", ResultCode.VOID)
+    h.assert_result("F NTH", ResultCode.VOID)
+    assert h.unit_powers_at("BEL") == "GERMANY"
+    assert h.unit_powers_at("NTH") == "FRANCE"
+
+
+def test_a_foreign_convoy_of_an_army_that_walks_does_not_succeed() -> None:
+    """Repro B: A PIC - BEL walks; F ENG's convoy carried nothing, so it is
+    VOID rather than OK."""
+    h = Harness()
+    h.units("FRANCE", "A PIC")
+    h.units("ENGLAND", "F ENG")
+    h.orders("FRANCE", "A PIC - BEL")
+    h.orders("ENGLAND", "F ENG C A PIC - BEL")
+    h.adjudicate()
+    h.assert_result("A PIC", ResultCode.OK)
+    h.assert_result("F ENG", ResultCode.VOID)
+    assert h.unit_powers_at("BEL") == "FRANCE"
+
+
+def test_an_own_convoy_of_an_adjacent_army_still_carries_it() -> None:
+    """The army's own convoy is intent enough (DATC 4.A.3 d): A PIC goes by sea
+    and F ENG's convoy succeeds."""
+    h = Harness()
+    h.units("FRANCE", "A PIC", "F ENG")
+    h.orders("FRANCE", "A PIC - BEL", "F ENG C A PIC - BEL")
+    h.adjudicate()
+    h.assert_result("A PIC", ResultCode.OK)
+    h.assert_result("F ENG", ResultCode.OK)

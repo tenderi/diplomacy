@@ -148,6 +148,75 @@ def test_a_convoy_with_no_fleet_ordered_keeps_no_convoy_route() -> None:
     assert _reasons(res) == {}
 
 
+def test_a_foreign_convoy_of_an_army_that_walked_says_it_moved_by_land() -> None:
+    # Repro A: A HOL walks to BEL (no VIA, only English convoys); F NTH's
+    # dislodgement broke nothing, so no "convoy was broken" for F HEL.
+    res = _resolve(
+        {"A HOL": "GERMANY", "F HEL": "ENGLAND", "F NTH": "ENGLAND", "F ENG": "FRANCE", "F LON": "FRANCE"},
+        {
+            "GERMANY": ["A HOL - BEL"],
+            "ENGLAND": ["F HEL C A HOL - BEL", "F NTH C A HOL - BEL"],
+            "FRANCE": ["F ENG - NTH", "F LON S F ENG - NTH"],
+        },
+    )
+    walked = "A HOL moved to BEL by land, so the convoy was not used"
+    assert _reasons(res) == {"F HEL C A HOL - BEL": walked, "F NTH C A HOL - BEL": walked}
+    assert _outcomes(res)["ENGLAND"] == [
+        f"F HEL C A HOL - BEL had no effect: {walked}.",
+        f"F NTH C A HOL - BEL had no effect: {walked}; dislodged by F ENG (FRANCE).",
+    ]
+
+
+def test_a_foreign_convoy_of_an_army_that_walked_and_bounced_says_it_tried() -> None:
+    res = _resolve(
+        {"A PIC": "FRANCE", "F ENG": "ENGLAND", "A BEL": "GERMANY"},
+        {"FRANCE": ["A PIC - BEL"], "ENGLAND": ["F ENG C A PIC - BEL"], "GERMANY": ["A BEL H"]},
+    )
+    assert _reasons(res)["F ENG C A PIC - BEL"] == "A PIC tried to move to BEL by land, so the convoy was not used"
+
+
+@pytest.mark.parametrize(
+    ("army_order", "reason"),
+    [
+        ("A LON H", "A LON held"),
+        ("A LON - WAL", "A LON moved to WAL instead"),
+        ("A LON S A YOR", "A LON did not move to BEL"),
+    ],
+)
+def test_a_legal_convoy_whose_army_did_not_go_says_what_the_army_did(army_order: str, reason: str) -> None:
+    res = _resolve(
+        {"A LON": "ENGLAND", "A YOR": "ENGLAND", "F NTH": "ENGLAND"},
+        {"ENGLAND": [army_order, "A YOR H", "F NTH C A LON - BEL"]},
+    )
+    assert _reasons(res) == {"F NTH C A LON - BEL": reason}
+    assert f"F NTH C A LON - BEL had no effect: {reason}." in _outcomes(res)["ENGLAND"]
+
+
+def test_a_convoy_whose_army_bounced_elsewhere_says_it_tried() -> None:
+    res = _resolve(
+        {"A LON": "ENGLAND", "F NTH": "ENGLAND", "A WAL": "FRANCE"},
+        {"ENGLAND": ["A LON - WAL", "F NTH C A LON - BEL"], "FRANCE": ["A WAL H"]},
+    )
+    assert _reasons(res) == {"F NTH C A LON - BEL": "A LON tried to move to WAL instead"}
+
+
+@pytest.mark.parametrize(
+    ("units", "orders", "line"),
+    [
+        # No unit at the origin.
+        ({"F NTH": "ENGLAND"}, ["F NTH C A LON - BEL"], "F NTH C A LON - BEL"),
+        # The unit at the origin is a fleet.
+        ({"F LON": "ENGLAND", "F NTH": "ENGLAND"}, ["F LON H", "F NTH C A LON - BEL"], "F NTH C F LON - BEL"),
+        # F MAO is on no route from LON to BEL.
+        ({"A LON": "ENGLAND", "F MAO": "ENGLAND"}, ["A LON H", "F MAO C A LON - BEL"], "F MAO C A LON - BEL"),
+    ],
+)
+def test_a_genuinely_invalid_convoy_stays_invalid(units: dict[str, str], orders: list[str], line: str) -> None:
+    res = _resolve(units, {"ENGLAND": orders})
+    assert _reasons(res) == {}
+    assert f"{line} was invalid, so the unit held." in _outcomes(res)["ENGLAND"]
+
+
 def test_own_unit_support_note_names_the_unit() -> None:
     assert own_unit_support_note("F", Location("TRI")) == (
         "your own F TRI is there: this support has no effect unless it moves away"
