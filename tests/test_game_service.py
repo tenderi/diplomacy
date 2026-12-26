@@ -918,6 +918,54 @@ class TestMergedAdjustmentOrders:
         again = service.submit_orders(gid, "GERMANY", ["BUILD F KIE"], merge=True)[0]
         assert "replaced" not in again and "note" not in again
 
+    def _germany_owed_builds_with_no_site(self, service) -> str:
+        """GERMANY: 5 centres, 2 units; BER and KIE occupied by its own units,
+        MUN owned and occupied by France -- three builds owed, nowhere to build."""
+        gid = _new_game(service)
+        state = GameState(
+            1901, Season.WINTER, PhaseType.ADJUSTMENT,
+            units=frozenset({
+                Unit(UnitKind.ARMY, "GERMANY", Location("BER")),
+                Unit(UnitKind.FLEET, "GERMANY", Location("KIE")),
+                Unit(UnitKind.ARMY, "FRANCE", Location("MUN")),
+            }),
+            ownership={"BER": "GERMANY", "KIE": "GERMANY", "MUN": "FRANCE",
+                       "HOL": "GERMANY", "DEN": "GERMANY", "BEL": "GERMANY"},
+        )
+        service.restore_snapshot(gid, state_to_dict(state), phase_code="W1901A")
+        return gid
+
+    @pytest.mark.parametrize("merge", [False, True])
+    def test_a_waive_with_no_free_home_centre_is_an_accepted_no_op(self, service, merge):
+        """A WAIVE from a power owed builds with nowhere to build was refused
+        with "GERMANY has 0 builds; 1 build/waive submitted". It is accepted
+        and says the builds are waived anyway; nothing is stored."""
+        gid = self._germany_owed_builds_with_no_site(service)
+        results = service.submit_orders(gid, "GERMANY", ["WAIVE", "WAIVE"], merge=merge)
+        assert [(r["ok"], r["reason"], r["stored"], r["note"]) for r in results] == [
+            (True, None, None, "nothing to waive: you have no free home centre of your own "
+             "to build on, so your builds are waived anyway"),
+        ] * 2
+        assert service.pending_orders_view(gid).get("GERMANY", []) == []
+        assert "GERMANY" in service.orders_status(gid)["nothing_to_do"]
+
+    @pytest.mark.parametrize(
+        ("order", "reason"),
+        [
+            ("BUILD A BER", "BER is occupied"),
+            ("A BER B", "BER is occupied"),
+            ("BUILD F KIE", "KIE is occupied"),
+            ("BUILD A MUN", "MUN is not currently owned by GERMANY"),
+            ("BUILD A HOL", "HOL is not a home supply center of GERMANY"),
+        ],
+    )
+    def test_a_build_with_no_free_home_centre_is_refused_with_the_reason(self, service, order, reason):
+        """The reported "build accepted with no free home centre": refused, and why."""
+        gid = self._germany_owed_builds_with_no_site(service)
+        result = service.submit_orders(gid, "GERMANY", [order], merge=True)[0]
+        assert (result["ok"], result["reason"]) == (False, reason)
+        assert service.pending_orders_view(gid).get("GERMANY", []) == []
+
     def test_a_kept_stored_build_replaced_at_the_same_site_is_reported_too(self, service):
         """DAIDE's ``keep_stored`` path also drops a stored build for the same site."""
         gid = self._germany_one_build(service)

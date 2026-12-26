@@ -454,8 +454,9 @@ class TestPowersWithOrdersToGive:
 
     def test_adjustment_build_owed_but_no_vacant_home_centre_excluded(self) -> None:
         # France owns 4 centres (BEL captured) but all three home centres are
-        # occupied: delta +1, zero legal builds -> nothing to decide but WAIVE,
-        # which the adjudicator applies anyway.
+        # occupied: delta +1, zero legal builds -> nothing to order. The menu
+        # offers no WAIVE either (the adjudicator waives for it), so the clients
+        # say "nothing to order" rather than a lone WAIVE the power need not send.
         ownership = dict(_MAP.initial_ownership)
         ownership["BEL"] = "FRANCE"
         state = GameState(
@@ -471,7 +472,10 @@ class TestPowersWithOrdersToGive:
             ),
             ownership=ownership,
         )
-        assert legal_orders_for_power(_MAP, state, "FRANCE")["orders"] == ["WAIVE"]
+        menu = legal_orders_for_power(_MAP, state, "FRANCE")
+        assert menu["orders"] == []
+        assert menu["orders_by_unit"] == {}
+        assert menu["adjustment"] == {"delta": 1, "action": "build", "slots": 0, "centers": 4, "units": 3}
         assert "FRANCE" not in powers_with_orders_to_give(_MAP, state)
 
     def test_agrees_with_legal_orders_menu(self) -> None:
