@@ -441,6 +441,8 @@ export default function GameView() {
    * Static per map, so it is fetched once and never refreshed; `{}` until it arrives, which
    * every consumer renders correctly by falling back to the code. */
   const [provinceNames, setProvinceNames] = useState<ProvinceNames>({})
+  /** Static province pixel positions in the served PNG (EM2b-1); {} until loaded. */
+  const [provincePositions, setProvincePositions] = useState<Record<string, [number, number]>>({})
   /** The viewer's own power from GET /users/me/games: an anonymous game's player list
    * has no user ids to find it by. */
   const [ownPower, setOwnPower] = useState<string | null>(null)
@@ -654,6 +656,12 @@ export default function GameView() {
   // once on mount rather than per phase. A failure is non-fatal: every consumer falls
   // back to the bare province code, which is what the UI showed before G2.
   useEffect(() => {
+    apiJson<{ positions?: Record<string, [number, number]> }>('/maps/standard/province_positions')
+      .then((body) => setProvincePositions(body.positions ?? {}))
+      .catch(() => setProvincePositions({}))
+  }, [])
+
+  useEffect(() => {
     apiJson<{ provinces?: Record<string, ProvinceInfo> }>('/maps/standard/provinces')
       .then((body) => setProvinceNames(provinceNamesFromResponse(body)))
       .catch(() => setProvinceNames({}))
@@ -812,6 +820,15 @@ export default function GameView() {
 
   /** The viewer's power conceded or was eliminated: the API refuses its orders, draw votes,
    * quit and concede with 409, so none of those controls are offered. */
+  // Image-pixel positions of my units, for the phone map viewer's opening view (EM2b-2).
+  const ownUnitPoints = useMemo(() => {
+    const pts: Array<readonly [number, number]> = []
+    for (const u of state && myPower ? (state.units_by_power[myPower] ?? []) : []) {
+      const pos = provincePositions[u.location] ?? provincePositions[u.location.split('/')[0]]
+      if (pos) pts.push([pos[0], pos[1]] as const)
+    }
+    return pts
+  }, [state, myPower, provincePositions])
   const iAmOut = !!myPower && players.find((p) => p.power === myPower)?.out === true
   const iHaveSubmitted = !!(myPower && ordersStatus?.submitted.includes(myPower))
   const iHaveNothingToDo = !!(myPower && ordersStatus?.nothing_to_do?.includes(myPower))
@@ -1494,7 +1511,7 @@ export default function GameView() {
                 : 'Loading the map…'}
             </p>
           ) : (
-            <MapViewer src={mapUrl} fullSrc={mapFullUrl ?? undefined} alt={`${MAP_MODE_LABELS[mapMode]} — ${state.phase}`} />
+            <MapViewer focus={ownUnitPoints} src={mapUrl} fullSrc={mapFullUrl ?? undefined} alt={`${MAP_MODE_LABELS[mapMode]} — ${state.phase}`} />
           )}
         </div>
       )}
@@ -1675,6 +1692,7 @@ export default function GameView() {
         <MapLightbox
           src={mapFullUrl ?? mapUrl}
           alt={`${MAP_MODE_LABELS[mapMode]} — ${state.phase}`}
+          focus={ownUnitPoints}
           onClose={() => setMapPeek(false)}
         />
       )}

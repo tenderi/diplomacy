@@ -41,6 +41,33 @@ export function fitScaleFor(vw: number, vh: number, nw: number, nh: number): num
   return clampScale(Math.min(vw / nw, vh / nh))
 }
 
+/** Phone opening zoom when the viewer knows where the player's units are. */
+const FOCUS_SCALE = 0.5
+
+/**
+ * Opening transform. Fit unless a phone viewer has `focus` points (image pixels, e.g. the
+ * viewing player's units): then ~50% (never below Fit), centred on their centroid and
+ * clamped so the view never shows past the image edges. The offset is relative to the
+ * image centred in the viewport (the same convention as `Transform`).
+ */
+export function initialTransformFor(
+  vw: number, vh: number, nw: number, nh: number,
+  focus: ReadonlyArray<readonly [number, number]> | undefined, phone: boolean,
+): Transform {
+  const fit = fitScaleFor(vw, vh, nw, nh)
+  if (!phone || !focus?.length || !vw || !vh || !nw || !nh) return { scale: fit, x: 0, y: 0 }
+  const scale = clampScale(Math.max(fit, FOCUS_SCALE))
+  const cx = focus.reduce((a, p) => a + p[0], 0) / focus.length
+  const cy = focus.reduce((a, p) => a + p[1], 0) / focus.length
+  const limX = Math.max(0, (nw * scale - vw) / 2)
+  const limY = Math.max(0, (nh * scale - vh) / 2)
+  return {
+    scale,
+    x: Math.min(limX, Math.max(-limX, -(cx - nw / 2) * scale)),
+    y: Math.min(limY, Math.max(-limY, -(cy - nh / 2) * scale)),
+  }
+}
+
 /**
  * Scale about a fixed point so the pixel under the cursor stays under the cursor.
  * `px`/`py` are relative to the transform's origin (the centre of the viewport).
@@ -72,10 +99,12 @@ export interface MapViewerProps {
   fullSrc?: string
   /** Describes the map for both the inline image and the dialog (e.g. "Board, S1901M"). */
   alt: string
+  /** See `MapLightbox`. */
+  focus?: ReadonlyArray<readonly [number, number]>
   className?: string
 }
 
-export default function MapViewer({ src, fullSrc, alt, className }: MapViewerProps) {
+export default function MapViewer({ src, fullSrc, alt, focus, className }: MapViewerProps) {
   const [open, setOpen] = useState(false)
 
   return (
@@ -109,7 +138,7 @@ export default function MapViewer({ src, fullSrc, alt, className }: MapViewerPro
           Tap to enlarge
         </span>
       </button>
-      {open && <MapLightbox src={fullSrc ?? src} alt={alt} onClose={() => setOpen(false)} />}
+      {open && <MapLightbox src={fullSrc ?? src} alt={alt} focus={focus} onClose={() => setOpen(false)} />}
     </>
   )
 }
@@ -117,10 +146,12 @@ export default function MapViewer({ src, fullSrc, alt, className }: MapViewerPro
 interface MapLightboxProps {
   src: string
   alt: string
+  /** Image-pixel points (the viewing player's units) a phone viewer opens centred on. */
+  focus?: ReadonlyArray<readonly [number, number]>
   onClose: () => void
 }
 
-export function MapLightbox({ src, alt, onClose }: MapLightboxProps) {
+export function MapLightbox({ src, alt, focus, onClose }: MapLightboxProps) {
   const [transform, setTransform] = useState<Transform>(IDENTITY)
   /** Natural image size, needed to compute the "fit to viewport" scale. */
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null)
@@ -154,18 +185,17 @@ export function MapLightbox({ src, alt, onClose }: MapLightboxProps) {
   // Open fitted, and stay fitted through a resize or rotation until the user zooms or
   // pans. The viewport's size is only known after layout and changes with the window, so
   // the fit is recomputed whenever the image's natural size or the viewport's size
-  // changes, not once at load. (Opening at a fixed 55% "readable" zoom, centred, is what
-  // cropped France and the North Sea on a phone.)
+  // changes, not once at load. (Opening at a fixed 55% zoom centred on the *board* is what cropped
+  // France and the North Sea on a phone; the phone zoom is centred on the player's own
+  // units and clamped to the image instead.)
   useEffect(() => {
     const vp = viewportRef.current
     if (!natural || !vp) return
     const refit = () => {
       if (autoFit.current) {
-        setTransform({
-          scale: fitScaleFor(vp.clientWidth, vp.clientHeight, natural.w, natural.h),
-          x: 0,
-          y: 0,
-        })
+        setTransform(
+          initialTransformFor(vp.clientWidth, vp.clientHeight, natural.w, natural.h, focus, isPhoneWidth()),
+        )
       }
     }
     refit()
@@ -176,7 +206,7 @@ export function MapLightbox({ src, alt, onClose }: MapLightboxProps) {
       window.removeEventListener('resize', refit)
       ro?.disconnect()
     }
-  }, [natural])
+  }, [natural, focus])
 
   // Take focus on open and hand it back to whatever had it (the button that opened the
   // lightbox) on close, so a keyboard user isn't dropped at the top of the page.
