@@ -952,6 +952,8 @@ describe('GameView — deadline controls (DN5)', () => {
     )
     expect(await within(container).findByTestId('deadline-card')).toBeInTheDocument()
     expect(within(container).getByTestId('deadline-proposal')).toHaveTextContent('Yes 1/2 needed (GERMANY)')
+    // On a phone the details are folded: the summary line must still say a vote is open.
+    expect(within(container).getByTestId('turn-status-toggle')).toHaveTextContent(/ · deadline vote open$/)
   })
 
   it('hides them from a viewer who holds no seat', async () => {

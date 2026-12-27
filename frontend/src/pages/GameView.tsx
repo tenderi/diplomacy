@@ -1341,6 +1341,7 @@ export default function GameView() {
             <span className="min-w-0 flex-1">
               {formatDeadline(deadlineIso, now)}
               {ordersStatus && ordersStatus.missing.length > 0 && ` · waiting for ${ordersStatus.missing.join(', ')}`}
+              {deadlineProposal && ' · deadline vote open'}
             </span>
           </button>
           <div id="turn-status-details" className={statusOpen ? undefined : 'max-sm:hidden'} data-testid="turn-status-details">
