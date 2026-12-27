@@ -930,7 +930,7 @@ describe('GameView — deadline schedule', () => {
       </MemoryRouter>
     )
 
-    expect(await within(container).findByText('No deadline set for this phase.')).toBeInTheDocument()
+    expect(await within(container).findAllByText('No deadline set for this phase.')).toHaveLength(2)
     expect(within(container).queryByText(/Deadlines every/)).not.toBeInTheDocument()
   })
 })
@@ -952,6 +952,8 @@ describe('GameView — deadline controls (DN5)', () => {
     )
     expect(await within(container).findByTestId('deadline-card')).toBeInTheDocument()
     expect(within(container).getByTestId('deadline-proposal')).toHaveTextContent('Yes 1/2 needed (GERMANY)')
+    // On a phone the details are folded: the summary line must still say a vote is open.
+    expect(within(container).getByTestId('turn-status-toggle')).toHaveTextContent(/ · deadline vote open$/)
   })
 
   it('hides them from a viewer who holds no seat', async () => {
@@ -971,7 +973,7 @@ describe('GameView — deadline controls (DN5)', () => {
         </AuthContext.Provider>
       </MemoryRouter>
     )
-    expect(await within(container).findByText('No deadline set for this phase.')).toBeInTheDocument()
+    expect(await within(container).findAllByText('No deadline set for this phase.')).toHaveLength(2)
     expect(within(container).queryByTestId('deadline-card')).toBeNull()
   })
 })
@@ -1067,6 +1069,38 @@ describe('GameView — orders status', () => {
     await waitFor(() => {
       expect(within(container).getByText(/Your orders are in for FRANCE/)).toBeInTheDocument()
     })
+  })
+
+  it('collapses the turn status to one line on a phone, with a toggle for the details', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetchActive(activeMovementState, francePlayers, {
+        ordersStatus: {
+          phase: 'S1901M',
+          active_powers: ['FRANCE', 'GERMANY'],
+          submitted: ['GERMANY'],
+          missing: ['FRANCE'],
+        },
+      })
+    )
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/games/10']}>
+        <AuthContext.Provider value={mockAuth}>
+          <Routes>
+            <Route path="/games/:gameId" element={<GameView />} />
+          </Routes>
+        </AuthContext.Provider>
+      </MemoryRouter>
+    )
+
+    const toggle = await within(container).findByTestId('turn-status-toggle')
+    expect(toggle).toHaveTextContent(/waiting for FRANCE/)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(within(container).getByTestId('turn-status-details')).toHaveClass('max-sm:hidden')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(within(container).getByTestId('turn-status-details')).not.toHaveClass('max-sm:hidden')
   })
 
   it('tells a power with nothing to order this phase so, instead of asking for orders', async () => {
