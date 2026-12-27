@@ -102,6 +102,23 @@ describe('GameList', () => {
     expect(mine.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  it('toggles a create-form checkbox from its label text, and the box is a phone-size target', async () => {
+    const { container } = render(
+      <MemoryRouter>
+        <AuthContext.Provider value={mockAuth}>
+          <GameList />
+        </AuthContext.Provider>
+      </MemoryRouter>
+    )
+    const box = await within(container).findByRole('checkbox', { name: /Process each turn as soon as all orders are in/ })
+    expect(box).not.toBeChecked()
+    fireEvent.click(within(container).getByText(/Process each turn as soon as all orders are in/))
+    expect(box).toBeChecked()
+    expect(box.className).toContain('size-8')
+    expect(box.className).toContain('sm:size-5')
+    expect(box.closest('label')?.className).toContain('!min-h-11')
+  })
+
   it('shows my games when API returns data', async () => {
     vi.stubGlobal(
       'fetch',

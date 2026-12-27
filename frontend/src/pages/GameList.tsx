@@ -1,4 +1,4 @@
-import { TAP_LINK, TAP_ROW } from '@/lib/touch'
+import { TAP_CHECKBOX, TAP_LINK, TAP_ROW } from '@/lib/touch'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -148,7 +148,7 @@ export default function GameList() {
               <label key={p} className={`flex items-center gap-2 text-sm ${TAP_ROW}`}>
                 <input
                   type="checkbox"
-                  className="size-5 shrink-0"
+                  className={TAP_CHECKBOX}
                   checked={dummies.includes(p)}
                   disabled={!dummies.includes(p) && dummies.length >= POWERS.length - 1}
                   onChange={(e) => {
@@ -162,11 +162,11 @@ export default function GameList() {
           </div>
         </fieldset>
         <label className={`flex items-center gap-2 text-sm ${TAP_ROW}`}>
-          <input type="checkbox" className="size-5 shrink-0" checked={autoProcess} onChange={(e) => setAutoProcess(e.target.checked)} />
+          <input type="checkbox" className={TAP_CHECKBOX} checked={autoProcess} onChange={(e) => setAutoProcess(e.target.checked)} />
           Process each turn as soon as all orders are in (players can ask to wait)
         </label>
         <label className={`flex items-center gap-2 text-sm ${TAP_ROW}`}>
-          <input type="checkbox" className="size-5 shrink-0" checked={randomPowers} onChange={(e) => setRandomPowers(e.target.checked)} />
+          <input type="checkbox" className={TAP_CHECKBOX} checked={randomPowers} onChange={(e) => setRandomPowers(e.target.checked)} />
           Assign powers at random — players join without choosing one (can't be changed later)
         </label>
         {!randomPowers && (
@@ -191,11 +191,11 @@ export default function GameList() {
           </legend>
           <div className="flex flex-wrap gap-x-4">
             <label className={`flex items-center gap-2 text-sm ${TAP_ROW}`}>
-              <input type="radio" className="size-5 shrink-0" name="naming" checked={!anonymous} onChange={() => setAnonymous(false)} />
+              <input type="radio" className={TAP_CHECKBOX} name="naming" checked={!anonymous} onChange={() => setAnonymous(false)} />
               Public — nicknames are shown next to powers
             </label>
             <label className={`flex items-center gap-2 text-sm ${TAP_ROW}`}>
-              <input type="radio" className="size-5 shrink-0" name="naming" checked={anonymous} onChange={() => setAnonymous(true)} />
+              <input type="radio" className={TAP_CHECKBOX} name="naming" checked={anonymous} onChange={() => setAnonymous(true)} />
               Anonymous — players are known only by their power
             </label>
           </div>
