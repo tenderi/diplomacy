@@ -1,4 +1,4 @@
-import { TAP_LINK, TAP_ROW } from '@/lib/touch'
+import { TAP_CHECKBOX, TAP_LINK, TAP_ROW } from '@/lib/touch'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, Link } from 'react-router'
 import { toast } from 'sonner'
@@ -1713,7 +1713,7 @@ export default function GameView() {
         {!!myPower && !iAmOut && state.status !== 'COMPLETED' && (
         <div className="mt-2 space-y-2">
           <Label className={`flex items-center gap-2 ${TAP_ROW}`}>
-            <input type="checkbox" className="size-5 shrink-0" checked={broadcast} onChange={(e) => setBroadcast(e.target.checked)} />
+            <input type="checkbox" className={TAP_CHECKBOX} checked={broadcast} onChange={(e) => setBroadcast(e.target.checked)} />
             Broadcast to all
           </Label>
           {broadcast && (
@@ -1721,7 +1721,7 @@ export default function GameView() {
               <Label className={`flex items-start gap-2 leading-snug ${TAP_ROW}`}>
                 <input
                   type="checkbox"
-                  className="mt-0.5 size-5 shrink-0"
+                  className={`mt-0.5 ${TAP_CHECKBOX}`}
                   aria-describedby="rumour-hint"
                   checked={anonymousBroadcast}
                   onChange={(e) => setAnonymousBroadcast(e.target.checked)}

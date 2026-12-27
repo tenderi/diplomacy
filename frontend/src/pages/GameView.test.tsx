@@ -2240,6 +2240,18 @@ describe('GameView — player actions', () => {
     expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/games/10/messages')).length).toBeGreaterThanOrEqual(2)
   })
 
+
+  it('toggles Broadcast to all from its label text, as a phone-size target', async () => {
+    const { fetchMock } = recordingPosts(stubFetchActive(activeMovementState, francePlayers))
+    vi.stubGlobal('fetch', fetchMock)
+    const { container } = renderGame10()
+    const box = await within(container).findByRole('checkbox', { name: 'Broadcast to all' })
+    expect(box).not.toBeChecked()
+    fireEvent.click(within(container).getByText('Broadcast to all'))
+    expect(box).toBeChecked()
+    expect(box.className).toContain('size-8')
+    expect(box.closest('label')?.className).toContain('!min-h-11')
+  })
   it('sends a broadcast as an anonymous rumour when asked, then resets the toggle', async () => {
     const { posts, fetchMock } = recordingPosts(stubFetchActive(activeMovementState, francePlayers))
     vi.stubGlobal('fetch', fetchMock)
