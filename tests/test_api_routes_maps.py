@@ -412,3 +412,51 @@ class TestGetGameMapPngLive:
         assert retreat.content[:8] == _PNG_MAGIC
         assert len(retreat.content) > _NONTRIVIAL_PNG_BYTES
         assert retreat.content != movement.content
+
+
+@pytest.mark.map
+def test_province_positions_match_served_png(client):
+    """The positions are in the pixel space of the PNG a game's map route serves."""
+    import io
+
+    from PIL import Image
+
+    resp = client.get("/maps/standard/province_positions")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert (body["width"], body["height"]) == (1835, 1360)
+    assert body["positions"]["PAR"] == [488.5, 845.0]
+    assert body["positions"]["STP/NC"] == [1232.0, 235.0]
+    assert len(body["positions"]) == 87
+
+    headers = _register_and_login(client, "pos")
+    game_id = _create_game(client, headers)
+    for variant in ("default", "phone"):
+        png = client.get(f"/games/{game_id}/map?variant={variant}", headers=headers)
+        assert png.status_code == 200
+        img = Image.open(io.BytesIO(png.content))
+        assert img.width == body["width"]
+        assert img.height >= body["height"]  # the footer is appended below the board
+        for x, y in body["positions"].values():
+            assert 0 <= x < img.width and 0 <= y < body["height"]
+
+
+@pytest.mark.map
+def test_province_positions_land_on_the_unit_token(client):
+    """A known unit is drawn at its province's position in the served image."""
+    from rendering.board import render_base
+    from rendering.view_adapter import svg_path_for_map_name
+
+    pos = client.get("/maps/standard/province_positions").json()["positions"]
+    svg = svg_path_for_map_name("standard")
+    plain = render_base(svg, {})
+    with_unit = render_base(svg, {"FRANCE": ["A PAR"]})
+    x, y = (int(round(v)) for v in pos["PAR"])
+    assert plain.getpixel((x, y)) != with_unit.getpixel((x, y))  # Paris is tinted at the position
+    assert plain.getpixel((5, 5)) == with_unit.getpixel((5, 5))
+
+
+def test_province_positions_unknown_map(client):
+    resp = client.get("/maps/nowhere/province_positions")
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Unknown map: nowhere"

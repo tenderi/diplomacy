@@ -555,6 +555,14 @@ Both return `image/png` bytes with the same 404-on-missing-game behavior as `GET
 .../map`, and lean on `Map.render_board_png*`'s own disk-backed byte cache rather
 than a second caching layer (see `get_map_preview_png`'s docstring in `maps.py`).
 
+`GET /maps/{map}/province_positions` (public, static, 404 for an unknown map) returns
+`{"map_name", "width", "height", "positions": {"PAR": [x, y], ...}}`: where each province's unit
+token is drawn, in pixels of the PNGs above (origin top-left; read from the map SVG's `UNIT`
+elements, the one topology source). Every game map PNG is `width` wide and at least `height`
+tall: the board is `width` x `height` and the footer (phase, legend) is appended below it, so
+its height varies but never moves a position. `variant` does not change the geometry. BUL, SPA
+and STP also have coast keys (`STP/NC`); a client looks up the coast first, then the province.
+
 ### The sandbox: `POST /sandbox/*`
 
 The web sandbox (`routes/sandbox.py`) lets a player order every power on a scratch board and
