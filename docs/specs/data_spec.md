@@ -549,7 +549,9 @@ province labels for larger upright bold sans-serif ones with a white halo and a 
 crowded ones (`src/rendering/phone_labels.py`), chosen so that no two labels touch at 390 CSS
 px; any other value is a 422. The variant is part of the render cache key (the default's key
 is unchanged). The web game page's inline map requests it below 640px and its full-screen
-viewer, like the bot, uses the default.
+viewer, like the bot, uses the default. Below 640px the viewer opens at 50% (never below Fit) centred on the
+centroid of the viewing player's own units (positions from `province_positions`), clamped to the image;
+anyone else, or before the positions load, gets Fit.
 
 Both return `image/png` bytes with the same 404-on-missing-game behavior as `GET
 .../map`, and lean on `Map.render_board_png*`'s own disk-backed byte cache rather

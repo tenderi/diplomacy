@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, within, cleanup } from '@testing-library/react'
-import MapViewer, { fitScaleFor } from './MapViewer'
+import MapViewer, { fitScaleFor, initialTransformFor } from './MapViewer'
 
 // `globals` is off in vite.config.ts, so Testing Library cannot register its automatic
 // per-test cleanup -- without this every test would see the previous test's DOM. Same
@@ -361,5 +361,68 @@ describe('MapViewer', () => {
     const bar = within(dialog).getByRole('link', { name: 'Open PNG' }).parentElement as HTMLElement
     expect(bar.className).toContain('flex-nowrap')
     expect(bar.className).not.toContain('flex-wrap')
+  })
+})
+
+describe('initialTransformFor (EM2b-2)', () => {
+  const pts = [[400, 800], [600, 900]] as const
+  it('centres a phone view on the centroid of the focus points at 50%', () => {
+    const t = initialTransformFor(390, 500, 1835, 1360, pts, true)
+    expect(t).toEqual({ scale: 0.5, x: -(500 - 917.5) * 0.5, y: -(850 - 680) * 0.5 })
+  })
+  it('clamps so the view never shows past the image edge', () => {
+    const t = initialTransformFor(390, 500, 1835, 1360, [[10, 10]], true)
+    expect(t.x).toBe((1835 * 0.5 - 390) / 2)
+    expect(t.y).toBe((1360 * 0.5 - 500) / 2)
+  })
+  it('falls back to Fit without points, off a phone, or with no viewport size', () => {
+    const fit = fitScaleFor(390, 500, 1835, 1360)
+    expect(initialTransformFor(390, 500, 1835, 1360, [], true)).toEqual({ scale: fit, x: 0, y: 0 })
+    expect(initialTransformFor(390, 500, 1835, 1360, undefined, true)).toEqual({ scale: fit, x: 0, y: 0 })
+    expect(initialTransformFor(390, 500, 1835, 1360, pts, false)).toEqual({ scale: fit, x: 0, y: 0 })
+    expect(initialTransformFor(0, 0, 1835, 1360, pts, true).scale).toBe(1)
+  })
+  it('never opens below Fit', () => {
+    expect(initialTransformFor(1800, 1300, 1835, 1360, pts, true).scale).toBeCloseTo(0.98, 1)
+  })
+
+  it('a phone lightbox with units opens at the zoomed scale', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500)
+    render(<MapViewer src={SRC} alt="Board" focus={pts} />)
+    fireEvent.click(screen.getByRole('button', { name: /enlarge map/i }))
+    const img = viewerImage()
+    Object.defineProperty(img, 'naturalWidth', { value: 1835 })
+    Object.defineProperty(img, 'naturalHeight', { value: 1360 })
+    fireEvent.load(img)
+    expect(scaleOf(img)).toBe(0.5)
+    expect(translateOf(img)).toEqual({ x: 208.75, y: -85 })
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps Fit after tapping Fit, through an equal-content rerender and a resize', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500)
+    const { rerender } = render(<MapViewer src={SRC} alt="Board" focus={[[400, 800], [600, 900]]} />)
+    fireEvent.click(screen.getByRole('button', { name: /enlarge map/i }))
+    const img = viewerImage()
+    Object.defineProperty(img, 'naturalWidth', { value: 1835 })
+    Object.defineProperty(img, 'naturalHeight', { value: 1360 })
+    fireEvent.load(img)
+    expect(scaleOf(img)).toBe(0.5)
+    fireEvent.click(screen.getByRole('button', { name: /fit map to screen/i }))
+    const fit = fitScaleFor(390, 500, 1835, 1360)
+    expect(scaleOf(img)).toBeCloseTo(fit, 3)
+    rerender(<MapViewer src={SRC} alt="Board" focus={[[400, 800], [600, 900]]} />)
+    expect(scaleOf(img)).toBeCloseTo(fit, 3)
+    rerender(<MapViewer src={SRC} alt="Board" focus={[[100, 100]]} />)
+    expect(scaleOf(img)).toBeCloseTo(fit, 3)
+    fireEvent(window, new Event('resize'))
+    expect(scaleOf(img)).toBeCloseTo(fit, 3)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 })
