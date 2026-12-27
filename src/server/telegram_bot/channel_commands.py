@@ -53,7 +53,8 @@ async def link_channel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 
 async def unlink_channel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Unlink a Telegram channel from a game."""
+    """/unlink_channel <game_id> -- unlink a game's group from any chat. Unless
+    typed in that group, the group is told (``notify_group``)."""
     user = update.effective_user
     if not user or not update.message:
         if update.message:
@@ -75,8 +76,14 @@ async def unlink_channel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             )
             return
         
-        # Unlink channel (the route needs the bot's secret since v3.0.2)
-        result = api_delete(f"/games/{game_id}/channel/unlink", params={"telegram_id": user_id})
+        # Typed anywhere but the linked group itself, the group would otherwise
+        # be cut off without a word: ask the API to tell it.
+        info = api_get(f"/games/{game_id}/channel", telegram_id=user_id) or {}
+        chat = update.effective_chat
+        params: dict[str, Any] = {"telegram_id": user_id}
+        if chat is None or str(info.get("channel_id")) != str(chat.id):
+            params["notify_group"] = "true"
+        result = api_delete(f"/games/{game_id}/channel/unlink", params=params)
         
         if result.get("status") == "ok":
             await update.message.reply_text(
