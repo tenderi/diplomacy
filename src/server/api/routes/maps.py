@@ -19,7 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from ..shared import db_service, game_service, is_bot_secret, resolve_turn
 from .auth import get_current_user_optional, http_bearer, require_bot_or_game_member, require_bot_secret, require_game_reader
-from rendering.board import MapVariant
+from rendering.board import MAP_HEIGHT, MAP_WIDTH, MapVariant, get_svg_province_coordinates
 from rendering.map import Map
 from rendering.order_overlay import orders_by_power_to_viz, resolution_dict_to_viz, standoff_provinces
 from rendering.view_adapter import phase_info, retreat_options_for_render, svg_path_for_map_name, units_for_render
@@ -119,6 +119,26 @@ def get_map_provinces(map_name: str) -> Dict[str, Any]:
         for code in sorted(map_data.provinces)
     }
     return {"map_name": map_name, "provinces": provinces}
+
+
+@router.get("/maps/{map_name}/province_positions")
+def get_map_province_positions(map_name: str) -> Dict[str, Any]:
+    """Where each province's unit token is drawn, in pixels of the PNGs the API serves.
+
+    ``{"map_name", "width", "height", "positions": {"PAR": [x, y], "STP/NC": [x, y], ...}}``.
+    Every game map route (``/games/{id}/map``, ``/map/orders``, ``/map/resolution``, both
+    ``variant`` values) draws the board at ``width`` x ``height`` and appends a footer below
+    it, so the image is ``width`` wide and *at least* ``height`` tall (the footer's height
+    depends on the picture); positions are measured from the top-left and the footer does
+    not move them. Keys are province codes; the multi-coast provinces (BUL, SPA, STP) also
+    carry ``BUL/EC``-style coast keys, and a client with a unit on a coast looks the coast
+    up first, then the bare province. Static per map and public, like ``/provinces``.
+    """
+    if map_name not in _KNOWN_MAP_NAMES:
+        raise HTTPException(status_code=404, detail=f"Unknown map: {map_name}")
+    coords = get_svg_province_coordinates(svg_path_for_map_name(map_name))
+    positions = {code: [x, y] for code, (x, y) in sorted(coords.items())}
+    return {"map_name": map_name, "width": MAP_WIDTH, "height": MAP_HEIGHT, "positions": positions}
 
 
 @router.get("/maps/{map_name}/preview.png", response_class=Response)
