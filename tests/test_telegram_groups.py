@@ -930,9 +930,22 @@ class TestOlderChannelCommands:
         get.assert_not_called()
         assert update.message.reply_text.call_args[0][0] == "You must be a player in game 7 to see its channel."
 
-    def test_unlink_channel_names_the_user_to_the_api(self) -> None:
+    def test_unlink_channel_in_a_private_chat_asks_the_api_to_tell_the_group(self) -> None:
+        """Typed outside the group, the group would otherwise be cut off without a word."""
         update, context = _message_update("/unlink_channel 7", chat_type="private")
         with patch.object(channel_commands, "fetch_user_games", return_value=[{"game_id": "7", "power": "FRANCE"}]), \
+             patch.object(channel_commands, "api_get", return_value={"linked": True, "channel_id": "-1001"}), \
+             patch.object(channel_commands, "api_delete", return_value={"status": "ok"}) as delete:
+            asyncio.run(channel_commands.unlink_channel(update, context))
+        delete.assert_called_once_with(
+            "/games/7/channel/unlink", params={"telegram_id": "555", "notify_group": "true"}
+        )
+
+    def test_unlink_channel_in_the_linked_group_posts_no_second_notice(self) -> None:
+        update, context = _message_update("/unlink_channel 7", chat_type="group")
+        update.effective_chat.id = -1001
+        with patch.object(channel_commands, "fetch_user_games", return_value=[{"game_id": "7", "power": "FRANCE"}]), \
+             patch.object(channel_commands, "api_get", return_value={"linked": True, "channel_id": "-1001"}), \
              patch.object(channel_commands, "api_delete", return_value={"status": "ok"}) as delete:
             asyncio.run(channel_commands.unlink_channel(update, context))
         delete.assert_called_once_with("/games/7/channel/unlink", params={"telegram_id": "555"})

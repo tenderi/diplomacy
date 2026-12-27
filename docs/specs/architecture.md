@@ -523,7 +523,10 @@ There are three delivery surfaces, and they are not interchangeable:
   but the bot (a web player, an admin) tells the group the game was unlinked from its web
   page, that it no longer gets maps or reminders, that the game is open to anyone, and how
   to link it again (`/linkgroup <id>`). It names nobody, and is queued before the link is
-  cleared. The bot's own unlinks (`/unlinkgroup`) post nothing: the bot answers in the group.
+  cleared. The bot's unlinks post it only with `notify_group=true`, which `/unlink_channel`
+  passes when typed anywhere but the linked group (the text then says "in a chat with the
+  bot"); `/unlinkgroup`, and `/unlink_channel` in the group itself, post nothing: the bot
+  answers in the group.
 
   **A group has at most one game** (`games.channel_id`, unique when set). Linking a game to
   a group that has one (`POST /games/{id}/channel/link`: `/linkgroup`, `/newgame`) *moves*

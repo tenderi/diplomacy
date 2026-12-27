@@ -135,6 +135,23 @@ class TestUnlinkingTellsTheGroup:
             )
         ]
 
+    def test_a_bot_unlink_from_another_chat_posts_once_to_the_group(self, client: TestClient) -> None:
+        """/unlink_channel in a private chat: the bot passes ``notify_group``."""
+        game_id, _, group = self._linked(client, "botprivateunlink")
+        with OutboxProbe() as probe:
+            assert client.delete(
+                f"/games/{game_id}/channel/unlink", params={"notify_group": "true"}, headers=ADMIN_LINK
+            ).status_code == 200
+        assert [(str(r["telegram_id"]), r["kind"], r["message"]) for r in probe.rows()] == [
+            (
+                group,
+                "channel_text",
+                f"Game {game_id} was unlinked from this group in a chat with the bot. This group no longer "
+                f"gets its maps or deadline reminders, and the game is open for anyone to join. A player of "
+                f"the game can link it again here with /linkgroup {game_id}.",
+            )
+        ]
+
     def test_a_bot_unlink_posts_nothing(self, client: TestClient) -> None:
         game_id, _, _ = self._linked(client, "botunlinkpost")
         with OutboxProbe() as probe:

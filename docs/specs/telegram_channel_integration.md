@@ -13,7 +13,8 @@ automatically while orders and private diplomacy stay in DMs with the bot.
    `t.me/<bot>?startgroup=link_<game_id>`: Telegram adds the bot to the group you pick and
    sends `/start link_<game_id>` there, which links the same way. Once linked, the web page
    names the group and has an Unlink button (players of the game only; it asks for
-   confirmation, and the group is told it was unlinked, without naming who did it). A group has at most one
+   confirmation, and the group is told it was unlinked, without naming who did it; so is a
+   `/unlink_channel` typed in any chat but the group itself). A group has at most one
    game; see [`TELEGRAM_BOT_COMMANDS.md`](../TELEGRAM_BOT_COMMANDS.md) for moving it.
 3. `/channel_settings <game_id> <setting> <value>` to tune what gets posted.
 
@@ -45,8 +46,7 @@ Commands: `/linkgroup`, `/unlinkgroup`, `/unlink_channel`, `/channel_info`, `/ch
 
 | Trigger | Content |
 |---|---|
-| Phase change / new turn | Board map, supply-center counts per power, phase info, deadline. |
-| Adjudication complete | Battle results: successful attacks, bounces, dislodgements, supply-center changes. |
+| Turn processed | The orders map (each order drawn and coloured by its result) and the new board map, if `auto_post_maps` is on; one line naming the new phase with its deadline, plus any civil-disorder, elimination and vacant-seat lines. Per-power centre counts and per-phase gains and losses are in the on-demand timeline and dashboard posts, not here. |
 | Player broadcast | The message, attributed to its power. |
 | Deadline approaching | Reminder with the per-power order-submission status. |
 | Game end | The result as text (victory, draw, last power standing, nobody wins). A game-ending *turn* also posts its turn maps like any other; a draw or concession posts text only. |
@@ -73,8 +73,9 @@ with a 422 naming the three):
 - `all`: every post.
 - `important`: only the turn-processed post, game endings (victory, draw, last power standing,
   nobody wins), eliminations, concessions, and posts a player sent to the group themselves
-  (broadcasts). Joins, quits and takeovers, deadline set or proposal notices, deadline reminders
-  and stuck-phase notices are skipped.
+  (broadcasts). Joins, deadline-set and schedule-set notices, deadline reminders and
+  stuck-phase notices are skipped. (Quits, takeovers and deadline proposals never go to the
+  group at any level: the players get them by DM.)
 - `none`: no automatic notification text; posts a player sent themselves (broadcast) still go,
   since the player asked for them.
 
