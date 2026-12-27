@@ -155,8 +155,14 @@ export function MapLightbox({ src, alt, focus, onClose }: MapLightboxProps) {
   const [transform, setTransform] = useState<Transform>(IDENTITY)
   /** Natural image size, needed to compute the "fit to viewport" scale. */
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null)
-  /** True until the user zooms or pans: while true, a resize re-fits the map. */
-  const autoFit = useRef(true)
+  /** What a resize re-applies: the opening view ('initial', focused on the player's units
+   * on a phone), plain Fit after the Fit button ('fit'), or nothing once the user has
+   * zoomed or panned (null). */
+  const autoMode = useRef<'initial' | 'fit' | null>('initial')
+  /** Poll refreshes hand over a new-but-equal `focus` array: key the effect by content. */
+  const focusKey = JSON.stringify(focus ?? [])
+  const focusRef = useRef(focus)
+  focusRef.current = focus
   const dialogRef = useRef<HTMLDivElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
   /** Active pointers, for drag-to-pan and two-finger pinch. */
@@ -167,7 +173,7 @@ export function MapLightbox({ src, alt, focus, onClose }: MapLightboxProps) {
 
   /** A user-driven transform change: stops the automatic re-fit on resize. */
   const adjust = useCallback((next: Transform | ((t: Transform) => Transform)) => {
-    autoFit.current = false
+    autoMode.current = null
     setTransform(next)
   }, [])
 
@@ -178,7 +184,7 @@ export function MapLightbox({ src, alt, focus, onClose }: MapLightboxProps) {
   }, [natural])
 
   const fitToViewport = useCallback(() => {
-    autoFit.current = true
+    autoMode.current = 'fit'
     setTransform({ scale: fitScale(), x: 0, y: 0 })
   }, [fitScale])
 
@@ -192,9 +198,12 @@ export function MapLightbox({ src, alt, focus, onClose }: MapLightboxProps) {
     const vp = viewportRef.current
     if (!natural || !vp) return
     const refit = () => {
-      if (autoFit.current) {
+      if (autoMode.current) {
         setTransform(
-          initialTransformFor(vp.clientWidth, vp.clientHeight, natural.w, natural.h, focus, isPhoneWidth()),
+          initialTransformFor(
+            vp.clientWidth, vp.clientHeight, natural.w, natural.h,
+            autoMode.current === 'initial' ? focusRef.current : undefined, isPhoneWidth(),
+          ),
         )
       }
     }
@@ -206,7 +215,7 @@ export function MapLightbox({ src, alt, focus, onClose }: MapLightboxProps) {
       window.removeEventListener('resize', refit)
       ro?.disconnect()
     }
-  }, [natural, focus])
+  }, [natural, focusKey])
 
   // Take focus on open and hand it back to whatever had it (the button that opened the
   // lightbox) on close, so a keyboard user isn't dropped at the top of the page.

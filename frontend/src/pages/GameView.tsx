@@ -655,11 +655,12 @@ export default function GameView() {
   // Province display names are the same for every game on a given map, so this runs
   // once on mount rather than per phase. A failure is non-fatal: every consumer falls
   // back to the bare province code, which is what the UI showed before G2.
+  const mapName = state?.map_name || 'standard'
   useEffect(() => {
-    apiJson<{ positions?: Record<string, [number, number]> }>('/maps/standard/province_positions')
+    apiJson<{ positions?: Record<string, [number, number]> }>(`/maps/${encodeURIComponent(mapName)}/province_positions`)
       .then((body) => setProvincePositions(body.positions ?? {}))
       .catch(() => setProvincePositions({}))
-  }, [])
+  }, [mapName])
 
   useEffect(() => {
     apiJson<{ provinces?: Record<string, ProvinceInfo> }>('/maps/standard/provinces')
