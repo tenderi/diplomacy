@@ -96,6 +96,18 @@ class TestLifecycle:
         provinces = {u["location"] for u in v["units"] if u["power"] == "FRANCE"}
         assert "BUR" in provinces and "PAR" not in provinces
 
+    def test_process_turn_skips_a_stored_order_that_no_longer_parses(self, service):
+        """A pending row the parser rejects (written by an older grammar, or by
+        hand) must not fail the whole turn: that one unit holds, the rest move."""
+        gid = _new_game(service)
+        service.submit_orders(gid, "FRANCE", ["A PAR - BUR"])
+        service._repo.modify_pending_orders(gid, lambda pending: {**pending, "GERMANY": ["A MUN ~~ nonsense"]})
+        out = service.process_turn(gid)
+        assert out["phase"] == "F1901M"
+        units = {(u["power"], u["location"]) for u in service.view(gid)["units"]}
+        assert ("FRANCE", "BUR") in units and ("GERMANY", "MUN") in units
+        assert service.order_history(gid)["0"] == {"FRANCE": ["A PAR - BUR"], "GERMANY": ["A MUN ~~ nonsense"]}
+
     def test_coasted_fleet_move(self, service):
         gid = _new_game(service)
         # Russia's fleet at STP/SC can move to BOT (Gulf of Bothnia).

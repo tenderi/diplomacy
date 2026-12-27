@@ -102,6 +102,21 @@ def test_a_replace_racing_the_toggle_is_refused(client: TestClient) -> None:
     assert _holder(game_id, "ITALY") is None
 
 
+def test_a_join_of_a_vacated_seat_racing_the_toggle_is_refused(client: TestClient) -> None:
+    """Joining a vacated seat claims the existing row (``claim_vacant_seat``),
+    not a new one: that path is refused under the lock too."""
+    game_id, seats = _game(client, ["FRANCE", "ITALY"])
+    r = client.post(f"/games/{int(game_id)}/quit", json=_as(seats["ITALY"], power="ITALY"))
+    assert r.status_code == 200, r.text
+    tg = _telegram_user(client)
+    toggled, other = _race_a_seat_write_against_the_toggle(
+        game_id, f"/games/{game_id}/join", _as(tg, power="ITALY")
+    )
+    assert toggled == {"dummy_powers": ["ITALY"], "ended": None}
+    assert [(r.status_code, r.json()["detail"]) for r in other] == [(409, _dummy_message(game_id))]
+    assert _holder(game_id, "ITALY") is None
+
+
 def test_a_toggle_racing_a_join_sees_the_seat_taken(client: TestClient) -> None:
     """The join holds the game-row lock when the toggle starts: the toggle
     waits, reads the seat the join wrote, and refuses it."""
