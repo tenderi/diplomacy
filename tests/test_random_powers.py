@@ -5,7 +5,9 @@ Fixed at creation. A join must leave out ``power`` and is told the power it got;
 dummies are never dealt; /replace (which names a power) is refused, since /join
 takes over a vacant seat too, at random.
 """
+import random
 import time
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +15,7 @@ from fastapi.testclient import TestClient
 from tests.bot_client import BotTestClient
 
 from server._api_module import app
+from server.api.shared import db_service, game_service
 from tests.conftest import _get_db_url
 
 BOT_SECRET = "test_bot_secret_for_tests"
@@ -145,3 +148,52 @@ class TestAChoosingGame:
         r = _join(client, game_id, _telegram_user(client), power="france")
         assert r.status_code == 200, r.text
         assert r.json()["power"] == "FRANCE"
+
+
+def _held_first(held):
+    """A ``SystemRandom.shuffle`` that tries ``held`` first, then the rest in order."""
+    def shuffle(_self, powers):
+        powers.sort(key=lambda p: (p not in held, p))
+    return shuffle
+
+
+class TestARandomJoinThatLosesARace:
+    """``_take_random_seat`` reads the seats, then writes one: a seat taken or
+    made a dummy in between must make it move on, not fail or double-seat."""
+
+    def test_a_seat_taken_since_the_read_is_skipped_for_the_next_open_one(self, client):
+        dummies = ["AUSTRIA", "ENGLAND", "FRANCE", "GERMANY", "ITALY"]
+        game_id, creator, seat = _created(client, random_powers=True, dummy_powers=dummies)
+        held = seat["power"]
+        (free,) = {"RUSSIA", "TURKEY"} - {held}
+        # The seat list was read before the creator's seat was written.
+        with patch.object(db_service, "get_players_by_game_id", return_value=[]), \
+                patch.object(random.SystemRandom, "shuffle", _held_first({held})):
+            r = _join(client, game_id, _telegram_user(client))
+        assert r.status_code == 200, r.text
+        assert r.json()["power"] == free
+        seats = {p["power"]: p["seated"] for p in _listed(client, game_id)["players"]}
+        assert seats == {held: True, free: True}
+        holder = db_service.get_player_by_game_id_and_power(game_id=int(game_id), power=held)
+        assert holder.user_id == db_service.get_user_by_telegram_id(creator).id
+
+    def test_seats_made_dummies_since_the_read_are_skipped(self, client):
+        dummies = ["AUSTRIA", "ENGLAND", "FRANCE", "GERMANY", "ITALY"]
+        game_id, leaver, seat = _created(client, random_powers=True, dummy_powers=dummies)
+        left = seat["power"]
+        kept = _join(client, game_id, _telegram_user(client)).json()["power"]
+        assert client.post(f"/games/{game_id}/quit", json=_as(leaver)).status_code == 200
+        for power in dummies:
+            game_service.set_dummy(game_id, power, False)
+        stale = game_service.view(game_id)  # the join reads the board here...
+        for power in [*dummies, left]:  # ...and these six become dummies before it writes
+            game_service.set_dummy(game_id, power, True)
+        assert stale["dummy_powers"] == []
+        with patch.object(game_service, "view", return_value=stale), \
+                patch.object(random.SystemRandom, "shuffle", _held_first({left})):
+            r = _join(client, game_id, _telegram_user(client))
+        assert r.status_code == 409
+        assert r.json()["detail"] == f"Game {game_id} is full: every power is taken."
+        vacated = db_service.get_player_by_game_id_and_power(game_id=int(game_id), power=left)
+        assert vacated.user_id is None
+        assert {str(p.power_name) for p in db_service.get_players_by_game_id(int(game_id))} == {left, kept}

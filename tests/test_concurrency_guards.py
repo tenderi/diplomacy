@@ -21,7 +21,7 @@ from tests.bot_client import BotTestClient
 from engine.serialization import state_to_dict
 from persistence.game_repo import PhaseInputsChangedError
 from server._api_module import app
-from server.api.shared import game_service
+from server.api.shared import game_service, phase_label
 from server.game_service import _ADJUDICATION_ATTEMPTS
 from tests.conftest import _get_db_url
 from tests.test_concurrent_processing import BOT, _game_with_an_order
@@ -202,3 +202,61 @@ def test_two_powers_conceding_together_both_leave_the_board(client: TestClient) 
     assert game_service.meta(game_id)["phase_code"] == "S1901M"
     assert repo.get_pending_orders(game_id) == {"GERMANY": ["A MUN H"]}
     assert repo.get_draw_votes(game_id) == {"TURKEY": "yes"}
+
+
+def test_changing_a_dummy_on_a_game_that_ended_meanwhile_is_the_game_over_error(client: TestClient) -> None:
+    """The creator opens GERMANY again, read on the still-active board, while a
+    draw ends the game: the locked ``modify_dummy_powers`` refuses the finished
+    game and the route says how it ended instead of a bare 409."""
+    game_id, tg = _game_with_an_order(client)
+    before = sorted(game_service.dummy_powers(game_id))
+    assert "GERMANY" in before
+    load = _load_active_first(game_id)
+    _end_in_a_draw(game_id)
+    with patch.object(game_service, "load", side_effect=load):
+        resp = client.post(f"/games/{game_id}/dummies", json=_as(tg, power="GERMANY", dummy=False))
+    assert resp.status_code == 409
+    assert resp.json()["detail"] == f"Game {game_id} is {ALL_DRAWN}; civil-disorder powers can no longer be changed"
+    assert sorted(game_service.dummy_powers(game_id)) == before
+
+
+def test_switching_auto_process_on_a_finished_game_is_409(client: TestClient) -> None:
+    game_id, tg = _game_with_an_order(client)
+    auto_before = game_service.meta(game_id)["auto_process"]
+    _end_in_a_draw(game_id)
+    resp = client.post(f"/games/{game_id}/auto_process", json=_as(tg, enabled=not auto_before))
+    assert resp.status_code == 409
+    assert resp.json()["detail"] == f"Game {game_id} is {ALL_DRAWN}; auto-processing can no longer be changed"
+    assert game_service.meta(game_id)["auto_process"] == auto_before
+
+
+@pytest.mark.parametrize("pinned", [False, True], ids=["unpinned", "pinned-to-S1901M"])
+def test_clearing_orders_while_the_turn_is_processed_clears_nothing_of_the_new_phase(
+    client: TestClient, pinned: bool
+) -> None:
+    """The clear read S1901M, then the turn was processed and FRANCE ordered for
+    F1901M before the clear wrote: the clear is refused for its own phase and the
+    new phase's orders survive. A clear pinned to its phase (the bot's queued
+    clear) is told the phase moved on, with the machine-readable code."""
+    game_id, tg = _game_with_an_order(client)
+
+    def turn_processed_meanwhile(*_args: Any) -> None:
+        game_service.process_turn(game_id)
+        game_service.submit_orders(game_id, "FRANCE", ["A BUR - MAR"])
+
+    body = _as(tg, expected_phase_code="S1901M") if pinned else _as(tg)
+    with patch("server.api.routes.orders._refuse_if_stale", side_effect=turn_processed_meanwhile):
+        resp = client.post(f"/games/{game_id}/orders/FRANCE/clear", json=body)
+    assert resp.status_code == 409
+    if pinned:
+        assert resp.headers["X-Error-Code"] == "phase_moved"
+        assert resp.json()["detail"] == (
+            f"The game has moved on to {phase_label('F1901M')}; nothing was cleared. Check the new board."
+        )
+    else:
+        assert resp.json()["detail"] == (
+            "The turn was processed while your orders were being cleared; none were cleared. "
+            "Check the new board and try again."
+        )
+    assert game_service.meta(game_id)["phase_code"] == "F1901M"
+    assert game_service._repo.get_pending_orders(game_id) == {"FRANCE": ["A BUR - MAR"]}
