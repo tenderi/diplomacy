@@ -435,6 +435,8 @@ export default function GameView() {
   const [mapModeTouched, setMapModeTouched] = useState(false)
   /** Ticks every 30s so the deadline countdown doesn't go stale while the tab sits open. */
   const [now, setNow] = useState(() => Date.now())
+  /** EM1: on a phone the turn-status card is one line until this is opened. */
+  const [statusOpen, setStatusOpen] = useState(false)
   /** Province code -> full name, so the UI can read `Berlin (BER)` instead of `BER` (G2).
    * Static per map, so it is fetched once and never refreshed; `{}` until it arrives, which
    * every consumer renders correctly by falling back to the code. */
@@ -1165,7 +1167,7 @@ export default function GameView() {
 
   return (
     <div className="mx-auto">
-      <p className="mb-4 flex flex-wrap gap-x-4 gap-y-1">
+      <p className="mb-2 flex flex-nowrap items-center justify-between gap-x-3 text-sm sm:mb-4 sm:flex-wrap sm:justify-start sm:gap-x-4 sm:gap-y-1 sm:text-base">
         <Link to="/games" className={TAP_LINK}>Back to games</Link>
         <Link
           to={`/sandbox?game=${encodeURIComponent(gameId ?? '')}`}
@@ -1327,6 +1329,21 @@ export default function GameView() {
       <div className="game-status max-sm:order-1">
       {state.status === 'ACTIVE' && !notStarted && (
         <Card className="mb-6">
+          <button
+            type="button"
+            className="flex min-h-11 w-full items-center gap-2 px-4 text-left text-sm font-medium sm:hidden"
+            aria-expanded={statusOpen}
+            aria-controls="turn-status-details"
+            data-testid="turn-status-toggle"
+            onClick={() => setStatusOpen((o) => !o)}
+          >
+            <span aria-hidden="true" className={cn('inline-block transition-transform', statusOpen && 'rotate-90')}>▸</span>
+            <span className="min-w-0 flex-1">
+              {formatDeadline(deadlineIso, now)}
+              {ordersStatus && ordersStatus.missing.length > 0 && ` · waiting for ${ordersStatus.missing.join(', ')}`}
+            </span>
+          </button>
+          <div id="turn-status-details" className={statusOpen ? undefined : 'max-sm:hidden'} data-testid="turn-status-details">
           <CardHeader>
             <CardTitle>Turn status</CardTitle>
             <CardDescription>{formatDeadline(deadlineIso, now)}</CardDescription>
@@ -1428,6 +1445,7 @@ export default function GameView() {
               />
             )}
           </CardContent>
+          </div>
         </Card>
       )}
       </div>
