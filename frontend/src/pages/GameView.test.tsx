@@ -471,11 +471,11 @@ describe('GameView — draw vote', () => {
       </MemoryRouter>
     )
 
-    await waitFor(() => {
-      expect(within(container).getByText(/0\/2 powers have voted for a draw/)).toBeInTheDocument()
-    })
+    // No "0/2 powers have voted" line before anybody has voted (EW5).
+    const voteButton = await within(container).findByRole('button', { name: /vote for draw/i })
+    expect(within(container).queryByText(/powers have voted for a draw/)).not.toBeInTheDocument()
 
-    fireEvent.click(within(container).getByRole('button', { name: /vote for draw/i }))
+    fireEvent.click(voteButton)
     // One tap only opens the confirmation; nothing is posted until it is confirmed.
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('Vote for a draw as FRANCE?')).toBeInTheDocument()
@@ -3297,7 +3297,7 @@ describe('GameView — a game that has not started (DM1)', () => {
     fireEvent.click(await within(container).findByRole('button', { name: 'Leave all 4 open seats to civil disorder' }))
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Confirm' }))
     expect(await within(container).findByText(/0\/3 powers have submitted/)).toBeInTheDocument()
-    expect(await within(container).findByText(/0\/3 powers have voted for a draw/)).toBeInTheDocument()
+    expect(await within(container).findByRole('button', { name: 'Vote for draw' })).toBeInTheDocument()
   })
 
   it("shows another power's draw vote on the next poll (DN2)", async () => {
@@ -3316,7 +3316,7 @@ describe('GameView — a game that has not started (DM1)', () => {
     )
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const { container } = renderPage()
-    expect(await within(container).findByText(/0\/2 powers have voted for a draw/)).toBeInTheDocument()
+    expect(await within(container).findByRole('button', { name: 'Vote for draw' })).toBeInTheDocument()
     votes = ['GERMANY']
     await vi.advanceTimersByTimeAsync(30_000)
     expect(await within(container).findByText(/1\/2 powers have voted for a draw: GERMANY/)).toBeInTheDocument()

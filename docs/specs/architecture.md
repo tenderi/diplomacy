@@ -615,7 +615,7 @@ place the full picture exists.
 | Broadcast message | all players except the sender | the broadcast text (when `auto_post_broadcasts`, default on) | next poll | `routes/messages.py` |
 | Rumour (anonymous broadcast) | all players, **the sender included**: "🕵️ Rumour in game {id}: …" | "🕵️ Rumour in game {id}: …" (same setting) | next poll | `routes/messages.py` |
 | Private message | recipient only | — | next poll | `routes/messages.py` |
-| Draw vote cast (not final) | all players except the voter and any power that is out (conceded or eliminated): "FRANCE has voted to end game N in a draw (2/7 agreed). Draw votes last until this phase is processed. Use /draw N to agree." (a recipient whose power has already voted reads "You have already voted. Use /nodraw N to withdraw." instead; the commands carry the game id because a bare `/draw` acts on the player's current game), plus the vacant-seat hint when a seat is empty | — | next poll | `api.shared.after_draw_vote` |
+| Draw vote cast (not final) | all players except the voter and any power that is out (conceded or eliminated): "FRANCE has voted to end game N in a draw (2/7 agreed). Draw votes last until this phase is processed. Use /draw N to agree." with an inline "🕊️ Agree to draw" button (`g|N|dr|n`: the hub casts the vote, or first asks "End the game now?" when it would be the last one needed; a withdrawal carries no button) (a recipient whose power has already voted reads "You have already voted. Use /nodraw N to withdraw." instead; the commands carry the game id because a bare `/draw` acts on the player's current game), plus the vacant-seat hint when a seat is empty | — | next poll | `api.shared.after_draw_vote` |
 | Draw vote withdrawn | all players except the voter and any power that is out: "FRANCE has withdrawn its vote to end game N in a draw (1/7 agreed).", plus the vacant-seat hint when a seat is empty | — | next poll | `api.shared.after_draw_vote` |
 | Draw vote from a power the quorum does not count (no unit on the board, or a dummy) | nobody: `GameService.submit_draw_vote` raises `PowerNotVotingError` (409, "ENGLAND has no units on the board; only powers with pieces on the board vote on a draw"); the web and the bot show the text, DAIDE answers `REJ` | — | — | `routes/games.py` draw_vote |
 | Draw vote repeated, or a withdrawal with no vote to withdraw | nobody (`GameService.submit_draw_vote` returns `changed: false`) | — | — | `api.shared.after_draw_vote` |
@@ -763,8 +763,9 @@ such power) and, prefixed with the power, in the channel post:
 
 - "A MAR's retreat to PIE bounced (FRANCE and ITALY both retreated there): it was
   disbanded." ("FRANCE retreated 2 units there" when one power bounced its own units);
-- "A WAR had no valid retreat order and was disbanded." (no order, or one that was
-  rejected; the line does not say "civil disorder", which a present player did not cause).
+- "A WAR got no retreat order, so it was disbanded." (no order at all; the line does not say
+  "civil disorder", which a present player did not cause. An illegal retreat order is not
+  listed here: the player sent one, and its own result says why it failed).
 
 **A build waived without the power's asking is announced.** `GameService.waived_builds`
 reads the processed adjustment's `WAIVE` results for a power that left builds unused (it sent
@@ -786,7 +787,7 @@ first line's end when the DM or the post is one line, on its own line otherwise.
 When a weekly schedule armed the new phase's deadline, the turn-processed DM and channel
 post end with "Next deadline: …", and the game-started DM with "First deadline: …".
 When the phase just processed had a deadline and the new one has none, they end with
-"No deadline is set for <phase>. To set one, use /deadline …" instead, in its own paragraph (the
+"No deadline is set for <phase>." instead, in its own paragraph, and the "To set one, use /deadline …" sentence goes to the game's creator alone (anyone may propose a deadline, but seven identical nags each phase are noise; a game whose creator is not seated on Telegram keeps sending it to everyone) (the
 channel post, where `/deadline` is refused, says "A player can set one from the game menu in a
 private chat with the bot (/game <id>)." instead). A deadline announcement ("FRANCE set the deadline for game N to … (6h left)." -- the setter's power and the time left, to the nearest minute)
 adds "This deadline covers the current phase only." `POST /games/{id}/deadline` refuses a deadline at or

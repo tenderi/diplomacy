@@ -1780,7 +1780,7 @@ class GameService:
 
             {"FRANCE": ["A MAR's retreat to PIE bounced (FRANCE and ITALY both
                          retreated there): it was disbanded."],
-             "RUSSIA": ["A WAR had no valid retreat order and was disbanded."]}
+             "RUSSIA": ["A WAR got no retreat order, so it was disbanded."]}
 
         A bounced retreat is a ``RETREAT`` result ``BOUNCE``; an unordered unit with
         somewhere to go is the ``civil_disorder`` disband that carries its
@@ -1805,7 +1805,7 @@ class GameService:
                 out.setdefault(power, []).append(f"{unit}'s retreat to {dest} bounced ({there}): it was disbanded.")
             elif r.get("civil_disorder") and r.get("retreat_options"):
                 unit = _order_str(r).removeprefix("D ")
-                out.setdefault(power, []).append(f"{unit} had no valid retreat order and was disbanded.")
+                out.setdefault(power, []).append(f"{unit} got no retreat order, so it was disbanded.")
         return out
 
     def starting_units(self, game_id: str, turn: int) -> dict[str, list[tuple[str, bool]]]:

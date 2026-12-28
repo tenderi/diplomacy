@@ -728,7 +728,11 @@ def after_draw_vote(
 
             else:
                 text += tail
-            notify_players(int(row.id), text, exclude_telegram_id=exclude_telegram_id, own=own, skip_out=True)
+            agree_button = [[{"text": "🕊️ Agree to draw", "callback_data": f"g|{game_id}|dr|n"}]] if vote else None
+            notify_players(
+                int(row.id), text, exclude_telegram_id=exclude_telegram_id, own=own, skip_out=True,
+                buttons=agree_button,
+            )
     except (SQLAlchemyError, OSError) as e:
         scheduler_logger.error(f"Failed to notify draw vote for game {game_id}: {e}")
 
@@ -880,10 +884,24 @@ def notify_turn_processed(
     # The new phase has no deadline: the DM must not say orders are "due" at a time that
     # does not exist. Where the message already says so in full, it is not said twice.
     no_deadline: Optional[str] = None
+    # The "To set one, use /deadline" paragraph goes to the game's creator alone (EW4):
+    # anyone can propose a deadline, but seven identical nags every phase are noise.
+    # Everyone else is told in one short sentence that the new phase has none.
+    # A creator who is not seated on Telegram (a game made on the web, imported, or from the
+    # CLI) leaves no one to single out, so every player keeps getting it.
+    nag_telegram_id: Optional[str] = None
+    nag_everyone = True
     if not next_deadline_text:
         current = db_service.get_game_by_game_id(game_id)
         if current is not None and current.deadline is None:
             no_deadline = "" if deadline_cleared else " No deadline is set."
+    if deadline_cleared and not next_deadline_text and not game_ended:
+        creator_id = (game_service.meta(game_id) or {}).get("created_by_user_id")
+        creator = db_service.get_user_by_id(int(creator_id)) if creator_id is not None else None
+        seated = {str(t) for t in db_service.get_player_powers_by_telegram_id(numeric_game_id)}
+        if creator is not None and creator.telegram_id and str(creator.telegram_id) in seated:
+            nag_everyone = False
+            nag_telegram_id = str(creator.telegram_id)
     # Units that held because a vacant seat's power ordered nothing (BL5).
     vacant_line = ""
     unordered_line = ""  # the group's full list; each DM leaves out its reader's own powers (CL2)
@@ -1033,6 +1051,10 @@ def notify_turn_processed(
                 + (f"\n{my_vacant_line}" if my_vacant_line else "")
             )
             # A deadline closes a one-line DM; after several lines it gets its own.
+            if deadline_cleared and not next_deadline_text and not nag_everyone and str(telegram_id) != nag_telegram_id:
+                body += f"\n\nNo deadline is set for {label}."
+                notify_user(telegram_id, body, game_buttons(game_id, orders=bool(mine)))
+                continue
             notify_user(telegram_id, _close_with_due(body, due), game_buttons(game_id, orders=bool(mine)))
     except Exception:  # noqa: BLE001 -- boundary: the turn is committed; a notification is not the contract
         scheduler_logger.exception("Failed to notify players for game %s", game_id)

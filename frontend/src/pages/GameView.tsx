@@ -1843,10 +1843,12 @@ export default function GameView() {
           <h2 className="text-lg font-medium mb-2">Draw vote</h2>
           {drawStatus ? (
             <>
-              <p className="text-sm text-muted-foreground mb-2">
-                {drawStatus.votes.length}/{drawStatus.required.length} powers have voted for a draw
-                {drawStatus.votes.length > 0 ? `: ${drawStatus.votes.join(', ')}` : ''}
-              </p>
+              {drawStatus.votes.length > 0 && (
+                <p className="text-sm text-muted-foreground mb-2">
+                  {drawStatus.votes.length}/{drawStatus.required.length} powers have voted for a draw
+                  {`: ${drawStatus.votes.join(', ')}`}
+                </p>
+              )}
               {drawStatus.votes.includes(myPower) ? (
                 <Button variant="outline" onClick={() => handleDrawVote(false)} disabled={votingDraw}>
                   {votingDraw ? 'Updating...' : 'Withdraw draw vote'}

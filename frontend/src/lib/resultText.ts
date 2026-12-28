@@ -118,7 +118,7 @@ export function describeResult(entry: OrderResultEntry, allResults: OrderResultE
     case 'DISBAND':
       if (entry.civil_disorder) {
         return entry.retreat_options.length > 0
-          ? 'Disbanded: it had no valid retreat order when the phase was processed.'
+          ? 'Disbanded: it got no retreat order, so it was disbanded.'
           : 'Disbanded by civil disorder: too few disbands were ordered, so the unit farthest from its home centres was removed.'
       }
       return orderType === 'RETREAT'

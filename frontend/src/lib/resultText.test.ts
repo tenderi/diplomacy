@@ -109,7 +109,7 @@ describe('describeResult', () => {
           order_str: 'D A WAR',
         })
       )
-    ).toBe('Disbanded: it had no valid retreat order when the phase was processed.')
+    ).toBe('Disbanded: it got no retreat order, so it was disbanded.')
   })
 
   it('says a civil-disorder disband was not ordered', () => {

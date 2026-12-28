@@ -38,7 +38,7 @@ from telegram.ext import ContextTypes
 from .api_client import api_get, api_post, api_get_bytes, api_post_reliable, queued_reply
 from .game_context import GameContextError, current_game, fetch_user_games, resolve_game_and_power
 from .games import (
-    post_draw_vote,
+    post_draw_vote, _draw_would_end, draw_confirm_prompt, draw_confirm_keyboard,
     AWAITING, POWERS, is_group_member, format_deadline, join_game_attempt, propose_deadline, set_wait_flag, status_text,
     vote_deadline, withdraw_deadline, _format_proposal,
 )
@@ -390,6 +390,13 @@ async def handle_game_callback(query: Any, context: ContextTypes.DEFAULT_TYPE, d
             await send(over, reply_markup=InlineKeyboardMarkup([_back(game_id)]), parse_mode=None)
         else:
             await send(concede_prompt(game_id, power), reply_markup=concede_keyboard(game_id), parse_mode=None)
+    elif action == "dr":
+        # "Agree to draw" under a draw-vote DM: the vote that would end the game asks first.
+        if _draw_would_end(game_id, power):
+            await send(draw_confirm_prompt(game_id), reply_markup=draw_confirm_keyboard(game_id), parse_mode=None)
+        else:
+            text, mode = post_draw_vote(game_id, power, user_id, True)
+            await send(text, reply_markup=InlineKeyboardMarkup([_back(game_id)]), parse_mode=mode)
     elif action == "drok":
         text, mode = post_draw_vote(game_id, power, user_id, True)
         await send(text, reply_markup=InlineKeyboardMarkup([_back(game_id)]), parse_mode=mode)

@@ -82,7 +82,7 @@ def test_a_bounced_retreat_and_an_unordered_unit_are_announced() -> None:
     expected[by_power["ITALY"]] = [
         idle + "\nYour results for Spring 1901 retreats:\nA VEN's retreat to PIE bounced (FRANCE and ITALY both retreated there): it was disbanded."
     ]
-    expected[by_power["RUSSIA"]] = [idle + "\nYour results for Spring 1901 retreats:\nA WAR had no valid retreat order and was disbanded."]
+    expected[by_power["RUSSIA"]] = [idle + "\nYour results for Spring 1901 retreats:\nA WAR got no retreat order, so it was disbanded."]
     assert _dms(probe) == expected
     assert [(r["telegram_id"], r["message"]) for r in probe.rows() if r["kind"] == "channel_text"] == [
         (
@@ -91,7 +91,7 @@ def test_a_bounced_retreat_and_an_unordered_unit_are_announced() -> None:
             "The turn has been processed because its deadline passed. Fall 1901 movement: send your new orders to me in private. No deadline is set.\n"
             "FRANCE: A MAR's retreat to PIE bounced (FRANCE and ITALY both retreated there): it was disbanded.\n"
             "ITALY: A VEN's retreat to PIE bounced (FRANCE and ITALY both retreated there): it was disbanded.\n"
-            "RUSSIA: A WAR had no valid retreat order and was disbanded.",
+            "RUSSIA: A WAR got no retreat order, so it was disbanded.",
         )
     ]
     # The web results list reads the same marks.

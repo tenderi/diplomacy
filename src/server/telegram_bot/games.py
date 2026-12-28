@@ -352,13 +352,11 @@ def status_text(game_id: str, power: Optional[str], user_id: str, *, title: Opti
     if draw_status:
         draw_votes = draw_status.get("votes", [])
         draw_required = draw_status.get("required", [])
-        if draw_required:
+        if draw_required and draw_votes:  # nothing to say while nobody has voted (EW5)
             text += (
                 f"\n🕊️ *Draw vote:* {len(draw_votes)}/{len(draw_required)} voted for draw"
             )
-            if draw_votes:
-                text += " (" + ", ".join(draw_votes) + ")"
-            text += "\n"
+            text += " (" + ", ".join(draw_votes) + ")\n"
 
     if with_players:
         text += _players_block(game_id, view)

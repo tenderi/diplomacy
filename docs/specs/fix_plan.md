@@ -84,11 +84,11 @@ texts and flows.
 - [x] **EW2**: commands on an ended game give false answers: `/clearorders` says the orders
       were cleared (the API route has no game-over check), `/deadline` says the game "waits
       until every order is in", and `/status` for a conceded player has no "you are out" line.
-- [ ] **EW3**: an unordered dislodged unit is reported as "had no valid retreat order and
+- [x] **EW3**: an unordered dislodged unit is reported as "had no valid retreat order and
       was disbanded", which reads as a bad order; say it had no retreat order.
-- [ ] **EW4**: every processed-turn DM to every player ends with the "No deadline is set …
+- [x] **EW4**: every processed-turn DM to every player ends with the "No deadline is set …
       use /deadline" nag; send it only to the creator, or only when a deadline was just spent.
-- [ ] **EW5**: each draw vote DMs every other player and asks them to type `/draw <id>`; add
+- [x] **EW5**: each draw vote DMs every other player and asks them to type `/draw <id>`; add
       the agree button (`g|{id}|drok`), and hide "Draw vote: 0/7" on status and hub screens
       until somebody votes.
 - [x] **EW6**: `BUILD A ROM` when no build is due answers "ROM is occupied"; the first reason

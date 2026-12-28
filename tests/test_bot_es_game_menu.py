@@ -83,6 +83,50 @@ def test_the_draw_confirm_button_casts_the_vote() -> None:
     assert query.edit_message_text.call_args[0][0] == "done"
 
 
+def test_the_agree_button_under_a_draw_dm_casts_a_vote_that_is_not_the_last() -> None:
+    query = _press("g|12|dr|n")
+    query.message.reply_text = AsyncMock()
+    with patch("server.telegram_bot.game_context.api_get", return_value=ONE_GAME), \
+            patch.object(hub, "_draw_would_end", return_value=False), \
+            patch.object(hub, "post_draw_vote", return_value=("done", None)) as cast:
+        asyncio.run(hub.handle_game_callback(query, Mock(user_data={}), "g|12|dr|n"))
+    cast.assert_called_once_with("12", "GERMANY", str(ME), True)
+    assert query.message.reply_text.call_args[0][0] == "done"
+
+
+def test_the_agree_button_asks_first_when_the_vote_would_end_the_game() -> None:
+    query = _press("g|12|dr|n")
+    query.message.reply_text = AsyncMock()
+    with patch("server.telegram_bot.game_context.api_get", return_value=ONE_GAME), \
+            patch.object(hub, "_draw_would_end", return_value=True), \
+            patch.object(hub, "post_draw_vote") as cast:
+        asyncio.run(hub.handle_game_callback(query, Mock(user_data={}), "g|12|dr|n"))
+    cast.assert_not_called()
+    assert query.message.reply_text.call_args[0][0] == games.draw_confirm_prompt("12")
+
+
+def test_status_hides_the_draw_line_until_somebody_has_voted() -> None:
+    def get(path: str, **_kw: Any) -> Any:
+        if path.endswith("/draw_vote_status"):
+            return {"votes": [], "required": ["GERMANY", "FRANCE"]}
+        if path.endswith("/state"):
+            return {"phase": "S1901M", "phase_type": "MOVEMENT", "status": "ACTIVE"}
+        return None
+
+    with patch.object(games, "api_get", side_effect=get):
+        assert "Draw vote" not in games.status_text("12", "GERMANY", "5")
+
+    def voted(path: str, **kw: Any) -> Any:
+        if path.endswith("/draw_vote_status"):
+            return {"votes": ["FRANCE"], "required": ["GERMANY", "FRANCE"]}
+        if path.endswith("/state"):
+            return {"phase": "S1901M", "phase_type": "MOVEMENT", "status": "ACTIVE"}
+        return None
+
+    with patch.object(games, "api_get", side_effect=voted):
+        assert "🕊️ *Draw vote:* 1/2 voted for draw (FRANCE)" in games.status_text("12", "GERMANY", "5")
+
+
 # -- ES6 ---------------------------------------------------------------------------
 
 def _process_prompt(status: dict, power: str = "GERMANY") -> str:
