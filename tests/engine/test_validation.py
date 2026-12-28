@@ -452,7 +452,7 @@ class TestBuild:
 
     def test_build_on_occupied_center_rejected(self, m):
         state = self._state(
-            [Unit(UnitKind.ARMY, "FRANCE", Location("PAR"))], ownership={"PAR": "FRANCE"}
+            [Unit(UnitKind.ARMY, "FRANCE", Location("PAR"))], ownership={"PAR": "FRANCE", "BRE": "FRANCE"}
         )
         order = Build("FRANCE", Location("PAR"), UnitKind.ARMY)
         result = validate(order, state, m)
@@ -506,6 +506,14 @@ class TestAdjustmentDirection:
         waive = validate(Waive("FRANCE"), state, m)
         assert (waive.ok, waive.reason) == (
             False, "FRANCE has no build to waive: 1 supply centre, 1 unit"
+        )
+
+    def test_build_on_an_occupied_home_centre_at_delta_zero_says_no_build_is_due(self, m):
+        par = Unit(UnitKind.ARMY, "FRANCE", Location("PAR"))
+        state = _state([par], ownership={"PAR": "FRANCE"}, phase_type=PhaseType.ADJUSTMENT)
+        result = validate(Build("FRANCE", Location("PAR"), UnitKind.ARMY), state, m)
+        assert (result.ok, result.reason) == (
+            False, "FRANCE has no build to make: 1 supply centre, 1 unit"
         )
 
     def test_build_while_owing_disbands_rejected(self, m):

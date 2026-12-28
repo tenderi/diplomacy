@@ -579,6 +579,13 @@ class GameService:
             return must_act <= ordered
         return len(parsed) >= adjustments_owed(self._map, state, power)
 
+    def require_active(self, game_id: str, action: str) -> None:
+        """Raise ``GameOverError`` if the game has ended (a missing game passes:
+        the caller's own lookup answers that)."""
+        game = self.load(game_id)
+        if game is not None:
+            _require_active(game, game_id, action)
+
     def clear_orders(self, game_id: str, power: str, expected_phase_code: Optional[str] = None) -> None:
         """Drop ``power``'s pending orders. Given ``expected_phase_code``, raises
         ``StaleGameError`` (nothing cleared) if the game has since moved to

@@ -345,6 +345,10 @@ def clear_orders_for_power(
 ) -> Dict[str, str]:
     """Clear a power's pending orders. Only the assigned user may clear them."""
     _authorize_power(credentials, str(game_id), power, req.telegram_id, x_bot_secret)
+    try:
+        game_service.require_active(str(game_id), "no further orders are accepted")
+    except GameOverError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
     # A queued "clear" that arrives after the phase moved on would wipe orders
     # the player entered for the *new* phase (e.g. from the browser).
     # Read the phase before the staleness check and clear only within it: a turn

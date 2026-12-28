@@ -92,3 +92,14 @@ def test_first_build_step_has_no_empty_keyboard_row() -> None:
 
     asyncio.run(orders.show_walk_step(send, context, "2"))
     assert all(row for row in sent[0].inline_keyboard)
+
+
+def test_status_tells_a_conceded_power_it_is_out() -> None:
+    def get(path: str, **kw: Any) -> Any:
+        if path.endswith("/orders_status"):
+            return {**STATUS, "phase": "F1901M", "unseated": [], "eliminated": ["TURKEY"]}
+        return _get(path, **kw)
+
+    with patch.object(games, "api_get", side_effect=get):
+        text = games.status_text("2", "TURKEY", "5")
+    assert "🚪 *You are out of this game:* TURKEY has conceded or been eliminated.\n" in text

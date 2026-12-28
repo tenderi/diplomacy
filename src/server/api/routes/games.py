@@ -888,7 +888,12 @@ def get_orders_status(game_id: str) -> Dict[str, Any]:
     row = db_service.get_game_by_game_id(game_id)
     if status is None or row is None:
         raise HTTPException(status_code=404, detail="Game not found")
-    return {**status, "unseated": api_shared.unseated_powers(game_id, int(row.id))}
+    return {
+        **status,
+        "unseated": api_shared.unseated_powers(game_id, int(row.id)),
+        # Conceded or wiped out (empty once the game has ended).
+        "eliminated": sorted(game_service.eliminated_powers(game_id)),
+    }
 
 @router.post("/games/{game_id}/draw_vote")
 def submit_draw_vote(
@@ -1495,6 +1500,7 @@ def get_deadline(game_id: str) -> Dict[str, Any]:
     return {
         "status": "ok",
         "deadline": api_shared.utc_iso(deadline_value),
+        "game_status": getattr(game, "status", None),
         # The recurring length a caller can arm a deadline from via this
         # route's POST; None means the default, 0 means none was set.
         "phase_length_seconds": getattr(game, "phase_length_seconds", None),

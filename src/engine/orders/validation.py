@@ -192,10 +192,13 @@ def _check_adjustment_direction(order: Order, state: GameState) -> ValidationRes
 def _owes_the_other_way(order: Order, state: GameState) -> ValidationResult | None:
     """The direction refusal, but only for a power that owes adjustments the
     other way: a build from a power owing disbands, a disband from one owing
-    builds. That reason comes before the order's own checks -- ``BUILD A BER``
+    builds. A build from a power with nothing due comes first too ("no build to
+    make", not "ROM is occupied"). That reason comes before the order's own checks -- ``BUILD A BER``
     from a power owing disbands said "BER is occupied", which is true (by the
     very units it must cut) and no help."""
-    if len(state.centers_of(order.power)) == len(state.units_of(order.power)):
+    centers = len(state.centers_of(order.power))
+    units = len(state.units_of(order.power))
+    if centers == units and not isinstance(order, Build):
         return None
     return _check_adjustment_direction(order, state)
 
