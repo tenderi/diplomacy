@@ -1741,7 +1741,18 @@ class GameService:
         if phase[-1:] not in ("M", "R", "A"):
             return None
         ordered = {str(p).upper() for p, orders in self.order_history(game_id).get(turn, {}).items() if orders}
-        took_part = {str(r["order"]["power"]).upper() for r in stored.get("results", [])}
+        # Only a power that could have ordered counts: a movement turn gives every unit
+        # a hold; a retreat turn, a unit with somewhere to go (a trapped one's disband
+        # is not ``civil_disorder``); an adjustment, a disband it was short of or a
+        # build it could have made (a build with no free home centre is no lapse).
+        if phase[-1] == "M":
+            took_part = {str(r["order"]["power"]).upper() for r in stored.get("results", [])}
+        elif phase[-1] == "R":
+            took_part = {str(r["order"]["power"]).upper() for r in stored.get("results", []) if r.get("civil_disorder")}
+        else:
+            took_part = {str(p).upper() for p in self.civil_disorder_disbands(game_id, int(turn))} | {
+                str(p).upper() for p in self.waived_builds(game_id, int(turn))
+            }
         dummies = {str(p).upper() for p in self.dummy_powers(game_id)}
         powers = sorted((took_part & {str(p).upper() for p in seated}) - dummies - ordered)
         return {"phase_type": phase[-1], "powers": powers} if powers else None
