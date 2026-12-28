@@ -457,7 +457,11 @@ returns 404 when the game doesn't exist, `{"results": []}` when it exists but no
 been processed yet, else `GameService.last_resolution_view`: only `results` (and
 `movement`, below), decorated, plus `centres` (the stored `{power: {gained, lost, count}}`)
 when the turn changed any centre's owner, so the web view can say why a winter owes builds
-or disbands. It is **not** the stored dict: no `phase` or `eliminated`. Each result is the stored one plus `power` and, where they apply, `reason`,
+or disbands, plus `unordered` (`{"phase_type": "M"|"R"|"A", "powers": [...]}`, the resolved
+phase's letter and the seated, non-dummy powers with results in it but no orders in the turn's
+order history; absent when there are none) so the web view can say "AUSTRIA and ENGLAND had
+no orders, so their units held." (`GameService.unordered_powers`; the route adds it, as it
+needs the seats; the route is not cached). It is **not** the stored dict: no `phase` or `eliminated`. Each result is the stored one plus `power` and, where they apply, `reason`,
 `bounced_off`, `bounced_with` and `beaten_by`:
 
 ```jsonc

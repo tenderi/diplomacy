@@ -871,6 +871,14 @@ def get_last_resolution(game_id: str) -> Dict[str, Any]:
     view = game_service.last_resolution_view(game_id)
     if view is None:
         raise HTTPException(status_code=404, detail="Game not found")
+    row = db_service.get_game_by_game_id(game_id)
+    if row is not None and view["results"]:
+        seated = {
+            str(p.power_name).upper() for p in db_service.get_players_by_game_id(int(row.id)) if p.user_id is not None
+        }
+        unordered = game_service.unordered_powers(game_id, seated)
+        if unordered is not None:
+            view["unordered"] = unordered
     return view
 
 
