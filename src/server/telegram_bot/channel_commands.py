@@ -12,7 +12,7 @@ from telegram.ext import ContextTypes
 
 import requests
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.error import TelegramError
+from telegram.error import NetworkError, TelegramError, TimedOut
 
 from .api_client import api_delete, api_get, api_post
 from .game_context import GROUP_CHAT_TYPES, GameContextError, fetch_user_games, group_game, group_game_info, resolve_game_and_power, set_current_game
@@ -422,7 +422,10 @@ async def newgame_callback(query: Any, context: ContextTypes.DEFAULT_TYPE) -> No
     if str(query.from_user.id) != parts[-1]:
         await query.answer("Only the player who sent /newgame can answer this.", show_alert=True)
         return
-    await query.answer()
+    try:
+        await query.answer()  # only stops the button's spinner: never worth the action
+    except (TimedOut, NetworkError) as e:
+        logger.warning("Could not acknowledge /newgame button %s: %s", query.data, e)
     if parts[0] == "ngno":
         await query.edit_message_text("Cancelled. This group keeps its game.")
         return

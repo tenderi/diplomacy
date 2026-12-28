@@ -279,6 +279,14 @@ class TestNewGame:
         post.assert_not_called()
         query.edit_message_text.assert_called_once_with("Cancelled. This group keeps its game.")
 
+    def test_a_timed_out_acknowledgement_still_cancels(self) -> None:
+        from telegram.error import TimedOut
+
+        query, context = self._press("ngno|555")
+        query.answer = AsyncMock(side_effect=TimedOut())
+        asyncio.run(bot_app.button_callback(Mock(callback_query=query), context))
+        query.edit_message_text.assert_called_once_with("Cancelled. This group keeps its game.")
+
     def test_only_the_asker_may_confirm(self) -> None:
         query, context = self._press("ngok|10|3|555", user_id=999)
         with patch.object(channel_commands, "api_post") as post:
