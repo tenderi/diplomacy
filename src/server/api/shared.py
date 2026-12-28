@@ -327,8 +327,11 @@ def player_rows(game: Any) -> list[dict[str, Any]]:
     game only, ``user_id``/``nickname`` (``None`` when anonymous). Never a Telegram id:
     the route is public, and that id names a real Telegram account. ``out`` is true
     for a power that conceded or was eliminated (``GameService.eliminated_powers``,
-    as ``orders_status`` and ``draw_vote_status`` use it); the seat keeps ``seated``."""
+    as ``orders_status`` and ``draw_vote_status`` use it); the seat keeps ``seated``.
+    ``eliminated`` is the same test but kept once the game has ended (``out`` is then false,
+    so the losers can still talk), for the "Out" marker."""
     out = game_service.eliminated_powers(str(game.game_id))
+    out_at_end = game_service.out_powers(str(game.game_id))
     anonymous = bool(getattr(game, "anonymous", False))
     rows: list[dict[str, Any]] = []
     for p in db_service.get_players_by_game_id(int(game.id)):
@@ -339,6 +342,7 @@ def player_rows(game: Any) -> list[dict[str, Any]]:
             "user_id": None if anonymous else p.user_id,
             "is_active": getattr(p, "is_active", True),
             "out": str(p.power_name).upper() in out,
+            "eliminated": str(p.power_name).upper() in out_at_end,
             "nickname": getattr(user, "nickname", None) if user is not None else None,
         })
     return rows

@@ -427,4 +427,30 @@ describe('GameList', () => {
     expect(turkey).toBeChecked()
     expect(turkey.closest('label')?.className).toContain('min-h-11')
   })
+
+  it('tags a completed game Finished in both lists (EX3)', async () => {
+    const mine = [
+      { game_id: 14, map_name: 'standard', power: 'FRANCE', current_turn: 9, phase_code: 'F1902M', status: 'completed' },
+      { game_id: 15, map_name: 'standard', power: 'ITALY', current_turn: 2, phase_code: 'F1901M', status: 'active' },
+    ]
+    const all = [{ id: 14, map_name: 'standard', current_turn: 9, phase_code: 'F1902M', status: 'completed', player_count: 7 }]
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        const body = url.includes('/users/me/games') ? { games: mine } : { games: all }
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(body), text: () => Promise.resolve(JSON.stringify(body)) } as Response)
+      })
+    )
+    const { container } = render(
+      <MemoryRouter>
+        <AuthContext.Provider value={mockAuth}>
+          <GameList />
+        </AuthContext.Provider>
+      </MemoryRouter>
+    )
+    const c = within(container)
+    expect(await c.findByText('Game 14 — FRANCE — Fall 1902 — Finished')).toBeInTheDocument()
+    expect(c.getByText('Game 15 — ITALY — Fall 1901')).toBeInTheDocument()
+    expect(c.getByText('Game 14 — standard — 7/7 — Fall 1902 — Finished')).toBeInTheDocument()
+  })
 })

@@ -1407,6 +1407,13 @@ class GameService:
             return frozenset()
         return game.eliminated_powers()
 
+    def out_powers(self, game_id: str) -> frozenset[str]:
+        """The powers that are out of the board (conceded or no unit and no centre), also
+        once the game has ended: ``eliminated_powers`` is empty then, so the losers can
+        still talk, but the players list keeps marking who was out."""
+        game = self.load(game_id)
+        return frozenset() if game is None else game.eliminated_powers()
+
     def eliminated_in_turn(self, game_id: str, turn: int) -> list[str]:
         """The powers ``turn``'s processing eliminated (BS2), sorted: by conquest, not
         by conceding earlier. Empty for a turn processed before this was recorded."""

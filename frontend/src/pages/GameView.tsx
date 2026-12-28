@@ -65,7 +65,7 @@ import {
 import { OrderNotes } from '@/components/OrderNotes'
 
 /** A seat from GET /games/{id}/players. An anonymous game sends `seated` but no `user_id` or name. */
-type Player = { power: string; user_id: number | null; is_active: boolean; nickname?: string | null; seated?: boolean; out?: boolean }
+type Player = { power: string; user_id: number | null; is_active: boolean; nickname?: string | null; seated?: boolean; out?: boolean; eliminated?: boolean }
 /**
  * The GameState-native view returned by GET /games/{id}/state (see GameService.view).
  * `phase` is a code like "S1901M"; `phase_type` drives the order UI.
@@ -342,6 +342,18 @@ function senderLabel(m: Message): string {
 
 /** Background refresh period; GET /games/{id}/state is cached server-side for 30 s. */
 const POLL_INTERVAL_MS = 30_000
+
+/** The final supply-centre count per power, most centres first: "France 9 · Germany 5 · ...". */
+export function finalCentresLine(ownership: Record<string, string> | undefined): string {
+  const counts: Record<string, number> = Object.fromEntries(POWERS.map((p) => [p, 0]))
+  for (const owner of Object.values(ownership ?? {})) {
+    if (owner in counts) counts[owner] += 1
+  }
+  return POWERS.map((p) => [p, counts[p]] as const)
+    .sort((a, b) => b[1] - a[1])
+    .map(([p, n]) => `${p.charAt(0)}${p.slice(1).toLowerCase()} ${n}`)
+    .join(' · ')
+}
 
 /** The result line for a finished game; wording matches the bot's `game_end_line`. */
 export function gameEndLine(winners: string[] | null | undefined): string {
@@ -686,13 +698,14 @@ export default function GameView() {
     // centres), not the previous turn's arrows.
     if (
       !mapModeTouched &&
+      state?.status !== 'COMPLETED' &&
       state?.phase_type === 'MOVEMENT' &&
       resolution &&
       resolution.results.length > 0
     ) {
       setMapMode('resolution')
     }
-  }, [resolution, mapModeTouched, state?.phase_type])
+  }, [resolution, mapModeTouched, state?.phase_type, state?.status])
 
   useEffect(() => {
     if (!gameId || !user) return
@@ -1238,10 +1251,12 @@ export default function GameView() {
         {state.status === 'COMPLETED' && (
           <div
             role="status"
-            data-testid="game-end-line"
             className="mt-2 w-full rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-sm font-semibold break-words"
           >
-            {gameEndLine(state.winners)}
+            <p data-testid="game-end-line">{gameEndLine(state.winners)}</p>
+            <p className="mt-1 text-xs font-normal" data-testid="final-centres">
+              Final centres: {finalCentresLine(state.ownership)}
+            </p>
           </div>
         )}
         {messages.length > 0 && (
@@ -1803,7 +1818,7 @@ export default function GameView() {
           {POWERS.map((p) => {
             const pl = players.find((x) => x.power === p)
             const seated = isSeated(pl)
-            const label = pl?.out
+            const label = pl?.out || pl?.eliminated
               ? 'Out (conceded or eliminated)'
               : seated
               ? pl?.nickname || (pl?.user_id != null ? 'Player' : 'Taken')
@@ -1819,7 +1834,7 @@ export default function GameView() {
                   {p}
                   {p === myPower ? ' (you)' : ''}
                 </span>
-                <span className={cn('text-muted-foreground', (!seated || pl?.out) && 'italic')}>
+                <span className={cn('text-muted-foreground', (!seated || pl?.out || pl?.eliminated) && 'italic')}>
                   {label}
                 </span>
               </li>

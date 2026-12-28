@@ -3116,6 +3116,47 @@ describe('GameView — DG1 page states', () => {
     expect(within(container).queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
   })
 
+  const oneResult = {
+    results: [{ order: { type: 'HOLD', power: 'FRANCE', unit: 'PAR' }, result: 'OK', dislodged: false, retreat_options: [], power: 'FRANCE', order_str: 'A PAR H' }],
+  }
+
+  it('opens an active movement game on the last resolution, but a finished one on the board (EX1)', async () => {
+    vi.stubGlobal('fetch', stubFetchActive(activeMovementState, francePlayers, { lastResolution: oneResult }))
+    const active = renderAt('10')
+    expect(await within(active.container).findByAltText('Last resolution — S1901M')).toBeInTheDocument()
+    active.unmount()
+    const state = { ...activeMovementState, status: 'COMPLETED', winners: ['FRANCE'] }
+    vi.stubGlobal('fetch', stubFetchActive(state, francePlayers, { lastResolution: oneResult }))
+    const { container } = renderAt('10')
+    expect(await within(container).findByAltText('Board — S1901M')).toBeInTheDocument()
+    expect(within(container).queryByAltText('Last resolution — S1901M')).not.toBeInTheDocument()
+  })
+
+  it('shows the final centre count per power under the Game over banner (EX1)', async () => {
+    const state = {
+      ...activeMovementState,
+      status: 'COMPLETED',
+      winners: ['FRANCE', 'GERMANY'],
+      ownership: { PAR: 'FRANCE', MAR: 'FRANCE', BER: 'GERMANY' },
+    }
+    vi.stubGlobal('fetch', stubFetchActive(state, francePlayers))
+    const { container } = renderAt('10')
+    expect(await within(container).findByTestId('final-centres')).toHaveTextContent(
+      'Final centres: France 2 · Germany 1 · Austria 0 · England 0 · Italy 0 · Russia 0 · Turkey 0'
+    )
+  })
+
+  it('keeps the Out marker on a conceded power after the game has ended (EX2)', async () => {
+    const state = { ...activeMovementState, status: 'COMPLETED', winners: ['FRANCE'] }
+    const players = [
+      ...francePlayers,
+      { power: 'GERMANY', user_id: 2, is_active: true, nickname: null, out: false, eliminated: true, seated: true },
+    ]
+    vi.stubGlobal('fetch', stubFetchActive(state, players))
+    const { container } = renderAt('10')
+    expect(await within(container).findByText('Out (conceded or eliminated)')).toBeInTheDocument()
+  })
+
   it('says no turn has been resolved on the Last resolution tab before any turn', async () => {
     vi.stubGlobal('fetch', stubFetchActive(activeMovementState, francePlayers))
     const { container } = renderAt('10')
