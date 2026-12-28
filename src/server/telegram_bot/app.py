@@ -409,7 +409,12 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         # private chat); a button pressed there is one someone forwarded.
         await query.answer("Use me in a private chat -- in a group, everyone sees it.", show_alert=True)
         return
-    await query.answer()  # Acknowledge the callback
+    try:
+        await query.answer()  # Acknowledge the callback (stops the button's spinner)
+    except (TimedOut, NetworkError) as e:
+        # Only the spinner depends on it: a slow Telegram must not cost the player
+        # the action they pressed for (production, 2026-12-27: a "Messages" press lost).
+        logger.warning("Could not acknowledge button %s: %s", query.data, e)
 
     data = query.data
     user_id = str(query.from_user.id)

@@ -215,3 +215,13 @@ def test_a_forged_view_map_button_never_fetches_a_game_the_caller_is_not_in() ->
         asyncio.run(bot_app.button_callback(update, context))
     fetched.assert_not_called()
     assert query.edit_message_text.await_args.args[0] == "You are not in game 42."
+
+
+def test_a_timed_out_acknowledgement_still_runs_the_action() -> None:
+    from telegram.error import TimedOut
+
+    update, query, context = _press("g|7|msgs")
+    query.answer = AsyncMock(side_effect=TimedOut())
+    with patch.object(bot_app, "handle_game_callback", new=AsyncMock()) as handler:
+        asyncio.run(bot_app.button_callback(update, context))
+    handler.assert_awaited_once_with(query, context, "g|7|msgs")
