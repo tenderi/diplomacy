@@ -660,9 +660,12 @@ async def orderhistory(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await update.message.reply_text(orderhistory_text(game_id))
 
 
+ORDER_HISTORY_LIMIT = 4000  # under Telegram's 4096-character message cap
+
+
 def orderhistory_text(game_id: str) -> str:
     """Every processed turn's orders, oldest first (Telegram's 4096-character
-    cap keeps the most recent part). Shared with the game menu."""
+    cap keeps the most recent whole turns). Shared with the game menu."""
     try:
         result = api_get(f"/games/{game_id}/orders/history")
     except requests.RequestException as e:
@@ -671,16 +674,27 @@ def orderhistory_text(game_id: str) -> str:
     phases = result.get("phases") or {}
     if not history:
         return f"No turns have been processed in game {game_id} yet."
-    lines = [f"Order history for game {game_id}:"]
+    header = f"Order history for game {game_id}:"
+    blocks = []
     for turn in sorted(history.keys(), key=lambda x: int(x)):
         # The phase code (S1901M); the bare turn counter only when none was recorded.
-        lines.append(f"\n{phase_text(phases[turn]) if phases.get(turn) else f'Turn {turn}'}:")
+        block = [f"\n{phase_text(phases[turn]) if phases.get(turn) else f'Turn {turn}'}:"]
         for power, power_orders in history[turn].items():
-            lines.append(f"  {power}:")
-            for o in power_orders:
-                lines.append(f"    {o}")
-    text = "\n".join(lines)
-    return text if len(text) <= 4000 else "…" + text[-3990:]
+            block.append(f"  {power}:")
+            block.extend(f"    {o}" for o in power_orders)
+        blocks.append("\n".join(block))
+    # Keep the most recent whole turns that fit Telegram's cap, never half a turn.
+    omitted = "\n(Earlier turns are left out to fit one message.)"
+    kept: list[str] = []
+    size = len(header) + len(omitted)
+    for block in reversed(blocks):
+        if kept and size + len(block) + 1 > ORDER_HISTORY_LIMIT:
+            break
+        kept.insert(0, block)
+        size += len(block) + 1
+    if len(kept) < len(blocks):
+        return "\n".join([header + omitted, *kept])[:ORDER_HISTORY_LIMIT]
+    return "\n".join([header, *kept])[:ORDER_HISTORY_LIMIT]
 
 
 def unordered_fate(phase: Optional[str]) -> str:
