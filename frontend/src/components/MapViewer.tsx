@@ -135,7 +135,7 @@ export default function MapViewer({ src, fullSrc, alt, focus, className }: MapVi
             '[@media(hover:hover)]:group-focus-visible:opacity-100',
           )}
         >
-          Tap to enlarge
+          Click or tap to enlarge
         </span>
       </button>
       {open && <MapLightbox src={fullSrc ?? src} alt={alt} focus={focus} onClose={() => setOpen(false)} />}

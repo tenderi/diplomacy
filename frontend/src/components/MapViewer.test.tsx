@@ -69,14 +69,14 @@ describe('MapViewer', () => {
 
   it('puts the enlarge badge at the top, off the legend strip along the map bottom', () => {
     render(<MapViewer src={SRC} alt="Board — S1901M" />)
-    const badge = screen.getByText('Tap to enlarge')
+    const badge = screen.getByText('Click or tap to enlarge')
     expect(badge).toHaveClass('top-2')
     expect(badge).not.toHaveClass('bottom-2')
   })
 
   it('shrinks the enlarge badge on phones so it covers fewer map labels', () => {
     render(<MapViewer src={SRC} alt="Board — S1901M" />)
-    const badge = screen.getByText('Tap to enlarge')
+    const badge = screen.getByText('Click or tap to enlarge')
     expect(badge).toHaveClass('max-sm:text-[10px]', 'max-sm:px-1.5', 'max-sm:py-0.5')
     expect(badge).toHaveClass('text-xs', 'px-2', 'py-1')
   })

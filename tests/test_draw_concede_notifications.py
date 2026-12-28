@@ -307,6 +307,16 @@ def test_players_marks_a_conceded_and_an_eliminated_power_out() -> None:
     with patch.object(api_shared.game_service, "eliminated_powers", return_value=frozenset({"ITALY"})):
         eliminated = rows()
     assert [p for p, r in eliminated.items() if r["out"]] == ["ITALY"]
+    clear_response_cache()
+    # EX2: once the game has ended `eliminated_powers` is empty (the losers may talk),
+    # but the seat list still marks who was out.
+    with (
+        patch.object(api_shared.game_service, "eliminated_powers", return_value=frozenset()),
+        patch.object(api_shared.game_service, "out_powers", return_value=frozenset({"ITALY"})),
+    ):
+        ended = rows()
+    assert [(p, r["out"], r["eliminated"]) for p, r in ended.items() if r["eliminated"]] == [("ITALY", False, True)]
+    assert [p for p, r in ended.items() if r["out"]] == []
 
 
 def test_a_second_draw_vote_tells_the_first_voter_how_to_withdraw() -> None:

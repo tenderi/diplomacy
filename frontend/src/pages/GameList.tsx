@@ -30,6 +30,11 @@ function when(code: string | null | undefined, turn: number): string {
   return m ? `${SEASONS[m[1]]} ${m[2]}` : `turn ${turn}`
 }
 
+/** " — Finished" for an ended game, whose phase code is the last one played. */
+function finishedTag(status: string | null | undefined): string {
+  return status === 'completed' ? ' — Finished' : ''
+}
+
 const POWERS = ['AUSTRIA', 'ENGLAND', 'FRANCE', 'GERMANY', 'ITALY', 'RUSSIA', 'TURKEY']
 
 /** The creator's own seat, which creating a game takes (DV4c). */
@@ -127,7 +132,7 @@ export default function GameList() {
                 <Card className="min-h-11 justify-center hover:bg-muted/50 transition-colors">
                   <CardHeader className="py-2">
                     <CardTitle className="text-sm font-medium text-primary underline underline-offset-2">
-                      Game {g.game_id} — {g.power} — {when(g.phase_code, g.current_turn)}
+                      Game {g.game_id} — {g.power} — {when(g.phase_code, g.current_turn)}{finishedTag(g.status)}
                     </CardTitle>
                   </CardHeader>
                 </Card>
@@ -228,7 +233,7 @@ export default function GameList() {
               <Card className="min-h-11 justify-center hover:bg-muted/50 transition-colors">
                 <CardHeader className="py-2">
                   <CardTitle className="text-sm font-medium text-primary underline underline-offset-2">
-                    {g.private ? '🔒 ' : ''}{g.anonymous ? '🕶️ ' : ''}{g.random_powers ? '🎲 ' : ''}Game {g.id} — {g.map_name} — {g.player_count}/{g.max_players ?? 7} — {when(g.phase_code, g.current_turn)}
+                    {g.private ? '🔒 ' : ''}{g.anonymous ? '🕶️ ' : ''}{g.random_powers ? '🎲 ' : ''}Game {g.id} — {g.map_name} — {g.player_count}/{g.max_players ?? 7} — {when(g.phase_code, g.current_turn)}{finishedTag(g.status)}
                   </CardTitle>
                 </CardHeader>
               </Card>
