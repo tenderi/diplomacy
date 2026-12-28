@@ -103,6 +103,14 @@ class TestWritesRefusedOnCompletedGame:
         units = client.get(f"/games/{game_id}/state").json()["units"]
         assert {u["power"] for u in units} == {"FRANCE", "GERMANY"}
 
+    def test_clear_orders_is_409_like_submitting(self, client):
+        game_id, tg = _drawn_game(client)
+        resp = client.post(f"/games/{game_id}/orders/FRANCE/clear", json=_as_france(tg))
+        assert resp.status_code == 409, resp.text
+        assert resp.json()["detail"] == (
+            f"Game {game_id} is drawn between FRANCE, GERMANY; no further orders are accepted"
+        )
+
     def test_orders_status_waits_on_nobody(self, client):
         game_id, _tg = _drawn_game(client)
         status = client.get(f"/games/{game_id}/orders_status").json()

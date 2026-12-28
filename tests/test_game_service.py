@@ -511,7 +511,7 @@ class TestDrawVoteAndConcede:
         assert "FRANCE" not in status["missing"]
         results = service.submit_orders(gid, "FRANCE", ["BUILD A PAR"])
         assert results[0]["ok"] is False
-        assert "not currently owned by FRANCE" in results[0]["reason"]
+        assert results[0]["reason"] == "FRANCE has no build to make: 0 supply centres, 0 units"
 
     def test_a_power_awaiting_its_retreat_votes_in_and_shares_a_draw(self, service):
         """GERMANY's only unit is dislodged in S1901R. It may still retreat and

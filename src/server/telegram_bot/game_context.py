@@ -250,6 +250,21 @@ def resolve_game_and_power(user_id: str, game_id: Optional[str] = None) -> tuple
     remembered = current_game(user_id)
     for g in games:
         if remembered is not None and str(g["game_id"]) == remembered:
+            if g.get("status") != "completed":
+                return str(g["game_id"]), g["power"]
+            # The remembered game is over (the status comes from the same list,
+            # cached for offline use): prefer the one game still being played.
+            active = [a for a in games if a.get("status") != "completed"]
+            if len(active) == 1:
+                set_current_game(user_id, str(active[0]["game_id"]))
+                return str(active[0]["game_id"]), active[0]["power"]
+            if len(active) > 1:
+                listing = "\n".join(f"• Game {a['game_id']} as {a['power']}" for a in active)
+                raise GameContextError(
+                    f"❌ Game {remembered} is over, and you're in {len(active)} games still being "
+                    f"played. Pick one with /game <id> (it stays picked), or add the game id to "
+                    f"this command.\n\nYour active games:\n{listing}"
+                )
             return str(g["game_id"]), g["power"]
 
     listing = "\n".join(f"• Game {g['game_id']} as {g['power']}" for g in games)

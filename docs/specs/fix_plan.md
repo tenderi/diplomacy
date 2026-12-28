@@ -77,11 +77,11 @@ From a 7-player play-through of the bot's handlers against a local API (2026-12-
 builds and disbands, missed deadlines, draws, concessions. The rules were clean; these are
 texts and flows.
 
-- [ ] **EW1**: a player whose remembered current game has ended gets that game's
+- [x] **EW1**: a player whose remembered current game has ended gets that game's
       "no further orders are accepted" from every bare command. `resolve_game_and_power`
       should skip an ended remembered game when exactly one active game remains, and
       otherwise name the other games in the refusal.
-- [ ] **EW2**: commands on an ended game give false answers: `/clearorders` says the orders
+- [x] **EW2**: commands on an ended game give false answers: `/clearorders` says the orders
       were cleared (the API route has no game-over check), `/deadline` says the game "waits
       until every order is in", and `/status` for a conceded player has no "you are out" line.
 - [ ] **EW3**: an unordered dislodged unit is reported as "had no valid retreat order and
@@ -91,7 +91,7 @@ texts and flows.
 - [ ] **EW5**: each draw vote DMs every other player and asks them to type `/draw <id>`; add
       the agree button (`g|{id}|drok`), and hide "Draw vote: 0/7" on status and hub screens
       until somebody votes.
-- [ ] **EW6**: `BUILD A ROM` when no build is due answers "ROM is occupied"; the first reason
+- [x] **EW6**: `BUILD A ROM` when no build is due answers "ROM is occupied"; the first reason
       should be "no build is due".
 - [ ] **EW7**: duplicates: a joiner gets "You joined game N as X" as both reply and DM; the
       order that completes the turn gets "That completed the turn" and the "turn has been

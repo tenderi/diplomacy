@@ -308,6 +308,8 @@ def status_text(game_id: str, power: Optional[str], user_id: str, *, title: Opti
     except requests.RequestException:
         orders_status = None
     if orders_status:
+        if power and power in (orders_status.get("eliminated") or []):
+            text += f"🚪 *You are out of this game:* {power} has conceded or been eliminated.\n"
         # ``incomplete`` is a subset of ``submitted``; list each power once, under the more specific line.
         partial = set(orders_status.get("incomplete") or [])
         submitted = [p for p in orders_status.get("submitted", []) if p not in partial]
@@ -818,6 +820,9 @@ async def deadline(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             data = api_get(f"/games/{game_id}/deadline")
         except requests.RequestException as e:
             await update.message.reply_text(f"Could not read the deadline for game {game_id}: {e}")
+            return
+        if data and data.get("game_status") == "completed":
+            await update.message.reply_text(f"Game {game_id} is over, so it has no deadline.")
             return
         current = data.get("deadline") if data else None
         schedule = data.get("schedule") if data else None

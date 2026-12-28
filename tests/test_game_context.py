@@ -106,3 +106,48 @@ def test_resolve_game_id_matches_regardless_of_type(mock_get):
     game_id, power = resolve_game_and_power("42", 7)  # type: ignore[arg-type]
     assert game_id == "7"
     assert power == "ITALY"
+
+
+def _ended_remembered(mock_get, games):
+    from server.telegram_bot.game_context import set_current_game
+
+    mock_get.return_value = {"games": games}
+    set_current_game("ew1", "2")
+
+
+@patch("server.telegram_bot.game_context.api_get")
+def test_an_ended_remembered_game_gives_way_to_the_one_active_game(mock_get):
+    from server.telegram_bot.game_context import current_game
+
+    _ended_remembered(mock_get, [
+        {"game_id": 2, "power": "AUSTRIA", "status": "completed"},
+        {"game_id": 3, "power": "ITALY", "status": "active"},
+        {"game_id": 1, "power": "FRANCE", "status": "completed"},
+    ])
+    assert resolve_game_and_power("ew1") == ("3", "ITALY")
+    assert current_game("ew1") == "3"
+
+
+@patch("server.telegram_bot.game_context.api_get")
+def test_an_ended_remembered_game_with_several_active_ones_names_them(mock_get):
+    _ended_remembered(mock_get, [
+        {"game_id": 2, "power": "AUSTRIA", "status": "completed"},
+        {"game_id": 3, "power": "ITALY", "status": "active"},
+        {"game_id": 4, "power": "RUSSIA", "status": "active"},
+    ])
+    with pytest.raises(GameContextError) as exc_info:
+        resolve_game_and_power("ew1")
+    assert exc_info.value.message == (
+        "❌ Game 2 is over, and you're in 2 games still being played. Pick one with "
+        "/game <id> (it stays picked), or add the game id to this command.\n\n"
+        "Your active games:\n• Game 3 as ITALY\n• Game 4 as RUSSIA"
+    )
+
+
+@patch("server.telegram_bot.game_context.api_get")
+def test_an_ended_remembered_game_stays_when_nothing_else_is_active(mock_get):
+    _ended_remembered(mock_get, [
+        {"game_id": 2, "power": "AUSTRIA", "status": "completed"},
+        {"game_id": 1, "power": "FRANCE", "status": "completed"},
+    ])
+    assert resolve_game_and_power("ew1") == ("2", "AUSTRIA")

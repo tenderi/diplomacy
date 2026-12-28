@@ -187,3 +187,11 @@ def test_a_lone_number_with_no_current_game_just_says_so() -> None:
 
 def test_the_deadline_usage_says_bare_deadline_shows_the_current_games() -> None:
     assert "/deadline [<game_id>] - show the current deadline" in games._DEADLINE_USAGE
+
+
+def test_deadline_on_an_ended_game_says_the_game_is_over() -> None:
+    update, context = _command([])
+    with patch("server.telegram_bot.game_context.api_get", return_value=ONE_GAME), \
+            patch.object(games, "api_get", return_value={"deadline": None, "game_status": "completed"}):
+        asyncio.run(games.deadline(update, context))
+    assert update.message.reply_text.call_args_list[0][0][0] == "Game 12 is over, so it has no deadline."
