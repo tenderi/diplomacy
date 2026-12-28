@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from engine.types import GameStatus
 
 from server._api_module import app
 from server.api.routes import auth as auth_routes
@@ -111,7 +112,7 @@ def test_clear_orders_refuses_a_stale_phase(client):
 
 def test_clear_route_returns_409_when_the_turn_moved(client):
     gid, tg = _game_with_orders(client)
-    stale = SimpleNamespace(state=SimpleNamespace(phase_name="F1950M"))
+    stale = SimpleNamespace(state=SimpleNamespace(phase_name="F1950M", status=GameStatus.ACTIVE))
     with patch.object(route_game_service, "load", return_value=stale):
         resp = client.post(f"/games/{gid}/orders/FRANCE/clear", json={"telegram_id": tg, "bot_secret": BOT_SECRET})
     assert resp.status_code == 409, resp.text
