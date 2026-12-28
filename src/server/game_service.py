@@ -1118,6 +1118,7 @@ class GameService:
         yes = {p for p in votes if p in required}
         return {
             "status": "recorded",
+            "phase": game.state.phase_name,
             "game_status": game.state.status.value,
             "votes": sorted(yes),
             "required": sorted(required),

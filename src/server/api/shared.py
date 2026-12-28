@@ -234,6 +234,7 @@ def notify_players(
     *,
     own: Optional[Callable[[list[str]], Optional[str]]] = None,
     skip_out: bool = False,
+    buttons_for_own: bool = True,
 ) -> None:
     """Notify all players in a game, via ``notify_user`` (the durable outbox).
 
@@ -246,7 +247,9 @@ def notify_players(
     text for a reader the message is about -- addressed to them as "you"
     (BD4) -- or ``None`` for the common ``message``.
 
-    ``buttons`` (see ``game_buttons``) ride along as inline buttons on each DM.
+    ``buttons`` (see ``game_buttons``) ride along as inline buttons on each DM,
+    except a reader's ``own`` text when ``buttons_for_own`` is false (its text
+    does not ask them to do what the buttons do).
 
     ``exclude_telegram_id`` skips one player: whoever caused the event (a draw
     vote, a concession, a deadline change, ...) and already has the outcome in
@@ -278,8 +281,8 @@ def notify_players(
             continue
         if skip_out and powers and all(p in out for p in powers):
             continue
-        text = (own(powers) if own is not None else None) or message
-        notify_user(telegram_id_val, text, buttons)
+        own_text = own(powers) if own is not None else None
+        notify_user(telegram_id_val, own_text or message, None if own_text and not buttons_for_own else buttons)
 
 
 # --- Player identity: anonymous and public games ------------------------------
@@ -728,10 +731,16 @@ def after_draw_vote(
 
             else:
                 text += tail
-            agree_button = [[{"text": "🕊️ Agree to draw", "callback_data": f"g|{game_id}|dr|n"}]] if vote else None
+            # The phase rides in the callback so an old DM cannot vote in a later phase.
+            phase = result.get("phase")
+            agree_button = (
+                [[{"text": "🕊️ Agree to draw", "callback_data": f"g|{game_id}|dr|{phase}|n"}]]
+                if vote and phase
+                else None
+            )
             notify_players(
                 int(row.id), text, exclude_telegram_id=exclude_telegram_id, own=own, skip_out=True,
-                buttons=agree_button,
+                buttons=agree_button, buttons_for_own=False,
             )
     except (SQLAlchemyError, OSError) as e:
         scheduler_logger.error(f"Failed to notify draw vote for game {game_id}: {e}")

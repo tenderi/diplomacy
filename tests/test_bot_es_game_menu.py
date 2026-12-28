@@ -83,26 +83,45 @@ def test_the_draw_confirm_button_casts_the_vote() -> None:
     assert query.edit_message_text.call_args[0][0] == "done"
 
 
-def test_the_agree_button_under_a_draw_dm_casts_a_vote_that_is_not_the_last() -> None:
-    query = _press("g|12|dr|n")
+def _agree(status: dict, would_end: bool = False, data: str = "g|12|dr|S1901M|n") -> tuple[Mock, Mock]:
+    query = _press(data)
     query.message.reply_text = AsyncMock()
     with patch("server.telegram_bot.game_context.api_get", return_value=ONE_GAME), \
-            patch.object(hub, "_draw_would_end", return_value=False), \
+            patch.object(hub, "api_get", return_value=status), \
+            patch.object(hub, "_draw_would_end", return_value=would_end), \
             patch.object(hub, "post_draw_vote", return_value=("done", None)) as cast:
-        asyncio.run(hub.handle_game_callback(query, Mock(user_data={}), "g|12|dr|n"))
+        asyncio.run(hub.handle_game_callback(query, Mock(user_data={}), data))
+    return query, cast
+
+
+LIVE = {"phase": "S1901M", "game_status": "ACTIVE"}
+
+
+def test_the_agree_button_under_a_draw_dm_casts_a_vote_that_is_not_the_last() -> None:
+    query, cast = _agree(LIVE)
     cast.assert_called_once_with("12", "GERMANY", str(ME), True)
     assert query.message.reply_text.call_args[0][0] == "done"
 
 
 def test_the_agree_button_asks_first_when_the_vote_would_end_the_game() -> None:
-    query = _press("g|12|dr|n")
-    query.message.reply_text = AsyncMock()
-    with patch("server.telegram_bot.game_context.api_get", return_value=ONE_GAME), \
-            patch.object(hub, "_draw_would_end", return_value=True), \
-            patch.object(hub, "post_draw_vote") as cast:
-        asyncio.run(hub.handle_game_callback(query, Mock(user_data={}), "g|12|dr|n"))
+    query, cast = _agree(LIVE, would_end=True)
     cast.assert_not_called()
     assert query.message.reply_text.call_args[0][0] == games.draw_confirm_prompt("12")
+
+
+def test_an_agree_button_from_an_earlier_phase_votes_nothing() -> None:
+    query, cast = _agree({"phase": "F1902M", "game_status": "ACTIVE"})
+    cast.assert_not_called()
+    assert query.message.reply_text.call_args[0][0] == (
+        "That draw vote was for Spring 1901 movement, which is over. "
+        "Nothing was voted; use /draw to vote in the current phase."
+    )
+
+
+def test_an_agree_button_after_the_game_ended_refuses() -> None:
+    query, cast = _agree({"phase": "S1901M", "game_status": "COMPLETED"})
+    cast.assert_not_called()
+    assert query.message.reply_text.call_args[0][0] == "Game 12 is over: there is nothing left to vote on."
 
 
 def test_status_hides_the_draw_line_until_somebody_has_voted() -> None:
