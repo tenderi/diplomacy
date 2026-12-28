@@ -164,6 +164,20 @@ type LastResolution = {
   movement?: { results: OrderResultEntry[] }
   /** Present when supply centres changed hands that turn (a Fall's): per power, what it gained and lost. */
   centres?: Record<string, { gained: string[]; lost: string[]; count: number }>
+  /** Seated powers that sent no orders for this turn; `phase_type` is the resolved phase's (M, R or A). */
+  unordered?: { phase_type: 'M' | 'R' | 'A'; powers: string[] }
+}
+
+const joinNames = (names: string[]) =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+
+/** "AUSTRIA and ENGLAND had no orders, so their units held." (what the engine does by default). */
+function unorderedText(u: NonNullable<LastResolution['unordered']>): string {
+  const who = joinNames(u.powers)
+  const its = u.powers.length === 1 ? 'its' : 'their'
+  if (u.phase_type === 'R') return `${who} had no retreat orders, so ${its} dislodged units were disbanded.`
+  if (u.phase_type === 'A') return `${who} had no adjustment orders, so ${its} builds were waived and any surplus units disbanded.`
+  return `${who} had no orders, so ${its} units held.`
 }
 /** Which overlay the board image shows: the plain board, currently pending orders, or the
  * last processed turn's adjudicated results (arrows coloured by outcome). */
@@ -272,6 +286,11 @@ function ResultsSection({
   return (
     <section className="mb-6">
       <h2 className="text-lg font-medium mb-2">What happened last turn</h2>
+      {resolution.unordered && resolution.unordered.powers.length > 0 && (
+        <p className="mb-3 text-sm text-muted-foreground" data-testid="unordered-note">
+          {unorderedText(resolution.unordered)}
+        </p>
+      )}
       {Object.keys(centres).length > 0 && (
         <div className="mb-3 text-sm" data-testid="centre-changes">
           {myCentreLines.length > 0 && (
@@ -848,6 +867,10 @@ export default function GameView() {
   const iHaveNothingToDo = !!(myPower && ordersStatus?.nothing_to_do?.includes(myPower))
   /** A retreat phase where the viewer's dislodged units all lack a retreat: nothing to
    * order, but not a quiet turn. */
+  /** Powers in the shown resolution that are out of the game now: its map still draws their units. */
+  const outInResolution = [...new Set((resolution?.results ?? []).map((r) => r.power))]
+    .filter((p) => players.some((pl) => pl.power === p && (pl.out || pl.eliminated)))
+    .sort()
   const stuckDislodged =
     iHaveNothingToDo && state?.phase_type === 'RETREAT'
       ? (state.dislodged ?? []).filter((d) => d.unit.power.toLowerCase() === myPower?.toLowerCase() && d.retreats.length === 0)
@@ -1527,7 +1550,14 @@ export default function GameView() {
                 : 'Loading the map…'}
             </p>
           ) : (
-            <MapViewer focus={ownUnitPoints} src={mapUrl} fullSrc={mapFullUrl ?? undefined} alt={`${MAP_MODE_LABELS[mapMode]} — ${state.phase}`} />
+            <>
+              {mapMode === 'resolution' && outInResolution.length > 0 && (
+                <p className="mb-2 text-sm text-muted-foreground" data-testid="resolution-out-note">
+                  {joinNames(outInResolution)} {outInResolution.length === 1 ? 'is' : 'are'} out of the game now; the units shown here are from before.
+                </p>
+              )}
+              <MapViewer focus={ownUnitPoints} src={mapUrl} fullSrc={mapFullUrl ?? undefined} alt={`${MAP_MODE_LABELS[mapMode]} — ${state.phase}`} />
+            </>
           )}
         </div>
       )}

@@ -16,7 +16,7 @@ import re
 from collections import Counter
 from dataclasses import replace
 from datetime import datetime
-from typing import Any, Optional, Sequence
+from typing import Any, Iterable, Optional, Sequence
 
 from persistence.game_repo import PhaseInputsChangedError, StaleGameError
 from engine.adjudicator.movement import convoy_route_possible
@@ -1725,6 +1725,37 @@ class GameService:
             turn: {**resolution, "results": _decorated_results(resolution)}
             for turn, resolution in self.resolution_history(game_id).items()
         }
+
+    def unordered_powers(self, game_id: str, seated: Iterable[str]) -> Optional[dict[str, Any]]:
+        """The last processed turn's seated, non-dummy powers that took part in it
+        (a result of theirs) yet have no orders in its order history:
+        ``{"phase_type": "M", "powers": ["AUSTRIA"]}``, ``phase_type`` the letter
+        ending the resolution's stored phase (M, R or A). ``None`` when every such
+        power ordered, or for a resolution stored without its phase."""
+        history = self.resolution_history(game_id)
+        if not history:
+            return None
+        turn = str(max(int(k) for k in history))
+        stored = history[turn]
+        phase = str(stored.get("phase") or "")
+        if phase[-1:] not in ("M", "R", "A"):
+            return None
+        ordered = {str(p).upper() for p, orders in self.order_history(game_id).get(turn, {}).items() if orders}
+        # Only a power that could have ordered counts: a movement turn gives every unit
+        # a hold; a retreat turn, a unit with somewhere to go (a trapped one's disband
+        # is not ``civil_disorder``); an adjustment, a disband it was short of or a
+        # build it could have made (a build with no free home centre is no lapse).
+        if phase[-1] == "M":
+            took_part = {str(r["order"]["power"]).upper() for r in stored.get("results", [])}
+        elif phase[-1] == "R":
+            took_part = {str(r["order"]["power"]).upper() for r in stored.get("results", []) if r.get("civil_disorder")}
+        else:
+            took_part = {str(p).upper() for p in self.civil_disorder_disbands(game_id, int(turn))} | {
+                str(p).upper() for p in self.waived_builds(game_id, int(turn))
+            }
+        dummies = {str(p).upper() for p in self.dummy_powers(game_id)}
+        powers = sorted((took_part & {str(p).upper() for p in seated}) - dummies - ordered)
+        return {"phase_type": phase[-1], "powers": powers} if powers else None
 
     def civil_disorder_disbands(self, game_id: str, turn: int) -> dict[str, list[str]]:
         """The units ``turn``'s adjustment removed by civil disorder (BD5), per power:

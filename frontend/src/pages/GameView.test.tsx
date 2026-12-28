@@ -3132,6 +3132,45 @@ describe('GameView — DG1 page states', () => {
     expect(within(container).queryByAltText('Last resolution — S1901M')).not.toBeInTheDocument()
   })
 
+  it('says who had no orders under "What happened last turn" (EY1)', async () => {
+    const cases: [string, string[], string][] = [
+      ['M', ['AUSTRIA', 'ENGLAND'], 'AUSTRIA and ENGLAND had no orders, so their units held.'],
+      ['M', ['AUSTRIA'], 'AUSTRIA had no orders, so its units held.'],
+      ['R', ['FRANCE', 'ITALY', 'RUSSIA'], 'FRANCE, ITALY and RUSSIA had no retreat orders, so their dislodged units were disbanded.'],
+      ['A', ['TURKEY'], 'TURKEY had no adjustment orders, so its builds were waived and any surplus units disbanded.'],
+    ]
+    for (const [phase_type, powers, text] of cases) {
+      vi.stubGlobal('fetch', stubFetchActive(activeMovementState, francePlayers, { lastResolution: { ...oneResult, unordered: { phase_type, powers } } }))
+      const { container, unmount } = renderAt('10')
+      expect(await within(container).findByTestId('unordered-note')).toHaveTextContent(text)
+      expect(within(container).getByTestId('unordered-note').textContent).toBe(text)
+      unmount()
+    }
+    vi.stubGlobal('fetch', stubFetchActive(activeMovementState, francePlayers, { lastResolution: oneResult }))
+    const { container } = renderAt('10')
+    await within(container).findByText('What happened last turn')
+    expect(within(container).queryByTestId('unordered-note')).not.toBeInTheDocument()
+  })
+
+  it('notes beside the Last resolution map that a power in it is out now (EY2)', async () => {
+    const players = [
+      ...francePlayers,
+      { power: 'ENGLAND', user_id: 3, is_active: true, nickname: null, out: true, eliminated: true, seated: true },
+    ]
+    const resolution = {
+      results: [
+        ...oneResult.results,
+        { order: { type: 'HOLD', power: 'ENGLAND', unit: 'LON' }, result: 'OK', dislodged: false, retreat_options: [], power: 'ENGLAND', order_str: 'A LON H' },
+      ],
+    }
+    vi.stubGlobal('fetch', stubFetchActive(activeMovementState, players, { lastResolution: resolution }))
+    const { container } = renderAt('10')
+    const note = await within(container).findByTestId('resolution-out-note')
+    expect(note.textContent).toBe('ENGLAND is out of the game now; the units shown here are from before.')
+    fireEvent.click(within(container).getByRole('button', { name: 'Board' }))
+    expect(within(container).queryByTestId('resolution-out-note')).not.toBeInTheDocument()
+  })
+
   it('shows the final centre count per power under the Game over banner (EX1)', async () => {
     const state = {
       ...activeMovementState,
