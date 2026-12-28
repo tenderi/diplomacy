@@ -94,7 +94,6 @@ def test_the_game_is_full_when_humans_and_dummies_cover_every_seat(client: TestC
         assert client.post(f"/games/{game_id}/join", json=_as(c, power="FRANCE")).status_code == 200
     assert not any("has started!" in m for m in probe.messages())
     assert probe.by_recipient() == {
-        c: [f"You have joined game {game_id} as FRANCE."],
         a: [f"A new player has joined game {game_id} as FRANCE."],
     }
 

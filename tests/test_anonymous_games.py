@@ -139,10 +139,8 @@ class TestAnnouncements:
         # The table is told in the group, not by a DM to each seated player.
         assert sent["-100777"] == [f"A new player has joined game {game_id} as ITALY."]
         assert anna not in sent
-        assert sent[cleo] == [
-            f"You have joined game {game_id} as ITALY. "
-            f"It is anonymous: the other players know you only as your power."
-        ]
+        # The bot's own reply says "You joined" (and that the game is anonymous).
+        assert cleo not in sent
         assert not any(cleo_nick in m for m in probe.messages())
 
     def test_a_public_join_names_the_player(self, client):
@@ -156,8 +154,7 @@ class TestAnnouncements:
         sent = probe.by_recipient()
         assert sent["-100777"] == [f"{cleo_nick} has joined game {game_id} as ITALY."]
         assert anna not in sent
-        # The joiner hears it once, as "You have joined", not again as "Cleo has joined".
-        assert sent[cleo] == [f"You have joined game {game_id} as ITALY."]
+        assert cleo not in sent  # the bot's reply is the joiner's one notice
 
     def test_my_orders_name_my_power_in_upper_case(self, client):
         game_id, anna, *_ = _game(client, anonymous=False)

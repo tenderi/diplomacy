@@ -237,6 +237,17 @@ class TestSeats:
         update.message.delete.assert_awaited_once()
         assert reply == "✅ Successfully replaced player for ITALY in Game 7!"
 
+    def test_join_of_an_anonymous_game_says_so_in_the_reply(self) -> None:
+        with patch.object(bot_games, "api_get", return_value={"linked": False}), \
+             patch.object(bot_games, "ensure_registered"), \
+             patch.object(bot_games, "api_post", return_value={"status": "ok", "anonymous": True}), \
+             patch.object(bot_games, "set_current_game"):
+            reply = _run(bot_games.join, *_command(["7", "austria"]))
+        assert reply == (
+            "🎉 You joined game 7 as AUSTRIA! Open it any time with /game 7. "
+            "It is anonymous: the other players know you only as your power."
+        )
+
     def test_join_with_a_power_joins_and_remembers_the_game(self) -> None:
         with patch.object(bot_games, "api_get", return_value={"linked": False}), \
              patch.object(bot_games, "ensure_registered"), \

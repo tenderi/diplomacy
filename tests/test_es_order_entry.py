@@ -68,6 +68,6 @@ def test_a_game_id_before_pasted_lines_is_still_read() -> None:
 
 def test_the_typed_reply_says_when_it_completed_the_turn() -> None:
     _, text = _run("/orders A MUN - BUR", {"results": [_OK], "auto_processed": True})
-    assert text.endswith("⚡ That completed the turn -- it has been processed.")
+    assert text.endswith("⚡ That completed the turn; the results follow.")
     _, text = _run("/orders A MUN - BUR", {"results": [_OK]})
     assert "completed the turn" not in text

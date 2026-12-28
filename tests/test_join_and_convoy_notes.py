@@ -36,11 +36,8 @@ def test_the_joiner_who_fills_the_table_gets_only_the_started_dm() -> None:
     for p, tg in users.items():
         mine = [m for t, m in dms if t == tg]
         started = f"Game {game_id} has started! You play {p}. It is Spring 1901 movement: send your orders. No deadline is set."
-        if p == "TURKEY":
-            assert mine == [started]  # the seat that filled the table: one DM
-        else:
-            assert mine == [f"You have joined game {game_id} as {p}.", started]
-    assert len(dms) == 13
+        assert mine == [started]  # the bot's reply said "joined"; the DM says the game began
+    assert len(dms) == 7
     group = [r["message"] for r in probe.rows() if r["kind"] == "channel_text"]
     joins = [m for m in group if "has joined" in m]
     assert len(joins) == 7
@@ -121,3 +118,20 @@ def test_a_support_onto_the_supporters_own_unit_is_accepted_with_a_note() -> Non
     assert [r["success"] for r in results] == [True, True]
     assert results[0]["note"] == "your own F TRI is there: this support has no effect unless it moves away"
     assert results[1].get("note") is None
+
+
+def test_a_web_join_still_gets_the_joined_dm() -> None:
+    """Only the bot's own request drops the DM: its reply says it. A browser join has no reply."""
+    from server.api.routes.auth import _create_access_token
+
+    client = BotTestClient(app)
+    tg, _ = _telegram_user(client, "Web")
+    owner, _ = _telegram_user(client, "Own")
+    created = client.post("/games/create", json={"map_name": "standard", **_as(owner)}, headers=_BOT)
+    game_id = str(created.json()["game_id"])
+    user = api_shared.db_service.get_user_by_telegram_id(tg)
+    bearer = {"Authorization": f"Bearer {_create_access_token(int(user.id))}"}
+    with OutboxProbe() as probe:
+        r = client.post(f"/games/{game_id}/join", json={"power": "ITALY"}, headers=bearer)
+        assert r.status_code == 200, r.text
+    assert probe.by_recipient()[tg] == [f"You have joined game {game_id} as ITALY."]

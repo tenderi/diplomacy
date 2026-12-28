@@ -1167,19 +1167,23 @@ def join_game(
             ),
         )
     user = resolve_user_or_telegram(credentials, req.telegram_id, bot_secret=x_bot_secret)
-    return _join(game_id, user, req.power, req.join_password, x_bot_secret)
+    # The bot's own reply already says "You joined"; a join from the web has no
+    # such reply, so only the bot's request drops the DM.
+    bot_made_it = bool(req.telegram_id) and api_shared.is_bot_secret(x_bot_secret)
+    return _join(game_id, user, req.power, req.join_password, x_bot_secret, reply_covers_dm=bot_made_it)
 
 
 def _join(
     game_id: int, user: Any, wanted_power: Optional[str], join_password: Optional[str], x_bot_secret: Optional[str],
-    *, post_join: bool = True, quiet: bool = False,
+    *, post_join: bool = True, quiet: bool = False, reply_covers_dm: bool = False,
 ) -> Dict[str, Any]:
     """Seat ``user`` in game ``game_id``: the whole join, checks, seat write,
     notifications and cache invalidation included. ``POST /games/{id}/join``
     and ``POST /games/create`` (DV4c: the creator is seated like any joiner)
     both run it. ``post_join=False`` leaves out the "has joined as" line in
     the game's group. ``quiet=True`` leaves out the joiner's own DMs (joined, started):
-    the caller's reply tells them. Raises HTTPException when the user can't be seated."""
+    the caller's reply tells them. ``reply_covers_dm=True`` drops only the
+    "You have joined" DM (the bot's reply says it), keeping the "started" one. Raises HTTPException when the user can't be seated."""
     api_shared.refuse_if_daide(str(game_id))
     _require_group_join_via_bot(str(game_id), user, x_bot_secret)
     view = game_service.view(str(game_id))
@@ -1247,7 +1251,7 @@ def _join(
             )
     except Exception:  # noqa: BLE001 -- boundary: the write is committed; a notification is a side effect
         scheduler_logger.exception("Failed to notify game start")
-    if telegram_id_val and not announced and not quiet:
+    if telegram_id_val and not announced and not quiet and not reply_covers_dm:
         # The joiner who fills the table gets the "has started" DM instead: it
         # says everything this one does.
         hidden = " It is anonymous: the other players know you only as your power." if is_anonymous(game_id) else ""
@@ -1262,7 +1266,7 @@ def _join(
         filled = db_service.get_game_by_game_id(str(game_id))
         if filled is not None:
             api_shared.process_if_phase_needs_nobody(str(game_id), int(filled.id))
-    return {"status": "ok", "player_id": player_id, "power": power}
+    return {"status": "ok", "player_id": player_id, "power": power, "anonymous": bool(is_anonymous(game_id))}
 
 def _release_seat(game_id: Any, power: str) -> Optional[str]:
     """Clear what ``power``'s player left behind when the seat is vacated or

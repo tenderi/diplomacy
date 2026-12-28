@@ -548,7 +548,7 @@ async def order(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.message.reply_text("No orders were processed.")
         return
     processed = bool((outcome.response or {}).get("auto_processed"))
-    extra = "\n\n⚡ That completed the turn -- it has been processed." if processed else ""
+    extra = "\n\n⚡ That completed the turn; the results follow." if processed else ""
     await update.message.reply_text(_orders_received(results, game_id, power, user_id, processed=processed) + extra)
 
 
@@ -781,7 +781,7 @@ async def processturn(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             [InlineKeyboardButton("❌ Cancel", callback_data=f"ptcancel|{game_id}")],
         ]
         await update.message.reply_text(
-            f"⚠️ *Not everyone has submitted orders yet for Game {game_id}.*\n\n"
+            f"*Not everyone has submitted orders yet for Game {game_id}.*\n\n"
             + "\n".join(process_warning_lines(orders_status or {}, power))
             + "\n\nContinue?",
             reply_markup=InlineKeyboardMarkup(keyboard),
@@ -1565,7 +1565,7 @@ async def submit_order_walk(send: Sender, context: ContextTypes.DEFAULT_TYPE, ch
     results = (outcome.response or {}).get("results", [])
     extra = ""
     if (outcome.response or {}).get("auto_processed"):
-        extra = "\n\n⚡ That completed the turn -- it has been processed."
+        extra = "\n\n⚡ That completed the turn; the results follow."
     await send(
         escape_markdown(_orders_received(results, game_id, power, user_id, processed=bool(extra))) + extra,
         reply_markup=InlineKeyboardMarkup([[
@@ -1919,7 +1919,7 @@ async def submit_interactive_order(query: Any, game_id: str, order_text: str, ph
             extra += f"\n↩️ This {escape_markdown(note)}"
         extra += "".join(f"\n💡 {escape_markdown(t)}" for t in helper_note_texts(results[0]))
         if (outcome.response or {}).get("auto_processed"):
-            extra += "\n\n⚡ That completed the turn -- it has been processed."
+            extra += "\n\n⚡ That completed the turn; the results follow."
         await query.edit_message_text(
             f"✅ *Order submitted:* `{display_order(results[0].get('stored') or order_text)}`\n🎮 Game {game_id} · {power}{extra}",
             reply_markup=next_steps,

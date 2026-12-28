@@ -45,6 +45,8 @@ def test_processturn_warning_is_phase_aware(phase: str, fate: str) -> None:
     text = update.message.reply_text.call_args[0][0]
     assert f"Still waiting on: GERMANY. If you process now, {fate}." in text
     assert text.endswith("Continue?")
+    assert text.count("⚠️") == 1  # one warning sign, not a header's and the line's
+    assert text.startswith("*Not everyone has submitted orders yet for Game 1.*")
 
 
 def test_processturn_names_the_caller_as_you() -> None:

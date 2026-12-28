@@ -93,7 +93,7 @@ texts and flows.
       until somebody votes.
 - [x] **EW6**: `BUILD A ROM` when no build is due answers "ROM is occupied"; the first reason
       should be "no build is due".
-- [ ] **EW7**: duplicates: a joiner gets "You joined game N as X" as both reply and DM; the
+- [x] **EW7**: duplicates: a joiner gets "You joined game N as X" as both reply and DM; the
       order that completes the turn gets "That completed the turn" and the "turn has been
       processed" DM; the process-anyway warning shows two warning emojis.
 - [x] **EW8**: `/orderhistory` keeps the last 3990 characters, so it starts mid-line; cut on
