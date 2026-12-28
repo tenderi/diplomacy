@@ -10,14 +10,14 @@
 >   silently.
 > - **When a track completes, delete its section.** The commit message and the pull request
 >   carry the write-up (what was wrong, what changed, the evidence); `git log` is the
->   history. Track letters run in sequence; the next free one is **EW**.
+>   history. Track letters run in sequence; the next free one is **EX**.
 > - Other sessions may be working in parallel: fetch and rebase on `origin/main` before
 >   opening a PR, and take the next free version tag and track letter from `origin/main`.
 
 ## Status
 
 - **Last updated:** 2026-12-27. Done: track EM (the game page on a phone: the order form on the first screen, dropdown popups that fit, 32px checkboxes, and the map viewer opening at 50% on your own units). the bot's help (`/help`, `/rules`) teaches that provinces are codes or full names and shows a spelled coast (`F MAO - Spain (sc)`), matching the parser. a convoy whose army walked (a foreign convoy, no VIA) reports `VOID`, not `NO_CONVOY` or `OK`, and a legal convoy that carried nothing says why ("A HOL moved to BEL by land, so the convoy was not used", "A LON held") instead of "was invalid". A power owed builds with no free home centre gets an empty `legal_orders` menu (no lone WAIVE) and a typed `WAIVE` from it is an accepted no-op, not "0 builds; 1 build/waive submitted" (its builds were already refused with the reason). EU-L7 is done in the repository (the agent DB role is an allow-list; its timeout cannot be lifted); production needs the toolkit reinstalled. EU-M2's application part is done (5 unfinished games and 10 creations an hour per creator, the bot's demo exempt from the cap; sandbox map 30/min, adjudicate 120/min; its host CPU limit and history rows stay open). EU-L5's application part (`mark_inactive` header token, admin audit log) and EU-L6 (DAIDE lockout growth, connection cap) are done. EU-L2 (only the bot may backdate a message) and EU-L9 (per-game join-password failure budget, 8-character minimum) are done. EU-M3 is done (a group or password game's reads answer only its members and the bot; anyone else gets 404). EU-L3 (reset tokens and link codes stored as sha256, consumed atomically, one live per user) is done. EU-L1 (shared Telegram identities refused) and EU-L8 (health probes leak no exception text) are done. EU-M4 and EU-M1 are done (the `/link` limit is per Telegram user only; web sessions can be revoked: `users.token_version`, password reset and "Log out everywhere" end every session, and a refresh chain ends 30 days after login). Track ES (the bot play-through findings) is done.
-- **Open tracks:** EU (the December 2026 security review — highest priority, EU-C1 and EU-H1 are done; EU-C1 takes effect once the maintainer reinstalls the host toolkit), ER (drop a temporary pip-audit ignore), F (a human playing the game end to end — the first play-throughs are
+- **Open tracks:** EW (the bot play-through findings, 2026-12-28), EU (the December 2026 security review — highest priority, EU-C1 and EU-H1 are done; EU-C1 takes effect once the maintainer reinstalls the host toolkit), ER (drop a temporary pip-audit ignore), F (a human playing the game end to end — the first play-throughs are
   under way — which is the maintainer's). Finished tracks are removed;
   `git log` and the versioned commit messages carry what each one did.
 - Keep this block to the current state: what is open and what to pick next. A finished
@@ -70,6 +70,34 @@ that CairoSVG rendered from our own SVG.
 
 - [ ] Once Pillow releases a fix: bump it in the `.in`/`.txt` locks and remove
       `--ignore-vuln CVE-2026-137940` from `.github/workflows/test.yml`.
+
+# Track EW — Bot play-through findings (December 2026)
+
+From a 7-player play-through of the bot's handlers against a local API (2026-12-28): retreats,
+builds and disbands, missed deadlines, draws, concessions. The rules were clean; these are
+texts and flows.
+
+- [ ] **EW1**: a player whose remembered current game has ended gets that game's
+      "no further orders are accepted" from every bare command. `resolve_game_and_power`
+      should skip an ended remembered game when exactly one active game remains, and
+      otherwise name the other games in the refusal.
+- [ ] **EW2**: commands on an ended game give false answers: `/clearorders` says the orders
+      were cleared (the API route has no game-over check), `/deadline` says the game "waits
+      until every order is in", and `/status` for a conceded player has no "you are out" line.
+- [ ] **EW3**: an unordered dislodged unit is reported as "had no valid retreat order and
+      was disbanded", which reads as a bad order; say it had no retreat order.
+- [ ] **EW4**: every processed-turn DM to every player ends with the "No deadline is set …
+      use /deadline" nag; send it only to the creator, or only when a deadline was just spent.
+- [ ] **EW5**: each draw vote DMs every other player and asks them to type `/draw <id>`; add
+      the agree button (`g|{id}|drok`), and hide "Draw vote: 0/7" on status and hub screens
+      until somebody votes.
+- [ ] **EW6**: `BUILD A ROM` when no build is due answers "ROM is occupied"; the first reason
+      should be "no build is due".
+- [ ] **EW7**: duplicates: a joiner gets "You joined game N as X" as both reply and DM; the
+      order that completes the turn gets "That completed the turn" and the "turn has been
+      processed" DM; the process-anyway warning shows two warning emojis.
+- [ ] **EW8**: `/orderhistory` keeps the last 3990 characters, so it starts mid-line; cut on
+      a phase boundary.
 
 # Track F — Manual acceptance (maintainer)
 
