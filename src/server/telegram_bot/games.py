@@ -1204,7 +1204,8 @@ def join_game_attempt(user: Any, game_id: str, power: str, password: Optional[st
     if result.get("status") != "ok":
         return f"❌ Could not join game {game_id}: {result.get('message', 'Unknown error')}", False
     set_current_game(str(user.id), str(game_id))
-    return f"🎉 You joined game {game_id} as {power}! Open it any time with /game {game_id}.", False
+    hidden = " It is anonymous: the other players know you only as your power." if result.get("anonymous") else ""
+    return f"🎉 You joined game {game_id} as {power}! Open it any time with /game {game_id}.{hidden}", False
 
 
 async def show_power_selection(update: Update, game_id: str) -> None:
