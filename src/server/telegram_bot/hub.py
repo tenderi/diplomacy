@@ -38,7 +38,7 @@ from telegram.ext import ContextTypes
 from .api_client import api_get, api_post, api_get_bytes, api_post_reliable, queued_reply
 from .game_context import GameContextError, current_game, fetch_user_games, resolve_game_and_power
 from .games import (
-    post_draw_vote,
+    post_draw_vote, _draw_would_end, draw_confirm_prompt, draw_confirm_keyboard,
     AWAITING, POWERS, is_group_member, format_deadline, join_game_attempt, propose_deadline, set_wait_flag, status_text,
     vote_deadline, withdraw_deadline, _format_proposal,
 )
@@ -390,11 +390,40 @@ async def handle_game_callback(query: Any, context: ContextTypes.DEFAULT_TYPE, d
             await send(over, reply_markup=InlineKeyboardMarkup([_back(game_id)]), parse_mode=None)
         else:
             await send(concede_prompt(game_id, power), reply_markup=concede_keyboard(game_id), parse_mode=None)
+    elif action == "dr":
+        # "Agree to draw" under a draw-vote DM: it votes in the phase the DM was about
+        # (pinned in the callback, as ``clrok`` does), never in a later one, and the
+        # vote that would end the game asks first.
+        refusal = _stale_draw_button(game_id, arg)
+        if refusal:
+            await send(refusal, reply_markup=InlineKeyboardMarkup([_back(game_id)]), parse_mode=None)
+        elif _draw_would_end(game_id, power):
+            await send(draw_confirm_prompt(game_id), reply_markup=draw_confirm_keyboard(game_id), parse_mode=None)
+        else:
+            text, mode = post_draw_vote(game_id, power, user_id, True)
+            await send(text, reply_markup=InlineKeyboardMarkup([_back(game_id)]), parse_mode=mode)
     elif action == "drok":
         text, mode = post_draw_vote(game_id, power, user_id, True)
         await send(text, reply_markup=InlineKeyboardMarkup([_back(game_id)]), parse_mode=mode)
     elif action == "cdok":
         await send(concede_game(game_id, power, user_id), reply_markup=InlineKeyboardMarkup([_back(game_id)]), parse_mode=None)
+
+
+def _stale_draw_button(game_id: str, phase: Optional[str]) -> Optional[str]:
+    """Why an "Agree to draw" button can no longer vote: the game is over, or the
+    phase it was sent for is past. None when it can, or the API can't say."""
+    try:
+        status = api_get(f"/games/{game_id}/draw_vote_status") or {}
+    except requests.RequestException:
+        return None
+    if str(status.get("game_status", "")).upper() in _ENDED:
+        return f"Game {game_id} is over: there is nothing left to vote on."
+    if phase and status.get("phase") and status["phase"] != phase:
+        return (
+            f"That draw vote was for {phase_label(phase)}, which is over. "
+            "Nothing was voted; use /draw to vote in the current phase."
+        )
+    return None
 
 
 def concede_prompt(game_id: str, power: str) -> str:
