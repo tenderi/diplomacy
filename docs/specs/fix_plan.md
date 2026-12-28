@@ -96,7 +96,7 @@ texts and flows.
 - [ ] **EW7**: duplicates: a joiner gets "You joined game N as X" as both reply and DM; the
       order that completes the turn gets "That completed the turn" and the "turn has been
       processed" DM; the process-anyway warning shows two warning emojis.
-- [ ] **EW8**: `/orderhistory` keeps the last 3990 characters, so it starts mid-line; cut on
+- [x] **EW8**: `/orderhistory` keeps the last 3990 characters, so it starts mid-line; cut on
       a phase boundary.
 
 # Track F — Manual acceptance (maintainer)

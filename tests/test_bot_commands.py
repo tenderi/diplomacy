@@ -297,8 +297,13 @@ class TestOrderReadouts:
         history = {str(t): {"FRANCE": [f"A PAR H  # turn {t:03d} " + "x" * 80]} for t in range(80)}
         with patch.object(bot_orders, "api_get", return_value={"order_history": history}):
             reply = _run(bot_orders.orderhistory, *_command([]))
-        assert len(reply) <= 4000 and reply.startswith("…")
+        assert len(reply) <= 4000
+        assert reply.startswith("Order history for game 7:\n(Earlier turns are left out to fit one message.)\n\nTurn ")
         assert "turn 079" in reply and "turn 000" not in reply
+        # EW8: whole turns only -- every kept turn has its header, power and order.
+        kept = [line for line in reply.splitlines() if line.startswith("Turn ")]
+        assert len(kept) == reply.count("  FRANCE:") == reply.count("    A PAR H  # turn ")
+        assert kept[-1] == "Turn 79:"
 
     @pytest.mark.parametrize(("outcome", "expected"), [
         (delivered(), "Your orders for this turn have been cleared."),
