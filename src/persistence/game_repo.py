@@ -14,7 +14,18 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Callable, Optional
 
-from persistence.database import GameModel, MapSnapshotModel, PlayerModel, upsert_map_snapshot, utcnow_naive
+from sqlalchemy.orm import object_session
+
+from persistence.database import (
+    GameModel,
+    GameTurnHistoryModel,
+    MapSnapshotModel,
+    PlayerModel,
+    upsert_map_snapshot,
+    turn_history_key,
+    upsert_turn_history,
+    utcnow_naive,
+)
 
 __all__ = ["GameRepo", "PhaseInputsChangedError", "StaleGameError", "WaitFlagRaisedError"]
 
@@ -93,6 +104,35 @@ def _turns_before(history: Optional[dict[str, Any]], turn: int) -> dict[str, Any
     return {k: v for k, v in (history or {}).items() if str(k).isdigit() and int(k) < turn}
 
 
+def _replace_turn_history(session: Any, row: GameModel) -> None:
+    """Rebuild a game's ``game_turn_history`` rows from its JSON history
+    columns, in the caller's transaction (an import overwrites them wholesale).
+    Each row's phase comes from the turn's ``map_snapshots`` row, now or when
+    it is written (``upsert_map_snapshot``); a key that is not a canonical turn
+    number (``turn_history_key``, only in a hand-edited import) gets no row."""
+    session.query(GameTurnHistoryModel).filter(GameTurnHistoryModel.game_id == row.id).delete(
+        synchronize_session=False
+    )
+    orders = {n: v for k, v in dict(row.order_history or {}).items() if (n := turn_history_key(k)) is not None}
+    resolutions = {
+        n: v for k, v in dict(row.resolution_history or {}).items() if (n := turn_history_key(k)) is not None
+    }
+    phases = dict(
+        session.query(MapSnapshotModel.turn_number, MapSnapshotModel.phase_code)
+        .filter(MapSnapshotModel.game_id == row.id)
+        .all()
+    )
+    for turn in sorted(set(orders) | set(resolutions)):
+        upsert_turn_history(
+            session,
+            game_id=int(row.id),
+            turn_number=turn,
+            phase_code=phases.get(turn),
+            orders=orders.get(turn),
+            resolution=resolutions.get(turn),
+        )
+
+
 def _write_state(
     row: GameModel,
     state_json: dict[str, Any],
@@ -122,6 +162,7 @@ def _write_state(
     row.deadline = None
     row.reminded_deadline = None
     row.state_json = state_json
+    adjudicated_phase = row.phase_code
     _stamp_phase_start(row, phase_code)
     row.phase_code = phase_code
     row.status = status
@@ -141,6 +182,17 @@ def _write_state(
         resolutions = dict(row.resolution_history or {})
         resolutions[turn_key] = resolution_history_entry
         row.resolution_history = resolutions
+    if order_history_entry or resolution_history_entry is not None:
+        # EU-M2: the same entries as one ``game_turn_history`` row, in this
+        # transaction (the JSON columns are still what is read).
+        upsert_turn_history(
+            object_session(row),
+            game_id=int(row.id),
+            turn_number=int(turn_key),
+            phase_code=adjudicated_phase,
+            orders=order_history_entry or None,
+            resolution=resolution_history_entry,
+        )
     if turn_processed:
         row.current_turn = int(row.current_turn or 0) + 1
     row.current_year = state_json.get("year", row.current_year)
@@ -601,6 +653,9 @@ class GameRepo:
                 resolutions = _turns_before(row.resolution_history, turn)
                 row.resolution_history = resolutions
                 row.last_resolution = resolutions.get(str(turn - 1))
+                session.query(GameTurnHistoryModel).filter(
+                    GameTurnHistoryModel.game_id == row.id, GameTurnHistoryModel.turn_number >= turn
+                ).delete(synchronize_session=False)
                 session.query(MapSnapshotModel).filter(
                     MapSnapshotModel.game_id == row.id, MapSnapshotModel.turn_number > turn
                 ).delete(synchronize_session=False)
@@ -631,6 +686,8 @@ class GameRepo:
                 row.order_history = dict(order_history)
             if resolution_history is not None:
                 row.resolution_history = dict(resolution_history)
+            if order_history is not None or resolution_history is not None:
+                _replace_turn_history(session, row)
             if current_turn is not None:
                 row.current_turn = int(current_turn)
             if last_resolution is not None:

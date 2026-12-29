@@ -64,6 +64,8 @@ DECLARE
                   "dummy_powers", "created_by_user_id", "auto_process", "wait_flags",
                   "deadline_schedule", "anonymous", "random_powers", "daide",
                   "reminded_deadline", "start_announced_at"],
+        "game_turn_history": ["id", "game_id", "turn_number", "phase_code", "orders",
+                              "resolution", "created_at"],
         "idempotency_keys": ["key", "endpoint", "status_code", "created_at"],
         "link_codes": ["id", "user_id", "expires_at", "created_at"],
         "map_snapshots": ["id", "game_id", "turn_number", "phase_code", "units",

@@ -70,4 +70,4 @@ def test_no_naive_timestamp_column_defaults_to_bare_now(tokyo: Engine) -> None:
         if column.server_default is not None and column.server_default.arg is UTC_NOW
     }
     assert declared == {(t, c) for t, c, _ in rows}
-    assert len(declared) == 6
+    assert len(declared) == 7

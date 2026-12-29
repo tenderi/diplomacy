@@ -12,6 +12,7 @@ from sqlalchemy.orm import relationship, sessionmaker
 from sqlalchemy import JSON
 from sqlalchemy import false as sa_false
 from sqlalchemy.exc import SQLAlchemyError
+import re
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
@@ -433,11 +434,86 @@ def upsert_map_snapshot(
     else:
         stmt = new_row.on_conflict_do_nothing(constraint="uq_map_snapshots_game_turn")
     written = session.execute(stmt.returning(MapSnapshotModel.id)).scalar_one_or_none()
+    # A history row written before its turn's board (a saved-game import
+    # writes the histories, then the snapshots) learns its phase here.
+    session.query(GameTurnHistoryModel).filter(
+        GameTurnHistoryModel.game_id == game_id,
+        GameTurnHistoryModel.turn_number == turn_number,
+        GameTurnHistoryModel.phase_code.is_(None),
+    ).update({"phase_code": phase_code}, synchronize_session=False)
     if written is not None:
         return int(written)
     return int(
         session.query(MapSnapshotModel.id).filter_by(game_id=game_id, turn_number=turn_number).scalar()
     )
+
+
+
+class GameTurnHistoryModel(Base):
+    """One row per processed turn: the orders adjudicated in it and their outcome.
+
+    The per-turn successor of ``games.order_history`` / ``games.resolution_history``
+    (EU-M2): those columns rewrite an ever-growing JSON blob on every save, one
+    row here is written once. During the migration both are written in the same
+    transaction (``upsert_turn_history``) and reads stay on the JSON columns, so
+    ``orders`` equals ``order_history[str(turn_number)]`` and ``resolution``
+    equals ``resolution_history[str(turn_number)]`` (null where the column has
+    no key: a turn nobody ordered in has a resolution but no orders)."""
+    __tablename__ = 'game_turn_history'
+
+    id = Column(Integer, primary_key=True)
+    game_id = Column(Integer, ForeignKey('games.id', ondelete='CASCADE'), nullable=False)
+    # The history key: ``games.current_turn`` when the turn was adjudicated.
+    turn_number = Column(Integer, nullable=False)
+    # The phase adjudicated in that turn (``S1901M``); null when unknown (an
+    # imported history, or a backfilled turn with no ``map_snapshots`` row).
+    phase_code = Column(String(10), nullable=True)
+    orders = Column(JSON, nullable=True)  # {power: [order_str]}
+    resolution = Column(JSON, nullable=True)  # engine.serialization.resolution_to_dict
+    created_at = Column(DateTime, nullable=False, default=utcnow_naive, server_default=UTC_NOW)
+
+    __table_args__ = (UniqueConstraint('game_id', 'turn_number', name='uq_game_turn_history_game_turn'),)
+
+
+# A history key that becomes a ``game_turn_history`` row: a turn number written
+# the way ``str(int)`` writes it (so "01" cannot collide with "1") that fits an
+# INTEGER. The migration's backfill uses the same pattern.
+TURN_KEY_PATTERN = "^(0|[1-9][0-9]{0,8})$"
+
+
+def turn_history_key(key: Any) -> Optional[int]:
+    """``key`` as a turn number, or None when it is not one (only possible in a
+    hand-edited import)."""
+    return int(key) if re.fullmatch(TURN_KEY_PATTERN, str(key)) else None
+
+
+def upsert_turn_history(
+    session: Any,
+    *,
+    game_id: int,
+    turn_number: int,
+    phase_code: Optional[str],
+    orders: Optional[Dict[str, Any]] = None,
+    resolution: Optional[Dict[str, Any]] = None,
+) -> None:
+    """Write turn ``turn_number``'s ``game_turn_history`` row in the caller's
+    transaction. Only the given parts are set on an existing row (a replayed
+    turn after a restore replaces them); ``phase_code`` is kept when null."""
+    values: Dict[str, Any] = {}
+    if phase_code is not None:
+        values["phase_code"] = phase_code
+    if orders is not None:
+        values["orders"] = orders
+    if resolution is not None:
+        values["resolution"] = resolution
+    stmt = pg_insert(GameTurnHistoryModel).values(
+        game_id=game_id, turn_number=turn_number, created_at=utcnow_naive(), **values
+    )
+    if values:
+        stmt = stmt.on_conflict_do_update(constraint="uq_game_turn_history_game_turn", set_=values)
+    else:
+        stmt = stmt.on_conflict_do_nothing(constraint="uq_game_turn_history_game_turn")
+    session.execute(stmt)
 
 
 class MessageModel(Base):
