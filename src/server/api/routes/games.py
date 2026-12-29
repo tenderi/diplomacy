@@ -1796,7 +1796,13 @@ def set_deadline(
                 f"is processed automatically when it passes. This deadline covers the current phase only."
             )
         else:
-            text = f"The deadline for game {game_id} has been removed; the turn will be processed by hand."
+            if (game_service.meta(game_id) or {}).get("auto_process"):
+                text = (
+                    f"The deadline for game {game_id} has been removed; auto-process is on, so the turn "
+                    f"is processed as soon as every power has ordered."
+                )
+            else:
+                text = f"The deadline for game {game_id} has been removed; the turn will be processed by hand."
         notify_players(int(game.id), text, exclude_telegram_id=getattr(user, "telegram_id", None))
         post_to_game_group(game_id, f"⏰ {text}", GroupPost.ROUTINE)
     except Exception:  # noqa: BLE001 -- boundary: the write is committed; a notification is a side effect

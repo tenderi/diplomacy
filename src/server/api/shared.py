@@ -486,6 +486,7 @@ def _post_turn_to_channel(
     processed_turn: Optional[int] = None,
     processed_phase: Optional[str] = None,
     result_turn: Optional[int] = None,
+    game_ended: bool = False,
 ) -> None:
     """Queue a turn-start notification and a fresh map for a linked channel.
 
@@ -519,14 +520,17 @@ def _post_turn_to_channel(
             return
         channel_id = channel_info.get("channel_id")
         settings = channel_info.get("settings") or {}
+        if not level_allows(settings, GroupPost.IMPORTANT):
+            return  # notification_level "none" silences the maps along with the text
 
-        if settings.get("auto_post_notifications", True) and level_allows(settings, GroupPost.IMPORTANT):
+        if settings.get("auto_post_notifications", True):
+            # A game that just ended has nothing left to order: no orders button.
             db_service.enqueue_bot_notification(
                 channel_id,
-                f"🔔 Turn Processed - Game {game_id}\n{message}",
+                f"🏆 Game {game_id} has ended\n{message}" if game_ended else f"🔔 Turn Processed - Game {game_id}\n{message}",
                 kind="channel_text",
                 # Orders are sent in private; this button opens that chat.
-                payload={"dm_start": f"orders_{game_id}"},
+                payload=None if game_ended else {"dm_start": f"orders_{game_id}"},
             )
 
         if settings.get("auto_post_maps", True) and processed_turn is not None:
@@ -1123,9 +1127,13 @@ def notify_turn_processed(
             carried.turn,
             carried.phase,
             processed_turn,
+            **({"game_ended": True} if game_ended else {}),  # only an ending passes it
         )
     else:
-        _post_turn_to_channel(game_id, _close_with_due("\n".join([channel_text, *group_lines]), group_due), processed_turn, processed_phase)
+        _post_turn_to_channel(
+            game_id, _close_with_due("\n".join([channel_text, *group_lines]), group_due),
+            processed_turn, processed_phase, **({"game_ended": True} if game_ended else {}),
+        )
     return folded
 
 

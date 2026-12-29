@@ -42,7 +42,7 @@ from typing import Any, Optional
 
 import requests
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.error import BadRequest, Forbidden, NetworkError, RetryAfter, TelegramError, TimedOut
+from telegram.error import BadRequest, ChatMigrated, Forbidden, NetworkError, RetryAfter, TelegramError, TimedOut
 from telegram.ext import Application, ContextTypes
 
 from .api_client import (
@@ -270,7 +270,15 @@ async def deliver_pending_notifications(bot: Any, limit: int = 50) -> tuple[int,
     for item in items:
         try:
             chat_id = int(item["telegram_id"])
-            await _send_outbox_item(bot, chat_id, item)
+            try:
+                await _send_outbox_item(bot, chat_id, item)
+            except ChatMigrated as migrated:
+                # A group upgraded to a supergroup: the old id is dead for good, and
+                # Telegram names the new one. Resend there; a row that still fails is
+                # handled below like any other (it never blocks the queue by itself).
+                chat_id = int(migrated.new_chat_id)
+                logger.warning("Chat %s migrated to %s; resending #%s", item["telegram_id"], chat_id, item["id"])
+                await _send_outbox_item(bot, chat_id, item)
         except _PERMANENT_TELEGRAM_ERRORS as e:
             failed[int(item["id"])] = f"{type(e).__name__}: {e}"
             logger.warning("Notification #%s to %s permanently undeliverable: %s", item["id"], chat_id, e)

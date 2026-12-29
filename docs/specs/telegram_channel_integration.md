@@ -76,7 +76,7 @@ with a 422 naming the three):
   (broadcasts). Joins, deadline-set and schedule-set notices, deadline reminders and
   stuck-phase notices are skipped. (Quits, takeovers and deadline proposals never go to the
   group at any level: the players get them by DM.)
-- `none`: no automatic notification text; posts a player sent themselves (broadcast) still go,
+- `none`: no automatic notification text and no turn maps; posts a player sent themselves (broadcast) still go,
   since the player asked for them.
 
 `auto_post_notifications: false` silences the automatic text at any level, and `auto_post_maps`
