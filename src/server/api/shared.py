@@ -1077,6 +1077,7 @@ def notify_turn_processed(
         scheduler_logger.exception("Failed to notify players for game %s", game_id)
 
     processed = "The turn has been processed" + because
+    owed = ", ".join(power_label(game_id, p) for p in sorted(duties))
     if game_ended:
         channel_text = processed
     elif phase_type == "MOVEMENT":
@@ -1087,12 +1088,12 @@ def notify_turn_processed(
     elif duties:
         if no_deadline is not None:
             channel_text = (
-                f"{processed} {label}: orders are needed from {', '.join(sorted(duties))}"
+                f"{processed} {label}: orders are needed from {owed}"
                 f" -- send them to me in private.{no_deadline}"
             )
         else:
             channel_text = (
-                f"{processed} {label}: orders are due from {', '.join(sorted(duties))}"
+                f"{processed} {label}: orders are due from {owed}"
                 f" -- send them to me in private."
             )
     else:
@@ -1589,7 +1590,7 @@ def announce_game_started(game_id: str, numeric_game_id: int, *, skip_telegram_i
         )
     post_to_game_group(
         game_id,
-        f"🎮 Game {game_id} is full -- the game has begun! Orders go to me in private.",
+        f"🎮 Game {game_id} is full -- the game has begun! Orders go to me in private.{due}",
         GroupPost.ROUTINE,
         dm_start=f"orders_{game_id}",
     )
@@ -1681,7 +1682,9 @@ def notify_last_power_standing(
         )
     except (SQLAlchemyError, OSError) as e:
         scheduler_logger.error(f"Failed to notify the end of game {game_id}: {e}")
-    post_to_game_group(game_id, f"🏆 Game {game_id} has ended\n{text}", GroupPost.IMPORTANT)
+    # The header says the game ended; the body does not repeat it.
+    group_text = text.replace(f", and game {game_id} has ended:", ":", 1)
+    post_to_game_group(game_id, f"🏆 Game {game_id} has ended\n{group_text}", GroupPost.IMPORTANT)
 
 
 def announce_game_left(

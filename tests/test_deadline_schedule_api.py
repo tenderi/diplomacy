@@ -99,14 +99,19 @@ def test_a_schedule_set_before_the_game_fills_arms_when_the_last_seat_is_taken()
     assert resp.json()["deadline"] is None
     assert _deadline(client, game_id) is None
 
-    with patch("server.api.shared.notify_user") as notify, patch.object(
-        api_shared.db_service, "get_player_powers_by_telegram_id", return_value={"111": ["TURKEY"]}
-    ):
+    with patch("server.api.shared.notify_user") as notify, patch("server.api.shared.post_to_game_group") as group, \
+            patch.object(api_shared.db_service, "get_player_powers_by_telegram_id", return_value={"111": ["TURKEY"]}):
         r = client.post(f"/games/{game_id}/join", json={"power": "TURKEY"}, headers=users["TURKEY"])
     assert r.status_code == 200, r.text
     assert _deadline(client, game_id) in _expected("daily 12:00")
     started = [c[0][1] for c in notify.call_args_list if "has started!" in c[0][1]]
     assert len(started) == 1
+    # EZ5: the group post carries the same first deadline the DM does.
+    first = started[0].split("orders are due.", 1)[1]
+    assert first.startswith(" First deadline: ") and first.endswith(".")
+    assert group.call_args[0][1] == (
+        f"🎮 Game {game_id} is full -- the game has begun! Orders go to me in private.{first}"
+    )
     assert started[0].startswith(f"Game {game_id} has started! You play TURKEY. It is Spring 1901 movement: orders are due. First deadline: ")
 
 

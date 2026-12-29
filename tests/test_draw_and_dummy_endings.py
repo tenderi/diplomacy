@@ -179,7 +179,9 @@ class TestOnlyDummiesLeft:
         }
         assert _status(client, game_id) == {"status": "COMPLETED", "winners": []}
         text = f"GERMANY has conceded, and game {game_id} has ended: only civil-disorder powers are left, so nobody wins."
-        group.assert_called_once_with(game_id, f"🏆 Game {game_id} has ended\n{text}", GroupPost.IMPORTANT)
+        group.assert_called_once_with(
+            game_id, f"🏆 Game {game_id} has ended\nGERMANY has conceded: only civil-disorder powers are left, so nobody wins.", GroupPost.IMPORTANT
+        )
         assert players.call_args.args[1] == text
         daide.assert_called_once_with(game_id)
         assert _listed_status(client, seats["GERMANY"], game_id) == ["completed"]
@@ -212,7 +214,11 @@ class TestOnlyDummiesLeft:
             f"GERMANY is now played by civil disorder, and game {game_id} has ended: "
             "only civil-disorder powers are left, so nobody wins."
         )
-        group.assert_called_once_with(game_id, f"🏆 Game {game_id} has ended\n{text}", GroupPost.IMPORTANT)
+        group.assert_called_once_with(
+            game_id,
+            f"🏆 Game {game_id} has ended\nGERMANY is now played by civil disorder: only civil-disorder powers are left, so nobody wins.",
+            GroupPost.IMPORTANT,
+        )
         assert players.call_args.args[1] == text
         plain.assert_not_called()
 

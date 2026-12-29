@@ -94,6 +94,12 @@ def test_a_retreat_phase_tells_the_dislodged_their_options_and_the_rest_to_wait(
         )
         assert resp.status_code == 200, resp.text
 
+    # EZ10: the group post names a power the way every other group line does.
+    nicks = {}
+    for power in ("ENGLAND", "GERMANY"):
+        nicks[power] = f"{power.title()}{tg[power][-6:]}"
+        r = client.post("/users/nickname", json={"bot_secret": BOT_SECRET, "telegram_id": tg[power], "nickname": nicks[power]})
+        assert r.status_code == 200, r.text
     posted: list[str] = []
     monkeypatch.setattr(api_shared, "_post_turn_to_channel", lambda _g, text, *_a: posted.append(text))
     with OutboxProbe() as probe:
@@ -131,7 +137,8 @@ def test_a_retreat_phase_tells_the_dislodged_their_options_and_the_rest_to_wait(
     for power in ("FRANCE", "ITALY", "AUSTRIA", "RUSSIA", "TURKEY"):
         assert buttons[power] == [["🗺 Map"], ["🎮 Game menu"]]
     assert posted == [
-        "The turn has been processed. Fall 1901 retreats: orders are needed from ENGLAND, GERMANY"
+        "The turn has been processed. Fall 1901 retreats: orders are needed from "
+        f"ENGLAND ({nicks['ENGLAND']}), GERMANY ({nicks['GERMANY']})"
         " -- send them to me in private. No deadline is set."
     ]
 
