@@ -12,6 +12,7 @@ from sqlalchemy.orm import relationship, sessionmaker
 from sqlalchemy import JSON
 from sqlalchemy import false as sa_false
 from sqlalchemy.exc import SQLAlchemyError
+import re
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
@@ -433,6 +434,13 @@ def upsert_map_snapshot(
     else:
         stmt = new_row.on_conflict_do_nothing(constraint="uq_map_snapshots_game_turn")
     written = session.execute(stmt.returning(MapSnapshotModel.id)).scalar_one_or_none()
+    # A history row written before its turn's board (a saved-game import
+    # writes the histories, then the snapshots) learns its phase here.
+    session.query(GameTurnHistoryModel).filter(
+        GameTurnHistoryModel.game_id == game_id,
+        GameTurnHistoryModel.turn_number == turn_number,
+        GameTurnHistoryModel.phase_code.is_(None),
+    ).update({"phase_code": phase_code}, synchronize_session=False)
     if written is not None:
         return int(written)
     return int(
@@ -465,6 +473,18 @@ class GameTurnHistoryModel(Base):
     created_at = Column(DateTime, nullable=False, default=utcnow_naive, server_default=UTC_NOW)
 
     __table_args__ = (UniqueConstraint('game_id', 'turn_number', name='uq_game_turn_history_game_turn'),)
+
+
+# A history key that becomes a ``game_turn_history`` row: a turn number written
+# the way ``str(int)`` writes it (so "01" cannot collide with "1") that fits an
+# INTEGER. The migration's backfill uses the same pattern.
+TURN_KEY_PATTERN = "^(0|[1-9][0-9]{0,8})$"
+
+
+def turn_history_key(key: Any) -> Optional[int]:
+    """``key`` as a turn number, or None when it is not one (only possible in a
+    hand-edited import)."""
+    return int(key) if re.fullmatch(TURN_KEY_PATTERN, str(key)) else None
 
 
 def upsert_turn_history(

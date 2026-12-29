@@ -16,8 +16,12 @@ import pytest
 from sqlalchemy import text
 
 from persistence.database import GameModel, GameTurnHistoryModel, MapSnapshotModel
-from server.api.shared import game_service
+from server._api_module import app
+from server.api.shared import ADMIN_TOKEN, game_service
+from tests.bot_client import BotTestClient
 from tests.conftest import _get_db_url
+
+ADMIN = {"X-Admin-Token": ADMIN_TOKEN}
 
 pytestmark = [pytest.mark.database, pytest.mark.skipif(not _get_db_url(), reason="Database URL not configured")]
 
@@ -114,17 +118,55 @@ def test_an_import_rebuilds_the_rows_from_the_imported_columns() -> None:
     expected = _from_json(source)
     assert _from_json(game_id) == expected
     assert {t: (o, r) for t, (_p, o, r) in _rows(game_id).items()} == expected
-    # The phase comes from this game's own snapshots, which only turns 0 and 1 have.
+    # The phase comes from this game's own snapshots, which only turns 0 and 1 have
+    # so far; a later turn's row learns its phase when that turn's snapshot is written.
     assert {t: p for t, (p, _o, _r) in _rows(game_id).items()} == {0: "S1901M", 1: "F1901M", 2: None, 3: None}
+
+
+def test_an_imported_game_s_rows_get_the_phases_of_its_imported_snapshots() -> None:
+    """``POST /games/import`` writes the histories before the exported snapshots:
+    each row learns its phase when its turn's snapshot is written."""
+    source = _played_game()
+    client = BotTestClient(app)
+    doc = client.get(f"/games/{source}/export", headers=ADMIN).json()
+    imported = client.post("/games/import", json=doc, headers=ADMIN)
+    assert imported.status_code == 200, imported.text
+    assert _rows(imported.json()["game_id"]) == _rows(source)
+    assert {t: p for t, (p, _o, _r) in _rows(source).items()} == {0: "S1901M", 1: "F1901M", 2: "W1901A", 3: "S1902M"}
+
+
+ODD_KEYS_ORDERS = {"1": {"FRANCE": ["A PAR H"]}, "01": {"FRANCE": ["A PAR - BUR"]}, "99999999999": {}, "x": {}}
+ODD_KEYS_RESOLUTIONS = {"1": {"results": []}, "001": {"results": [1]}, "1e3": {"results": []}}
+
+
+def test_only_canonical_turn_numbers_that_fit_an_integer_become_rows() -> None:
+    """``01`` would collide with ``1``, and ``99999999999`` overflows the column."""
+    game_id = game_service.create_game(map_name="standard")
+    game_service.import_histories(game_id, order_history=ODD_KEYS_ORDERS, resolution_history=ODD_KEYS_RESOLUTIONS)
+    assert _rows(game_id) == {1: (None, {"FRANCE": ["A PAR H"]}, {"results": []})}
+
+
+def _backfill(game_id: str) -> None:
+    """Delete ``game_id``'s rows and rebuild them with the migration's backfill."""
+    with _session() as session:
+        row_id = session.query(GameModel.id).filter_by(game_id=game_id).scalar()
+        # Only this game's rows: every other game already has its own.
+        session.execute(text("DELETE FROM game_turn_history WHERE game_id = :g"), {"g": row_id})
+        session.execute(text(_migration().BACKFILL_SQL + " AND g.id = :g"), {"g": row_id})
+        session.commit()
+
+
+def test_the_backfill_keeps_the_same_keys_as_the_import() -> None:
+    game_id = game_service.create_game(map_name="standard")
+    game_service.import_histories(game_id, order_history=ODD_KEYS_ORDERS, resolution_history=ODD_KEYS_RESOLUTIONS)
+    written = _rows(game_id)
+    assert sorted(written) == [1]
+    _backfill(game_id)
+    assert _rows(game_id) == written
 
 
 def test_the_backfill_builds_the_rows_the_dual_write_does() -> None:
     game_id = _played_game()
     written = _rows(game_id)
-    with _session() as session:
-        row_id = session.query(GameModel.id).filter_by(game_id=game_id).scalar()
-        # Leave only this game's rows to the backfill: every other game already has its own.
-        session.execute(text("DELETE FROM game_turn_history WHERE game_id = :g"), {"g": row_id})
-        session.execute(text(_migration().BACKFILL_SQL + " AND g.id = :g"), {"g": row_id})
-        session.commit()
+    _backfill(game_id)
     assert _rows(game_id) == written

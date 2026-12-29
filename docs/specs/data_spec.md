@@ -256,8 +256,10 @@ from.
 
 `game_turn_history` holds the same per-turn history as `order_history` and
 `resolution_history`, one row per processed turn: `game_id` (FK, cascade), `turn_number`
-(the history key), `phase_code` (the phase adjudicated in that turn; null when unknown: an
-imported history whose turn has no `map_snapshots` row), `orders` (`order_history`'s entry,
+(the history key; only a key written as `str(int)` that fits an INTEGER, `0|[1-9][0-9]{0,8}`,
+gets a row, so `01` cannot collide with `1`), `phase_code` (the phase adjudicated in that
+turn; an imported history's row takes it from the turn's `map_snapshots` row, then or when
+`upsert_map_snapshot` writes that row, and stays null without one), `orders` (`order_history`'s entry,
 null where it has none), `resolution` (`resolution_history`'s entry) and `created_at`;
 `(game_id, turn_number)` is unique (`uq_game_turn_history_game_turn`). It is written in the
 same transaction as the JSON columns by every writer of them, through

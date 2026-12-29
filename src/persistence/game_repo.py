@@ -22,6 +22,7 @@ from persistence.database import (
     MapSnapshotModel,
     PlayerModel,
     upsert_map_snapshot,
+    turn_history_key,
     upsert_turn_history,
     utcnow_naive,
 )
@@ -106,26 +107,29 @@ def _turns_before(history: Optional[dict[str, Any]], turn: int) -> dict[str, Any
 def _replace_turn_history(session: Any, row: GameModel) -> None:
     """Rebuild a game's ``game_turn_history`` rows from its JSON history
     columns, in the caller's transaction (an import overwrites them wholesale).
-    Each row's phase comes from the turn's ``map_snapshots`` row, if any; a key
-    that is not a turn number (only in a hand-edited import) gets no row."""
+    Each row's phase comes from the turn's ``map_snapshots`` row, now or when
+    it is written (``upsert_map_snapshot``); a key that is not a canonical turn
+    number (``turn_history_key``, only in a hand-edited import) gets no row."""
     session.query(GameTurnHistoryModel).filter(GameTurnHistoryModel.game_id == row.id).delete(
         synchronize_session=False
     )
-    orders = {k: v for k, v in dict(row.order_history or {}).items() if str(k).isdigit()}
-    resolutions = {k: v for k, v in dict(row.resolution_history or {}).items() if str(k).isdigit()}
+    orders = {n: v for k, v in dict(row.order_history or {}).items() if (n := turn_history_key(k)) is not None}
+    resolutions = {
+        n: v for k, v in dict(row.resolution_history or {}).items() if (n := turn_history_key(k)) is not None
+    }
     phases = dict(
         session.query(MapSnapshotModel.turn_number, MapSnapshotModel.phase_code)
         .filter(MapSnapshotModel.game_id == row.id)
         .all()
     )
-    for key in sorted(set(orders) | set(resolutions), key=int):
+    for turn in sorted(set(orders) | set(resolutions)):
         upsert_turn_history(
             session,
             game_id=int(row.id),
-            turn_number=int(key),
-            phase_code=phases.get(int(key)),
-            orders=orders.get(key),
-            resolution=resolutions.get(key),
+            turn_number=turn,
+            phase_code=phases.get(turn),
+            orders=orders.get(turn),
+            resolution=resolutions.get(turn),
         )
 
 

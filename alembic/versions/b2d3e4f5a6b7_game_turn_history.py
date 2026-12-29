@@ -21,7 +21,8 @@ branch_labels = None
 depends_on = None
 
 
-# Every numeric key of either column becomes a row; the phase is that turn's
+# Every key of either column that is a turn number as ``str(int)`` writes it
+# (so "01" and "1" cannot collide) and fits an INTEGER becomes a row; the phase is that turn's
 # ``map_snapshots`` row's (the board the turn began on), null without one. A
 # column holding something other than a JSON object contributes nothing.
 BACKFILL_SQL = """
@@ -39,7 +40,7 @@ SELECT g.id, k.key::integer, ms.phase_code,
                                        THEN g.resolution_history ELSE '{}'::json END)
   ) AS k
   LEFT JOIN map_snapshots ms ON ms.game_id = g.id AND ms.turn_number = k.key::integer
- WHERE k.key ~ '^[0-9]{1,9}$'
+ WHERE k.key ~ '^(0|[1-9][0-9]{0,8})$'
 """
 
 
