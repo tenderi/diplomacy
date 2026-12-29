@@ -340,11 +340,11 @@ ADMIN_ROUTES = [
 @pytest.mark.parametrize("method,path", ADMIN_ROUTES)
 def test_admin_routes_refuse_everyone_but_the_admin(client: TestClient, table: Dict[str, Any], method: str, path: str) -> None:
     body = {"game": {}} if path == "/games/import" else None
-    # No X-Admin-Token header: it is required (422), and neither the bot secret
+    # No X-Admin-Token header: it is required (401), and neither the bot secret
     # nor a web login stands in for it.
     for headers in ({}, BOT, table["A"]["h"]):
         r = client.request(method, path, json=body, headers=headers)
-        assert (r.status_code, r.json()["detail"][0]["loc"]) == (422, ["header", "x-admin-token"]), r.text
+        assert (r.status_code, r.json()["detail"]) == (401, "X-Admin-Token header required"), r.text
     # A wrong token, including the bot secret offered as one: 403.
     for headers in (WRONG_ADMIN, {"X-Admin-Token": BOT_SECRET}, {"X-Admin-Token": ""}):
         r = client.request(method, path, json=body, headers=headers)
@@ -371,6 +371,6 @@ def test_export_of_a_missing_game_is_404(client: TestClient) -> None:
 
 def test_export_needs_the_admin_even_for_a_player(client: TestClient, table: Dict[str, Any]) -> None:
     path = f"/games/{table['gid']}/export"
-    assert client.get(path, headers=table["A"]["h"]).status_code == 422
+    assert client.get(path, headers=table["A"]["h"]).status_code == 401
     r = client.get(path, headers=ADMIN)
     assert (r.status_code, r.json()["game"]["game_id"]) == (200, table["gid"])

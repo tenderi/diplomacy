@@ -69,7 +69,7 @@ class TestAddPlayer:
         """A login is not enough: an empty seat row skips the join password and
         the group rule, and stops the game from ever announcing its start."""
         game_id = client.post("/games/create", json={"map_name": "standard"}).json()["game_id"]
-        assert client.post("/games/add_player", json={"game_id": game_id, "power": "FRANCE"}).status_code == 422
+        assert client.post("/games/add_player", json={"game_id": game_id, "power": "FRANCE"}).status_code == 401
         wrong = client.post("/games/add_player", json={"game_id": game_id, "power": "FRANCE"},
                             headers={"X-Admin-Token": "not-the-token"})
         assert wrong.status_code == 403

@@ -116,6 +116,27 @@ turn post goes out, maps included.
   and the board they produced (`/games/{id}/map/history/{k+1}`), both fetched by turn number
   (`docs/specs/architecture.md` §Notifications has the details).
 
+## API routes
+
+All under `/games/{id}/channel/` unless noted. Posts are queued in `bot_outbox` (the bot
+sends them on its next poll); a game with no linked group answers 404 to every route that
+posts.
+
+| Route | Auth | Purpose and shape |
+|---|---|---|
+| `PUT` or `POST channel/settings` | player or bot, admin | body: any of `auto_post_maps`, `auto_post_broadcasts`, `auto_post_notifications`, `notification_level`; answers `{status, message, settings}` with the keys changed |
+| `POST channel/map` | player or bot, admin | queue the current board (`kind="channel_map"`, `payload.path` is the map route); `{status: "queued", outbox_id, ...}` |
+| `POST channel/thread` | player or bot, admin | queue a discussion topic named from `topic` (and `phase`); `{status, channel_id, outbox_id}`, no thread id returned |
+| `GET channel/timeline` | player or bot, admin | `{status, timeline}`, the formatted history without posting |
+| `POST channel/timeline` | player or bot, admin | queue that timeline as a Markdown post |
+| `POST channel/dashboard` | player or bot, admin | queue the per-power order-status dashboard |
+| `POST channel/broadcast` | seated web player, bot or admin | queue a player's message to the group; a web user posts as their own seat, the bot or an admin names the `telegram_id` it acts for; only an admin may post without a seat; a power that has left the game cannot |
+| `POST /channels/{old_chat_id}/migrate` | bot secret only | the group became a supergroup: relink every game and re-address its undelivered posts to `new_chat_id`; `{status, games}`, idempotent, 409 when the new id already has a game |
+
+"Player or bot" means a seated web player, or the bot secret together with a `telegram_id`
+query parameter naming a seated user (the bot secret alone is refused with 403); an admin
+token (`X-Admin-Token`) is always admitted.
+
 ## Out of scope
 
 Discord bridging, spectator mode, tournament integration, AI-powered analysis, live

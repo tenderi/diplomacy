@@ -4,7 +4,7 @@ Admin API routes.
 This module contains all administrative endpoints for managing games, users, caches, and system status.
 """
 from fastapi import APIRouter, Depends, Header, HTTPException
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from datetime import datetime, timezone, timedelta
 import os
 
@@ -15,8 +15,13 @@ from ...response_cache import get_cache_stats, clear_response_cache, invalidate_
 router = APIRouter()
 
 
-def require_admin(x_admin_token: str = Header(...)) -> None:
-    """Dependency that requires a valid X-Admin-Token header."""
+def require_admin(x_admin_token: Optional[str] = Header(None)) -> None:
+    """Dependency that requires a valid X-Admin-Token header.
+
+    A missing header is 401 (no credential offered); a wrong one is 403.
+    """
+    if x_admin_token is None:
+        raise HTTPException(status_code=401, detail="X-Admin-Token header required")
     if not is_admin_token(x_admin_token):
         raise HTTPException(status_code=403, detail="Invalid admin token")
 

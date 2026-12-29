@@ -167,8 +167,9 @@ JSON. Round-trips exactly (`state_from_dict(state_to_dict(s)) == s`, Hypothesis-
 - `Location` -> its canonical string (`location_to_str`/`location_from_str`): `"PAR"` or
   `"SPA/SC"`.
 - Every enum -> its `.value` string.
-- `frozenset`/`tuple` fields (`units`, `contested`) -> JSON arrays (order doesn't matter
-  for round-trip equality — they decode back into sets).
+- `frozenset`/`tuple` fields (`units`, `contested`) -> JSON arrays. `contested` and `winners`
+  are sorted; `units` and `dislodged` are in set iteration order (unspecified). Order doesn't
+  matter for round-trip equality — they decode back into sets.
 - `state_to_dict(state)` -> `{year, season, phase_type, units: [unit_dict...],
   ownership: {province: power}, dislodged: [dislodged_dict...], contested: [province...],
   status, winners}`, `winners` a sorted list of powers or `null` (the game has not ended).
@@ -221,6 +222,7 @@ The columns that matter for game state (all nullable):
 | `random_powers` | Boolean, not null, default false | `GameRepo.create` | Chosen at creation (`POST /games/create` `random_powers`, the bot's `/newgame … random`, the web's create form) and never changed. **True:** a joining player does not choose a power — `POST /games/{id}/join` must leave `power` out, and the server seats them in an open power (no seat held, not a civil-disorder dummy; a vacated seat counts as open) drawn with `secrets.SystemRandom`, trying the others in turn if it loses a race for one. `POST /games/{id}/replace`, which names a power, is refused (400). **False:** the joiner names the power. Either way the join response carries the `power` taken. The creator's own seat is taken the same way at creation: dealt in a random-powers game, `POST /games/create` `power` otherwise. Carried by the saved-game export. |
 | `channel_id` | String(255), unique when not null (partial index `uq_games_channel_id`) | `DatabaseService.link_game_to_channel` / `.unlink_game_from_channel` | The Telegram group (or channel) chat id the game belongs to; `channel_settings` holds its posting settings and `channel_name`. **A group has at most one game:** linking another game to it unlinks the previous one in the same transaction (`link_game_to_channel` returns that game's id), and only a player of the previous game (`displacer_user_id`) or an admin may (`ChannelTakenError` otherwise; see architecture.md §Notifications). Set only by the bot, with the chat a command was typed in, or by an admin (`POST /games/{id}/channel/link`), or at creation by `POST /games/create` `channel_id` (bot only, `/newgame`), which deletes the new game again if the link is refused. `DatabaseService.get_game_by_channel` is the reverse lookup behind `GET /channels/{chat_id}/game`. Null = no group. |
 | `created_by_user_id` | Integer FK `users.id`, `ON DELETE SET NULL` | `GameRepo.create` | Who created the game (Bearer user, or the bot's `telegram_id`). Null for waiting-list games (which are created with `auto_process` on) and for a bare `X-Bot-Secret` create. Creating a game also seats its creator (`POST /games/create` runs the join path, see architecture.md §Creating a game). Only the creator (or `X-Admin-Token`) may change `dummy_powers` or the join password, or end a turn early. |
+| `start_announced_at` | DateTime, nullable | `DatabaseService.claim_game_start_announcement` (one conditional UPDATE) | When the "game has started" announcement was claimed; null until then. Once set it never changes, so the announcement goes out once per game (architecture.md §Notifications). |
 
 Plus denormalized convenience columns kept in sync for code that doesn't want to parse
 `state_json` (deadline scheduler, game listings, channel posts): `map_name`,
@@ -248,6 +250,7 @@ restored game never reached, which the replayed turns write afresh). `(game_id,
 turn_number)` is unique (`uq_map_snapshots_game_turn`): every writer goes through
 `persistence.database.upsert_map_snapshot`, so a second write of a turn replaces that
 row's board (keeping its id, `created_at` and `map_image_path`) instead of adding a row.
+The table also keeps two legacy view-shaped columns, `units` and `supply_centers` (JSON, not null), written with each row but superseded by the nullable `state_json` (the full serialized `GameState`); a row without `state_json` (written before it existed) still serves history and replay but cannot be restored.
 `POST /games/{id}/snapshot` only adds a missing row: it reads the board and the turn
 number separately, and a turn processed in between would pair the new number with the old
 board. A saved-game import skips the turns already recorded. `/history/{turn}`, `/map/history/{turn}` and `/map/turn/{turn}/orders` read it, `{turn}` being a number or a phase code (`S1901M`, the board that began that phase; 400 for neither, 404 for a phase not reached); for a game created
@@ -358,7 +361,7 @@ paths) — built directly from `GameState`:
 }
 ```
 
-**Who a player is known as.** `GET /games/{id}/players` returns one row per seat:
+**Who a player is known as.** `GET /games/{id}/players` returns one row per *created* seat (a power with a `players` row, seated or vacated; not always seven, since a power nobody has joined yet has no row):
 `power`, `seated`, `is_active`, `out`, `eliminated`, `user_id`, `nickname` — the last two null in an
 anonymous game. `out` is true for a power that conceded or was eliminated (the set
 `orders_status` and `draw_vote_status` leave out; empty once the game has ended, so the losers can still talk); its seat keeps `seated`. `eliminated` is the same test kept after the game ends: the web page marks that power "Out" on a finished game too. It never carries a Telegram id: the route needs no login, and that id
@@ -375,7 +378,7 @@ messages; credentials that don't check out are a 401. `POST /games/{id}/message`
 finds its own seat in an anonymous game from `GET /users/me/games` (or
 `/users/{telegram_id}/games`). Each row there carries `game_id`, `map_name`, `power`,
 `current_turn`, `phase_code` (the game's phase, e.g. `S1901M`; the web list shows it as
-"Spring 1901"), `status` and `is_creator`. `POST /auth/me/link_code` returns `{code, expires_in_seconds, expires_at,
+"Spring 1901"), `status` and `is_creator`. **`status` casing differs by route:** `GET /games` and the user game lists (`/users/me/games`, `/users/{telegram_id}/games`) return the stored column, lowercase (`"active"`, `"completed"`), while `GET /games/{id}/state` and the other view-shaped responses return the engine enum, uppercase (`"ACTIVE"`, `"COMPLETED"`). Clients depend on both; compare case-insensitively across routes. `POST /auth/me/link_code` returns `{code, expires_in_seconds, expires_at,
 bot_username}`; `bot_username` is the bot's Telegram username (`DIPLOMACY_BOT_USERNAME`, default
 `IronChancellorBot`), which the `/link-telegram` page links as `t.me/<it>`.
 The player sends the code to the bot (`/link <code>`), and the bot redeems it with

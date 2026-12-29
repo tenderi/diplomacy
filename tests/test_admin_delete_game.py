@@ -70,7 +70,7 @@ def test_deletes_the_game_and_everything_hanging_off_it(client: TestClient) -> N
 
 def test_requires_the_admin_token(client: TestClient) -> None:
     game_id, a = _game_with_france(client)
-    assert client.delete(f"/admin/games/{game_id}").status_code == 422  # header missing
+    assert client.delete(f"/admin/games/{game_id}").status_code == 401  # header missing
     assert client.delete(f"/admin/games/{game_id}", headers={"X-Admin-Token": "wrong"}).status_code == 403
     assert client.delete(f"/admin/games/{game_id}", headers={"X-Admin-Token": BOT_SECRET}).status_code == 403
     assert client.get(f"/games/{game_id}/state").status_code == 200

@@ -194,9 +194,9 @@ class TestAdminUnauthorized:
     """Test that admin endpoints reject requests without valid token."""
 
     def test_no_token_rejected(self, client):
-        """Admin endpoints must reject requests with no token (422 missing header)."""
+        """Admin endpoints must reject requests with no token (401 missing header)."""
         resp = client.get("/admin/map_cache_stats")
-        assert resp.status_code == 422
+        assert resp.status_code == 401
 
     def test_wrong_token_rejected(self, client):
         """Admin endpoints must reject requests with wrong token (403)."""
