@@ -30,7 +30,12 @@ class FakePointerEvent extends MouseEvent {
 ;(globalThis as unknown as { PointerEvent: typeof PointerEvent }).PointerEvent =
   FakePointerEvent as unknown as typeof PointerEvent
 
-const SRC = 'http://api.test/games/1/map?t=1'
+// jsdom 31 does implement pointer capture, but throws NotFoundError for a pointer id it
+// never saw start, which every synthetic pointerdown below is. Stub it out.
+Element.prototype.setPointerCapture = () => {}
+Element.prototype.releasePointerCapture = () => {}
+
+const SRC ='http://api.test/games/1/map?t=1'
 
 /** The transformed <img> inside the open dialog. */
 function viewerImage(): HTMLImageElement {
