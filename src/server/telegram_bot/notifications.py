@@ -202,7 +202,7 @@ async def _send_outbox_item(bot: Any, chat_id: int, item: dict[str, Any]) -> Non
     elif kind == "channel_text":
         await bot.send_message(
             chat_id=chat_id,
-            text=item.get("message", ""),
+            text=render_notification(item),  # a late group post is marked, as a DM is
             parse_mode=payload.get("parse_mode"),
             reply_markup=_dm_start_button(bot, payload.get("dm_start")) or _inline_keyboard(payload.get("buttons")),
             reply_to_message_id=payload.get("reply_to_message_id"),

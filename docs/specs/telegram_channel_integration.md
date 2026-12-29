@@ -16,7 +16,7 @@ automatically while orders and private diplomacy stay in DMs with the bot.
    confirmation, and the group is told it was unlinked, without naming who did it; so is a
    `/unlink_channel` typed in any chat but the group itself). A group has at most one
    game; see [`TELEGRAM_BOT_COMMANDS.md`](../TELEGRAM_BOT_COMMANDS.md) for moving it.
-3. `/channel_settings <game_id> <setting> <value>` to tune what gets posted.
+3. `/channel_settings [game_id] <setting> <value>` to tune what gets posted (inside a linked group the game id may be left out, and so may `/channel_info`'s).
 
 **A game is linked only from inside the group**, with the chat id the bot saw the command
 in. `POST /games/{id}/channel/link` takes the bot secret (or the admin token), never a web
@@ -106,7 +106,7 @@ turn post goes out, maps included.
   bot sends to a group except the outbox loop. The dashboard groups powers by the API's per-power
   `order_status` (`submitted`, `missing`, `nothing_to_do` from `orders_status`, or `eliminated`,
   conceded powers included): only `missing` powers are listed as owing orders, so a retreat or
-  adjustment phase names just the powers that have something to do. All group posts use legacy
+  adjustment phase names just the powers that have something to do. A group post delivered late (older than the DM threshold) opens with the same "⏱ Delayed notification (from …)" line a DM does. All group posts use legacy
   `parse_mode='Markdown'`: bold is `*single*`.
 - **After every processed turn** the group gets the notification and two `kind="channel_map"`
   rows: the turn's orders on the board they were given on (`/games/{id}/map/turn/{k}/orders`)

@@ -176,7 +176,9 @@ def test_the_last_two_conceding_together_end_the_game_without_a_winner(client: T
     (_numeric, sent), kwargs = players.call_args
     assert (players.call_count, sent) == (1, text)
     assert kwargs["own"](["GERMANY"]) is None
-    group.assert_called_once_with(game_id, f"🏆 Game {game_id} has ended\n{text}", GroupPost.IMPORTANT)
+    group.assert_called_once_with(  # EZ10: "ended" once, in the header
+        game_id, f"🏆 Game {game_id} has ended\nFRANCE has conceded: no power is left, so nobody wins.", GroupPost.IMPORTANT
+    )
     # And it is over: nothing more can be played.
     r = client.post(f"/games/{game_id}/process_turn", headers=BOT)
     assert (r.status_code, r.json()["detail"]) == (

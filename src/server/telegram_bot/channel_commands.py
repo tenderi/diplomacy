@@ -97,6 +97,21 @@ async def unlink_channel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await update.message.reply_text(f"Unlink channel error: {e}")
 
 
+_CHANNEL_SETTINGS = (
+    "auto_post_maps", "auto_post_broadcasts", "auto_post_notifications", "notification_level",
+)
+
+
+def _group_default_game(update: Update) -> Optional[str]:
+    """The game linked to the group this command was typed in, or None (a private
+    chat, or a group with no game). Raises ``requests.RequestException`` when the
+    API can't answer."""
+    chat = update.effective_chat
+    if chat is None or chat.type not in GROUP_CHAT_TYPES:
+        return None
+    return group_game(chat.id)
+
+
 async def channel_info(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Get channel information for a game."""
     user = update.effective_user
@@ -106,13 +121,11 @@ async def channel_info(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
     
     args = context.args if context.args is not None else []
-    if len(args) < 1:
-        await update.message.reply_text("Usage: /channel_info <game_id>")
-        return
-    
-    game_id = args[0]
-    
     try:
+        game_id = args[0] if args else _group_default_game(update)
+        if game_id is None:
+            await update.message.reply_text("Usage: /channel_info <game_id>")
+            return
         if not _plays(str(user.id), game_id):
             await update.message.reply_text(
                 f"You must be a player in game {game_id} to see its channel."
@@ -156,10 +169,22 @@ async def channel_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             await update.message.reply_text("Channel settings failed: No user context.")
         return
     
-    args = context.args if context.args is not None else []
+    args = list(context.args if context.args is not None else [])
+    game_id: Optional[str] = None
+    if args and args[0] in _CHANNEL_SETTINGS:
+        # No game id typed: inside a linked group the command is about its game.
+        try:
+            game_id = _group_default_game(update)
+        except requests.RequestException as e:
+            logger.exception(f"Error updating channel settings: {e}")
+            await update.message.reply_text(f"Channel settings error: {e}")
+            return
+        if game_id is not None:
+            args.insert(0, game_id)
     if len(args) < 2:
         await update.message.reply_text(
-            "Usage: /channel_settings <game_id> <setting> <value>\n\n"
+            "Usage: /channel_settings [game_id] <setting> <value>\n"
+            "(game_id may be left out inside a group linked to a game)\n\n"
             "Settings:\n"
             "• auto_post_maps true/false\n"
             "• auto_post_broadcasts true/false\n"
