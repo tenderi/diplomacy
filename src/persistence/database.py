@@ -455,7 +455,7 @@ class GameTurnHistoryModel(Base):
     The per-turn successor of ``games.order_history`` / ``games.resolution_history``
     (EU-M2): those columns rewrite an ever-growing JSON blob on every save, one
     row here is written once. During the migration both are written in the same
-    transaction (``upsert_turn_history``) and reads stay on the JSON columns, so
+    transaction (``upsert_turn_history``) and every read comes from this table, so
     ``orders`` equals ``order_history[str(turn_number)]`` and ``resolution``
     equals ``resolution_history[str(turn_number)]`` (null where the column has
     no key: a turn nobody ordered in has a resolution but no orders)."""
