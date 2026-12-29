@@ -440,6 +440,62 @@ def upsert_map_snapshot(
     )
 
 
+
+class GameTurnHistoryModel(Base):
+    """One row per processed turn: the orders adjudicated in it and their outcome.
+
+    The per-turn successor of ``games.order_history`` / ``games.resolution_history``
+    (EU-M2): those columns rewrite an ever-growing JSON blob on every save, one
+    row here is written once. During the migration both are written in the same
+    transaction (``upsert_turn_history``) and reads stay on the JSON columns, so
+    ``orders`` equals ``order_history[str(turn_number)]`` and ``resolution``
+    equals ``resolution_history[str(turn_number)]`` (null where the column has
+    no key: a turn nobody ordered in has a resolution but no orders)."""
+    __tablename__ = 'game_turn_history'
+
+    id = Column(Integer, primary_key=True)
+    game_id = Column(Integer, ForeignKey('games.id', ondelete='CASCADE'), nullable=False)
+    # The history key: ``games.current_turn`` when the turn was adjudicated.
+    turn_number = Column(Integer, nullable=False)
+    # The phase adjudicated in that turn (``S1901M``); null when unknown (an
+    # imported history, or a backfilled turn with no ``map_snapshots`` row).
+    phase_code = Column(String(10), nullable=True)
+    orders = Column(JSON, nullable=True)  # {power: [order_str]}
+    resolution = Column(JSON, nullable=True)  # engine.serialization.resolution_to_dict
+    created_at = Column(DateTime, nullable=False, default=utcnow_naive, server_default=UTC_NOW)
+
+    __table_args__ = (UniqueConstraint('game_id', 'turn_number', name='uq_game_turn_history_game_turn'),)
+
+
+def upsert_turn_history(
+    session: Any,
+    *,
+    game_id: int,
+    turn_number: int,
+    phase_code: Optional[str],
+    orders: Optional[Dict[str, Any]] = None,
+    resolution: Optional[Dict[str, Any]] = None,
+) -> None:
+    """Write turn ``turn_number``'s ``game_turn_history`` row in the caller's
+    transaction. Only the given parts are set on an existing row (a replayed
+    turn after a restore replaces them); ``phase_code`` is kept when null."""
+    values: Dict[str, Any] = {}
+    if phase_code is not None:
+        values["phase_code"] = phase_code
+    if orders is not None:
+        values["orders"] = orders
+    if resolution is not None:
+        values["resolution"] = resolution
+    stmt = pg_insert(GameTurnHistoryModel).values(
+        game_id=game_id, turn_number=turn_number, created_at=utcnow_naive(), **values
+    )
+    if values:
+        stmt = stmt.on_conflict_do_update(constraint="uq_game_turn_history_game_turn", set_=values)
+    else:
+        stmt = stmt.on_conflict_do_nothing(constraint="uq_game_turn_history_game_turn")
+    session.execute(stmt)
+
+
 class MessageModel(Base):
     """Messages table (for diplomatic communication)"""
     __tablename__ = 'messages'
