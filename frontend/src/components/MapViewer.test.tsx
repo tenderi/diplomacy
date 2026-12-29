@@ -45,8 +45,9 @@ function scaleOf(el: HTMLElement): number {
 
 function translateOf(el: HTMLElement): { x: number; y: number } {
   // The first translate() is the -50%/-50% centring; the second is the pan offset.
-  const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(el.style.transform)
-  return m ? { x: Number(m[1]), y: Number(m[2]) } : { x: NaN, y: NaN }
+  // jsdom 31 serialises translate(0px, 0px) as translate(0px): one argument means y equals x.
+  const m = /translate\((-?[\d.]+)px(?:, (-?[\d.]+)px)?\)/.exec(el.style.transform)
+  return m ? { x: Number(m[1]), y: Number(m[2] ?? m[1]) } : { x: NaN, y: NaN }
 }
 
 function open() {
