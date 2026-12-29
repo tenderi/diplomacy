@@ -30,7 +30,12 @@ class FakePointerEvent extends MouseEvent {
 ;(globalThis as unknown as { PointerEvent: typeof PointerEvent }).PointerEvent =
   FakePointerEvent as unknown as typeof PointerEvent
 
-const SRC = 'http://api.test/games/1/map?t=1'
+// jsdom 31 does implement pointer capture, but throws NotFoundError for a pointer id it
+// never saw start, which every synthetic pointerdown below is. Stub it out.
+Element.prototype.setPointerCapture = () => {}
+Element.prototype.releasePointerCapture = () => {}
+
+const SRC ='http://api.test/games/1/map?t=1'
 
 /** The transformed <img> inside the open dialog. */
 function viewerImage(): HTMLImageElement {
@@ -45,8 +50,9 @@ function scaleOf(el: HTMLElement): number {
 
 function translateOf(el: HTMLElement): { x: number; y: number } {
   // The first translate() is the -50%/-50% centring; the second is the pan offset.
-  const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(el.style.transform)
-  return m ? { x: Number(m[1]), y: Number(m[2]) } : { x: NaN, y: NaN }
+  // jsdom 31 serialises translate(0px, 0px) as translate(0px): one argument means y equals x.
+  const m = /translate\((-?[\d.]+)px(?:, (-?[\d.]+)px)?\)/.exec(el.style.transform)
+  return m ? { x: Number(m[1]), y: Number(m[2] ?? m[1]) } : { x: NaN, y: NaN }
 }
 
 function open() {
