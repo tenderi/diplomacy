@@ -76,11 +76,12 @@ with a 422 naming the three):
   (broadcasts). Joins, deadline-set and schedule-set notices, deadline reminders and
   stuck-phase notices are skipped. (Quits, takeovers and deadline proposals never go to the
   group at any level: the players get them by DM.)
-- `none`: no automatic notification text; posts a player sent themselves (broadcast) still go,
+- `none`: no automatic notification text and no turn maps; posts a player sent themselves (broadcast) still go,
   since the player asked for them.
 
 `auto_post_notifications: false` silences the automatic text at any level, and `auto_post_maps`
-alone governs the turn map rows, whatever the level.
+governs the turn map rows at the levels that post turns (`all`, `important`); at `none` no
+turn post goes out, maps included.
 
 ## Implementation
 
@@ -94,7 +95,7 @@ alone governs the turn map rows, whatever the level.
 - **Hooks**: automatic group text goes through `post_to_game_group` (`api/shared.py`), gated
   by `auto_post_notifications` and `notification_level`: each call site passes a `GroupPost`
   (`ROUTINE`, `IMPORTANT` or `PLAYER_SENT`) saying which levels let it through; the turn-processed
-  post in `_post_turn_to_channel` is `IMPORTANT`. `auto_post_maps` gates only the turn map rows.
+  post in `_post_turn_to_channel` is `IMPORTANT`. `auto_post_maps` gates the turn map rows, and level `none` stops them too.
   The API queues everything for Telegram in the `bot_outbox` table, pulled and
   sent by the bot: player DMs (`kind="dm"`) on turn processing, deadline reminders,
   broadcasts and game end, and group posts (`kind="channel_text"`,

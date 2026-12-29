@@ -947,7 +947,7 @@ def seat_lines(players_list: list, dummies: list, demo: bool = False) -> list[st
     for power in sorted(set(POWERS) | set(by_power) - {None}):
         player = by_power.get(power) or {}
         seated = player.get('seated', player.get('user_id') is not None or bool(player.get('nickname')))
-        if player.get('out'):
+        if player.get('out') or player.get('eliminated'):
             lines.append(f"🏳️ *{power}* - out (conceded or eliminated)")
         elif not seated:
             lines.append(f"🤖 *{power}* - {'computer' if demo else 'civil disorder'}" if power in dummies else f"⬜ *{power}* - open")

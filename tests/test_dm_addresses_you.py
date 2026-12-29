@@ -60,7 +60,7 @@ def test_the_solo_winner_is_told_they_won() -> None:
     }
     # The group still names the winner.
     assert [(r["telegram_id"], r["message"]) for r in probe.rows() if r["kind"] == "channel_text"] == [
-        (GROUP, f"🔔 Turn Processed - Game {game_id}\nThe turn has been processed because its deadline passed.\n{ended}")
+        (GROUP, f"🏆 Game {game_id} has ended\nThe turn has been processed because its deadline passed.\n{ended}")
     ]
 
 

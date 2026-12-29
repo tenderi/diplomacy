@@ -262,7 +262,7 @@ def test_a_solo_victory_names_the_winner() -> None:
         tg: [f"The turn has been processed for game {game_id}.\n{ended}"] for _h, tg in users if tg != users[1][1]
     }
     assert [(r["telegram_id"], r["message"]) for r in rows if r["kind"] == "channel_text"] == [
-        (GROUP, f"🔔 Turn Processed - Game {game_id}\nThe turn has been processed.\n{ended}")
+        (GROUP, f"🏆 Game {game_id} has ended\nThe turn has been processed.\n{ended}")
     ]
 
 
