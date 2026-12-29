@@ -6,7 +6,8 @@ its own container, long-polls here:
 
     GET  /bot/outbox?limit=50&wait=25 -> undelivered rows, oldest first; with
                                          ``wait``, held until a row exists or
-                                         ``wait`` seconds pass (then ``[]``)
+                                         ``wait`` seconds pass (then
+                                         ``{"items": [], "count": 0}``)
     POST /bot/outbox/ack             -> {"delivered": [ids], "failed": {id: error}}
 
 Pull rather than push, deliberately. Push needs the *server* to know where the

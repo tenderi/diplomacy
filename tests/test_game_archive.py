@@ -174,8 +174,8 @@ def test_bad_documents_are_400_and_create_nothing(client: TestClient, body: dict
 
 def test_both_routes_are_admin_only(client: TestClient, played_game: tuple[str, str, str]) -> None:
     game_id, _, _ = played_game
-    # No X-Admin-Token at all is FastAPI's missing-header 422; a wrong one is 403.
-    for headers, code in (({}, 422), (BOT, 422), ({"X-Admin-Token": "wrong"}, 403)):
+    # No X-Admin-Token at all is a missing header is 401; a wrong one is 403.
+    for headers, code in (({}, 401), (BOT, 401), ({"X-Admin-Token": "wrong"}, 403)):
         assert client.get(f"/games/{game_id}/export", headers=headers).status_code == code
         assert client.post("/games/import", json={"state": {}}, headers=headers).status_code == code
     assert client.get("/games/999999999/export", headers=ADMIN).status_code == 404

@@ -172,6 +172,37 @@ that started the chain; refreshing carries it forward and is refused 30 days aft
 token without `auth_time` starts its clock at that refresh. The bot does not use JWTs: it
 authenticates with `X-Bot-Secret` and acts for a `telegram_id`.
 
+## Admin token and other routes
+
+Besides a Bearer login and the bot secret, the host operator holds an **admin token**
+(`DIPLOMACY_ADMIN_TOKEN`), sent only as the `X-Admin-Token` header (never in a body). Every
+use is logged at WARNING (`api.shared.is_admin_token`); the token itself never is. Two
+shapes of route use it:
+
+- **Admin only**, through the `require_admin` dependency (`routes/admin.py`): every
+  `/admin/*` route (deleting one or all games, game and user counts, map and response cache
+  stats and clearing, map preloading and cleanup, connection-pool status and reset, cache
+  invalidation per game, `GET /admin/feedback`), `POST /games/add_player`,
+  `POST /games/{id}/restore/{snapshot_id}`, `POST /games/{id}/players/{power}/mark_inactive`,
+  `GET /games/{id}/export` and `POST /games/import`. A missing header answers **401**, a
+  wrong token **403** (the bot secret does not stand in for it).
+- **An alternate credential**: `process_turn`, `dummies`, `auto_process`, `join_password`
+  and the `channel/*` routes (`telegram_channel_integration.md`) admit the admin token in
+  place of the creator, a seated player or the bot; each handler's own checks apply
+  otherwise.
+
+Routes not covered above, with their callers:
+
+| Route | Caller | Purpose |
+|---|---|---|
+| `POST /users/persistent_register` | bot secret (401 otherwise) | register a Telegram user; `already_registered` when known |
+| `POST /users/nickname` | bot secret | the bot's `/nickname`: set or clear (409 taken, 422 breaks the rules) |
+| `POST /auth/me/unlink_telegram` | Bearer | detach the Telegram account from the login |
+| `POST /auth/forgot_password` | none (rate limited) | send a reset link; always 200 so emails cannot be enumerated |
+| `GET /bot/outbox/stats` | bot secret | `{pending, oldest_id}` of the notification queue |
+| `GET /scheduler/status` | none | liveness: `{"status": "ok", "scheduler": {...}}` (the scheduler runs in the API's lifespan) |
+| `GET /maps/{map}/provinces` | none | province code to display name, type and supply-centre flag |
+
 ## Who may read a game
 
 An **open** game is public: every read of it needs no login. A **restricted** game, one
