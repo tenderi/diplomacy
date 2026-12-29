@@ -184,7 +184,7 @@ def _write_state(
         row.resolution_history = resolutions
     if order_history_entry or resolution_history_entry is not None:
         # EU-M2: the same entries as one ``game_turn_history`` row, in this
-        # transaction (the JSON columns are still what is read).
+        # transaction (the table is what is read; the JSON columns are still written).
         upsert_turn_history(
             object_session(row),
             game_id=int(row.id),
@@ -306,24 +306,39 @@ class GameRepo:
                 return None
             return dict(row.last_resolution)
 
+    def _turn_history(self, game_id: str, part: str) -> dict[str, dict[str, Any]]:
+        """One part (``orders`` or ``resolution``) of the game's
+        ``game_turn_history`` rows as ``{turn_number_str: value}``, in turn
+        order; a row without that part is left out. The game is found as
+        ``_row`` finds it (its ``game_id``, else its numeric ``id``) without
+        loading the row, then the history is one query."""
+        column = getattr(GameTurnHistoryModel, part)
+        with self._session_factory() as session:
+            pk = session.query(GameModel.id).filter(GameModel.game_id == str(game_id)).scalar()
+            if pk is None:
+                try:
+                    pk = session.query(GameModel.id).filter(GameModel.id == int(game_id)).scalar()
+                except (ValueError, TypeError):
+                    pk = None
+            if pk is None:
+                return {}
+            rows = (
+                session.query(GameTurnHistoryModel.turn_number, column)
+                .filter(GameTurnHistoryModel.game_id == pk)
+                .order_by(GameTurnHistoryModel.turn_number)
+                .all()
+            )
+            return {str(turn): dict(value) for turn, value in rows if value is not None}
+
     def get_order_history(self, game_id: str) -> dict[str, dict[str, list[str]]]:
         """Per-turn submitted-order history ``{turn: {power: [order_str]}}`` (empty
-        before the first processed turn)."""
-        with self._session_factory() as session:
-            row = self._row(session, game_id)
-            if row is None or not row.order_history:
-                return {}
-            return {k: dict(v) for k, v in dict(row.order_history).items()}
+        before the first processed turn), from ``game_turn_history``."""
+        return self._turn_history(game_id, "orders")
 
     def get_resolution_history(self, game_id: str) -> dict[str, dict[str, Any]]:
         """Per-turn adjudication results ``{turn: resolution_dict}`` (empty before
-        the first processed turn, and for turns processed before this column
-        existed)."""
-        with self._session_factory() as session:
-            row = self._row(session, game_id)
-            if row is None or not row.resolution_history:
-                return {}
-            return {k: dict(v) for k, v in dict(row.resolution_history).items()}
+        the first processed turn), from ``game_turn_history``."""
+        return self._turn_history(game_id, "resolution")
 
     def get_meta(self, game_id: str) -> Optional[dict[str, Any]]:
         with self._session_factory() as session:
@@ -650,9 +665,12 @@ class GameRepo:
                 turn = int(turn)
                 row.current_turn = turn
                 row.order_history = _turns_before(row.order_history, turn)
-                resolutions = _turns_before(row.resolution_history, turn)
-                row.resolution_history = resolutions
-                row.last_resolution = resolutions.get(str(turn - 1))
+                row.resolution_history = _turns_before(row.resolution_history, turn)
+                row.last_resolution = (
+                    session.query(GameTurnHistoryModel.resolution)
+                    .filter(GameTurnHistoryModel.game_id == row.id, GameTurnHistoryModel.turn_number == turn - 1)
+                    .scalar()
+                )
                 session.query(GameTurnHistoryModel).filter(
                     GameTurnHistoryModel.game_id == row.id, GameTurnHistoryModel.turn_number >= turn
                 ).delete(synchronize_session=False)
