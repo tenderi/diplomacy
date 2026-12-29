@@ -528,6 +528,8 @@ There are three delivery surfaces, and they are not interchangeable:
   bot"); `/unlinkgroup`, and `/unlink_channel` in the group itself, post nothing: the bot
   answers in the group.
 
+  `POST /channels/{old_chat_id}/migrate` (bot secret only) moves a migrated group's games and unsent posts to its new chat id (telegram_channel_integration.md).
+
   **A group has at most one game** (`games.channel_id`, unique when set). Linking a game to
   a group that has one (`POST /games/{id}/channel/link`: `/linkgroup`, `/newgame`) *moves*
   the link: the old game is unlinked in the same transaction and the response's

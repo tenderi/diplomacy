@@ -43,8 +43,9 @@ def test_a_migrated_group_is_resent_to_its_new_id_and_never_blocks_the_queue() -
     with patch.object(notifications, "api_get", return_value=page), \
          patch.object(notifications, "api_post", return_value={}) as ack:
         assert asyncio.run(notifications.deliver_pending_notifications(bot)) == (2, 0)
+    ack.assert_any_call("/channels/-100/migrate", {"new_chat_id": -1001})
     assert [c.kwargs["chat_id"] for c in bot.send_message.await_args_list] == [-100, -1001, 102]
-    ack.assert_called_once_with("/bot/outbox/ack", {"delivered": [1, 2], "failed": {}})
+    ack.assert_called_with("/bot/outbox/ack", {"delivered": [1, 2], "failed": {}})
 
 
 @pytest.mark.unit

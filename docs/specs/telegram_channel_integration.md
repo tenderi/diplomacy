@@ -74,8 +74,11 @@ with a 422 naming the three):
 - `important`: only the turn-processed post, game endings (victory, draw, last power standing,
   nobody wins), eliminations, concessions, and posts a player sent to the group themselves
   (broadcasts). Joins, deadline-set and schedule-set notices, deadline reminders and
-  stuck-phase notices are skipped. (Quits, takeovers and deadline proposals never go to the
-  group at any level: the players get them by DM.)
+  stuck-phase notices and seat changes (a player leaving, a takeover of a vacant seat, a
+  power marked inactive by an admin, a power made a dummy or opened again) are skipped.
+  Seat-change posts name the power, with the player's nickname in a public game and the
+  power alone in an anonymous one. (Deadline proposals never go to the group at any level:
+  the players get them by DM.)
 - `none`: no automatic notification text and no turn maps; posts a player sent themselves (broadcast) still go,
   since the player asked for them.
 
@@ -118,3 +121,11 @@ turn post goes out, maps included.
 Discord bridging, spectator mode, tournament integration, AI-powered analysis, live
 streaming, and web/mobile/email digests of channel content. See
 [`fix_plan.md`](fix_plan.md).
+
+**A group upgraded to a supergroup** gets a new chat id. The bot learns of it from
+`ChatMigrated` on a send (the post is resent to the new id) or from the `migrate_to_chat_id` /
+`migrate_from_chat_id` service message, and tells the API with `POST /channels/{old_chat_id}/migrate`
+(`{"new_chat_id": ...}`, bot secret only): every game linked to the old id moves to the new one, the
+group's undelivered posts are re-addressed, and the response lists the moved `games` (empty when
+the old id had none, so a repeat is harmless; 409 when the new id already belongs to another
+game). The call is best effort: a failure is logged and never holds up the outbox.
