@@ -94,8 +94,14 @@ os.environ.setdefault("DIPLOMACY_BOT_SECRET", "test_bot_secret_for_tests")
 os.environ.setdefault("DIPLOMACY_API_URL", "http://127.0.0.1:9")
 # The bot's durable outbox (server/telegram_bot/outbox.py) opens a SQLite file
 # under DIPLOMACY_BOT_DATA_DIR on first use. Point it at a throwaway directory
-# so handler tests never write bot_data/ into the working tree.
-os.environ.setdefault("DIPLOMACY_BOT_DATA_DIR", tempfile.mkdtemp(prefix="diplomacy-bot-test-"))
+# so handler tests never write bot_data/ into the working tree. Set
+# unconditionally, never with setdefault: the xdist controller imports this file
+# first and its workers inherit the environment, so setdefault left every worker
+# sharing one SQLite file, and one worker's `current_game` writes and per-test
+# cleanup raced another's (a flaky "You're in 2 games" in test_telegram_hub).
+os.environ["DIPLOMACY_BOT_DATA_DIR"] = tempfile.mkdtemp(
+    prefix=f"diplomacy-bot-test-{os.environ.get('PYTEST_XDIST_WORKER', 'main')}-"
+)
 
 # bcrypt at its default cost (12) takes ~0.25 s per hash, and hundreds of tests
 # register users: that alone was minutes of the suite. Tests hash at the minimum
