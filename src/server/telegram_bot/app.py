@@ -48,7 +48,7 @@ from server.telegram_bot.ui import (
 )
 from server.telegram_bot.admin import start_demo_game, debug_command
 from server.telegram_bot.notifications import (
-    queue_status, start_background_loops, stop_background_loops,
+    queue_status, relink_migrated_chat, start_background_loops, stop_background_loops,
 )
 from server.telegram_bot.channel_commands import (
     newgame_callback,
@@ -241,10 +241,27 @@ async def shared_identity_guard(update: Update, context: ContextTypes.DEFAULT_TY
     raise ApplicationHandlerStop
 
 
+async def group_migrated(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """A group became a supergroup: Telegram posts a service message in the old chat
+    (``migrate_to_chat_id``) and one in the new (``migrate_from_chat_id``). Either
+    carries both ids; point the group's games at the new one. Never stops the update."""
+    message = update.effective_message
+    if message is None:
+        return
+    if message.migrate_to_chat_id:
+        old_id, new_id = message.chat_id, message.migrate_to_chat_id
+    elif message.migrate_from_chat_id:
+        old_id, new_id = message.migrate_from_chat_id, message.chat_id
+    else:
+        return
+    await asyncio.to_thread(relink_migrated_chat, int(old_id), int(new_id))
+
+
 def register_handlers(app: Application) -> None:
     """Wire every handler into ``app``. The group guard reads the registered
     ``CommandHandler``s back from ``app.handlers`` to tell this bot's commands
     from everyone else's."""
+    app.add_handler(MessageHandler(filters.StatusUpdate.MIGRATE, group_migrated), group=-1)
     app.add_handler(TypeHandler(Update, shared_identity_guard), group=-2)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("register", register))

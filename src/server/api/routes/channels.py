@@ -365,6 +365,26 @@ def get_channel_group(game_id: str) -> Dict[str, Any]:
     return {"linked": True, "channel_id": info.get("channel_id")}
 
 
+class MigrateChannelRequest(BaseModel):
+    """The id Telegram gave a group when it became a supergroup."""
+    new_chat_id: int
+
+
+@router.post("/channels/{old_chat_id}/migrate", dependencies=[Depends(require_bot_secret)])
+def migrate_channel(old_chat_id: int, req: MigrateChannelRequest) -> Dict[str, Any]:
+    """Bot only: the group ``old_chat_id`` was upgraded to a supergroup with id
+    ``new_chat_id``. Every game linked to the old id is linked to the new one, and
+    the group's undelivered posts are re-addressed. Idempotent: a second call finds
+    no game on the old id and answers an empty ``games`` list."""
+    try:
+        moved = db_service.migrate_channel(str(old_chat_id), str(req.new_chat_id))
+    except IntegrityError as e:
+        raise HTTPException(status_code=409, detail="The new chat id is already linked to another game.") from e
+    for game_id in moved:
+        invalidate_cache(f"games/{game_id}")
+    return {"status": "ok", "games": moved}
+
+
 @router.get("/channels/{channel_id}/game", dependencies=[Depends(require_bot_secret)])
 def get_channel_game(channel_id: str) -> Dict[str, Any]:
     """The game a Telegram group belongs to (at most one), for a command typed

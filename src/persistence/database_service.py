@@ -488,6 +488,34 @@ class DatabaseService:
                 "phase_code": str(game_model.phase_code),
             }
 
+    def migrate_channel(self, old_chat_id: str, new_chat_id: str) -> List[str]:
+        """Move every game linked to chat ``old_chat_id`` to ``new_chat_id`` (a group
+        Telegram upgraded to a supergroup), and re-address that chat's undelivered
+        group posts. Returns the moved games' ``game_id`` strings, empty when the
+        old chat had none. Raises ``IntegrityError`` when ``new_chat_id`` is already
+        linked to another game (``uq_games_channel_id``)."""
+        old_chat_id, new_chat_id = str(old_chat_id), str(new_chat_id)
+        with self.session_factory() as session:
+            games = (
+                session.query(GameModel)
+                .filter(GameModel.channel_id == old_chat_id)
+                .with_for_update()
+                .populate_existing()
+                .all()
+            )
+            for game_model in games:
+                game_model.channel_id = new_chat_id
+                game_model.updated_at = utcnow_naive()
+            moved = [str(g.game_id) for g in games]
+            if moved:
+                session.query(BotOutboxModel).filter(
+                    BotOutboxModel.telegram_id == old_chat_id,
+                    BotOutboxModel.delivered_at.is_(None),
+                    BotOutboxModel.kind.like("channel_%"),
+                ).update({BotOutboxModel.telegram_id: new_chat_id}, synchronize_session=False)
+            session.commit()
+            return moved
+
     def unlink_game_from_channel(self, game_id: str) -> None:
         """Unlink a Telegram channel from a game."""
         with self.session_factory() as session:

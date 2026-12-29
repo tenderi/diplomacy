@@ -589,12 +589,13 @@ def set_dummy_power(
         ending = game_service.ending(game_id)
         winners = ending["winners"] if ending is not None else []
         return {"status": "ok", "dummy_powers": dummies, "ended": changed["ended"], "winners": winners}
-    notify_players(
-        int(game_id),
+    seat_text = (
         f"{power} in game {game_id} is now played by civil disorder."
         if req.dummy
-        else f"{power} in game {game_id} is open again -- /join {game_id} to take it.",
+        else f"{power} in game {game_id} is open again -- /join {game_id} to take it."
     )
+    notify_players(int(game_id), seat_text)
+    post_to_game_group(game_id, seat_text, GroupPost.ROUTINE)
     if proposal == "withdrawn":
         _announce_proposal_released(game_id, power, f"{power} is now played by civil disorder")
     if req.dummy:
@@ -1359,6 +1360,7 @@ def quit_game(
                 "Until then its draw vote is still needed."
             )
         notify_players(game_id, text)
+        post_to_game_group(game_id, text, GroupPost.ROUTINE)
         if proposal == "withdrawn":
             _announce_proposal_released(game_id, label, "its player left the game")
     except Exception:  # noqa: BLE001 -- boundary: the write is committed; a notification is a side effect
@@ -1449,6 +1451,11 @@ def replace_player(
             f"{req.power.upper()} in game {game_id}.",
             exclude_telegram_id=telegram_id_val,
         )
+        post_to_game_group(
+            game_id,
+            f"{power_label(game_id, req.power, user)} has taken over a vacant seat in game {game_id}.",
+            GroupPost.ROUTINE,
+        )
     except Exception:  # noqa: BLE001 -- boundary: the write is committed; a notification is a side effect
         scheduler_logger.exception("Failed to notify replacement for game %s", game_id)
     return {"status": "ok", "message": "Player replaced successfully"}
@@ -1473,9 +1480,11 @@ def mark_player_inactive(
         invalidate_cache(f"users/{vacated_user.telegram_id}")  # the seat left their game list
     invalidate_cache(f"games/{game_id}")
     if game_service.is_eliminated(str(game_id), power):
-        notify_players(game_id, f"{power.upper()} (eliminated) has been marked inactive by admin.")
+        text = f"{power.upper()} (eliminated) has been marked inactive by admin."
     else:
-        notify_players(game_id, f"{power.upper()} has been marked inactive by admin and is eligible for replacement.")
+        text = f"{power.upper()} has been marked inactive by admin and is eligible for replacement."
+    notify_players(game_id, text)
+    post_to_game_group(game_id, text, GroupPost.ROUTINE)
     if proposal == "withdrawn":
         _announce_proposal_released(game_id, power.upper(), "its player was marked inactive")
     api_shared.maybe_auto_process(str(game_id))

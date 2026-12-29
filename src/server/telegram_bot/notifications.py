@@ -94,6 +94,16 @@ _TRANSIENT_TELEGRAM_ERRORS = (NetworkError, TimedOut, RetryAfter)
 _api_reachable: Optional[bool] = None
 
 
+def relink_migrated_chat(old_chat_id: int, new_chat_id: int) -> None:
+    """Tell the API a group's chat id changed, so its games post to the new one.
+    Best effort: a failure is logged and the caller carries on (the post is
+    resent to the new id regardless, and the next ``ChatMigrated`` tries again)."""
+    try:
+        api_post(f"/channels/{old_chat_id}/migrate", {"new_chat_id": new_chat_id})
+    except (ApiUnreachableError, requests.RequestException) as e:
+        logger.warning("Could not relink migrated chat %s -> %s: %s", old_chat_id, new_chat_id, e)
+
+
 def _note_reachability(reachable: bool) -> None:
     global _api_reachable
     if _api_reachable is reachable:
@@ -277,6 +287,7 @@ async def deliver_pending_notifications(bot: Any, limit: int = 50) -> tuple[int,
                 # Telegram names the new one. Resend there; a row that still fails is
                 # handled below like any other (it never blocks the queue by itself).
                 chat_id = int(migrated.new_chat_id)
+                await asyncio.to_thread(relink_migrated_chat, int(item["telegram_id"]), chat_id)
                 logger.warning("Chat %s migrated to %s; resending #%s", item["telegram_id"], chat_id, item["id"])
                 await _send_outbox_item(bot, chat_id, item)
         except _PERMANENT_TELEGRAM_ERRORS as e:
