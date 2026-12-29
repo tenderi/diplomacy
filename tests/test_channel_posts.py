@@ -131,6 +131,24 @@ class TestDashboardByOrderStatus:
                            "❌ *No Orders:*", "🇮🇹 ITALY - No orders", ""]
 
 
+class TestEndedDashboard:
+    def test_the_header_says_the_game_ended_and_in_which_phase(self) -> None:
+        state = {"game_id": "7", "current_year": 1903, "current_season": "Winter", "current_phase": "Adjustment",
+                 "ended_phase": "Fall 1903 movement",
+                 "powers": {"FRANCE": {"order_status": "nothing_to_do"}, "ITALY": {"order_status": "eliminated"}}}
+        assert _lines(format_player_dashboard(state)) == [
+            "👥 *PLAYER STATUS DASHBOARD - GAME 7*",
+            "🏁 Game ended in Fall 1903 movement",
+            "",
+            "💤 *Nothing To Order:*",
+            "🇫🇷 FRANCE - Nothing to order",
+            "",
+            "🏳️ *Out Of The Game:*",
+            "🇮🇹 ITALY - Eliminated",
+            "",
+        ]
+
+
 class TestHistoricalTimeline:
     @staticmethod
     def _power(centers: int, eliminated: bool = False) -> dict:
@@ -151,7 +169,26 @@ class TestHistoricalTimeline:
             "• 🇫🇷 FRANCE: 4 centers",
             "• 🇦🇹 AUSTRIA: 3 centers",
             "• 🇩🇪 GERMANY: 2 centers",
+            "• 🇹🇷 TURKEY: 1 center",
         ]
+
+    def test_every_surviving_power_is_listed_and_one_centre_is_singular(self) -> None:
+        names = ["AUSTRIA", "ENGLAND", "FRANCE", "GERMANY", "ITALY", "RUSSIA", "TURKEY"]
+        powers = {n: self._power(7 - i) for i, n in enumerate(names)}
+        powers["TURKEY"] = self._power(1)
+        lines = _lines(format_historical_timeline({"game_id": "7", "powers": powers}))
+        assert lines[-7:] == [
+            "• 🇦🇹 AUSTRIA: 7 centers", "• 🇬🇧 ENGLAND: 6 centers", "• 🇫🇷 FRANCE: 5 centers",
+            "• 🇩🇪 GERMANY: 4 centers", "• 🇮🇹 ITALY: 3 centers", "• 🇷🇺 RUSSIA: 2 centers",
+            "• 🇹🇷 TURKEY: 1 center",
+        ]
+
+    def test_a_retreat_board_has_its_own_heading(self) -> None:
+        history = [self._board("F1902M", {"AUSTRIA": 3, "FRANCE": 3}), self._board("F1902R", {"AUSTRIA": 5, "FRANCE": 1}),
+                   self._board("W1902A", {"AUSTRIA": 6, "FRANCE": 0}, {"AUSTRIA": 6})]
+        text = format_historical_timeline({"game_id": "7", "powers": {}}, history)
+        assert "*Fall 1902:*\n• 🇦🇹 AUSTRIA gains 2 supply centers\n• 🇫🇷 FRANCE loses 2 supply centers\n\n" in text
+        assert "*Fall 1902 retreats:*\n• 🇫🇷 FRANCE eliminated\n\n" in text
 
     @staticmethod
     def _board(phase: str, centers: dict, units: dict | None = None) -> dict:
@@ -254,6 +291,27 @@ class TestRoutesQueueForTheGroup:
         assert state["powers"]["FRANCE"]["order_status"] == "eliminated"
         text = format_player_dashboard(state)
         assert "🇫🇷 FRANCE - Eliminated" in text and "FRANCE - No orders" not in text
+
+    def test_an_ended_game_marks_its_conquered_power_out_and_names_the_ending_phase(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from server.api.routes.channels import _legacy_state_dict
+        from server.api.routes import channels as routes
+
+        game_id, _ = self._linked_game(client)
+        monkeypatch.setattr(routes.game_service, "ending", lambda g: {"winners": ["RUSSIA"], "how": "solo"})
+        monkeypatch.setattr(routes.game_service, "out_powers", lambda g: frozenset({"ITALY"}))
+        monkeypatch.setattr(routes.game_service, "resolution_history",
+                            lambda g: {"3": {"phase": "S1901M"}, "6": {"phase": "F1901M"}, "10": {"phase": "F1903M"}})
+        state = _legacy_state_dict(game_id)
+        assert state is not None
+        assert state["ended_phase"] == "Fall 1903 movement"
+        assert state["powers"]["ITALY"]["order_status"] == "eliminated"
+        text = format_player_dashboard(state)
+        assert "🏁 Game ended in Fall 1903 movement" in text and "🇮🇹 ITALY - Eliminated" in text
+        assert "ITALY - Nothing to order" not in text
+        row = self._post(client, f"/games/{game_id}/channel/map")
+        assert row["message"] == f"🗺️ Game {game_id} · ended in Fall 1903 movement: the final board"
 
     def test_the_dashboard_header_reads_from_the_real_state_dict(self, client: TestClient) -> None:
         from server.api.routes.channels import _legacy_state_dict

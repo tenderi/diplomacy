@@ -32,6 +32,23 @@ def _board_history(game_id: str) -> list[Dict[str, Any]]:
     return db_service.get_game_board_trail(int(row.id)) if row is not None else []
 
 
+def ended_phase_label(game_id: str) -> Optional[str]:
+    """``"Fall 1903 movement"`` for a finished game, ``None`` while it is played.
+
+    A draw or a last-standing end keeps the phase the game was in. A solo victory comes
+    out of a processed turn, after which the board has already moved on (to the Winter
+    adjustment), so the phase the game ended in is the last one adjudicated."""
+    ending = game_service.ending(game_id)
+    if ending is None:
+        return None
+    code = str(game_service.view(game_id)["phase"])
+    if ending["how"] == "solo":
+        history = game_service.resolution_history(game_id)
+        if history:
+            code = str(history[max(history, key=int)].get("phase") or code)
+    return phase_label(code)
+
+
 def _legacy_state_dict(game_id: str) -> Optional[Dict[str, Any]]:
     """Build the channel-posting game_state dict from the new engine's view.
 
@@ -43,7 +60,7 @@ def _legacy_state_dict(game_id: str) -> Optional[Dict[str, Any]]:
     status = game_service.orders_status(game_id)
     if v is None or pending is None or status is None:
         return None
-    out = game_service.eliminated_powers(game_id)
+    out = game_service.out_powers(game_id)  # also once the game has ended
     sc_by_power: Dict[str, list] = {p: [] for p in _ALL_POWERS}
     for prov, owner in v["ownership"].items():
         sc_by_power.setdefault(owner, []).append(prov)
@@ -65,6 +82,7 @@ def _legacy_state_dict(game_id: str) -> Optional[Dict[str, Any]]:
 
     return {
         "game_id": game_id,
+        "ended_phase": ended_phase_label(game_id),
         "current_year": v["year"],
         "current_season": str(v["season"]).capitalize(),
         "current_phase": str(v["phase_type"]).capitalize(),
@@ -439,9 +457,12 @@ def post_map_to_channel(game_id: str) -> Dict[str, Any]:
     if not channel_info:
         raise HTTPException(status_code=404, detail=f"Game {game_id} is not linked to a channel")
     channel_id = channel_info.get("channel_id")
+    ended = ended_phase_label(game_id)
+    caption = (f"ended in {ended}: the final board" if ended
+               else f"{phase_label(view['phase'])}: the board now")
     outbox_id = db_service.enqueue_bot_notification(
         channel_id,
-        f"🗺️ Game {game_id} · {phase_label(view['phase'])}: the board now",
+        f"🗺️ Game {game_id} · {caption}",
         kind="channel_map",
         payload={"game_id": game_id, "path": f"/games/{game_id}/map"},
     )

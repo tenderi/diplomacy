@@ -19,10 +19,13 @@ _TIMELINE_LIMIT = 3900  # Telegram caps a message at 4096 characters
 
 
 def _phase_heading(phase_code: str) -> str:
-    """``"F1902M"`` -> ``"Fall 1902"``; anything else is returned as is."""
+    """``"F1902M"`` -> ``"Fall 1902"``, ``"F1902R"`` -> ``"Fall 1902 retreats"`` (so the
+    two boards of one season do not share a heading); anything else is returned as is."""
     season = _SEASONS.get(phase_code[:1])
     year = phase_code[1:5]
-    return f"{season} {year}" if season and year.isdigit() else phase_code
+    if not (season and year.isdigit()):
+        return phase_code
+    return f"{season} {year} retreats" if phase_code[5:] == "R" else f"{season} {year}"
 
 
 def _timeline_sections(board_history: List[Dict[str, Any]], power_emoji: Dict[str, str]) -> List[str]:
@@ -118,8 +121,8 @@ def format_historical_timeline(
     # Sort by centers
     power_rankings.sort(key=lambda x: x[1], reverse=True)
     
-    for power, centers, emoji in power_rankings[:5]:  # Top 5
-        timeline_text += f"• {emoji} {power}: {centers} centers\n"
+    for power, centers, emoji in power_rankings:
+        timeline_text += f"• {emoji} {power}: {centers} center{'' if centers == 1 else 's'}\n"
     
     return timeline_text
     
@@ -143,7 +146,11 @@ def format_player_dashboard(game_state: Dict[str, Any], players_data: Optional[L
     phase = game_state.get("current_phase", game_state.get("currentPhase", "Movement"))
     
     header = f"👥 *PLAYER STATUS DASHBOARD - GAME {game_id}*\n"
-    header += f"📅 {season} {year} - {phase} Phase\n\n"
+    ended_phase = game_state.get("ended_phase")
+    if ended_phase:
+        header += f"🏁 Game ended in {ended_phase}\n\n"
+    else:
+        header += f"📅 {season} {year} - {phase} Phase\n\n"
     
     # Power emoji mapping
     power_emoji = {
