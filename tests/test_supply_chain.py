@@ -122,7 +122,13 @@ def test_renovate_keeps_the_supply_chain_rules() -> None:
 
     config = json.loads((ROOT / "renovate.json").read_text())
     assert not (ROOT / ".github" / "dependabot.yml").exists(), "one updater, not two"
+    # GitHub counts this repository as a fork of diplomacy/diplomacy, and the
+    # Renovate app silently skips forks: without this it never ran here (#526).
+    assert config["forkProcessing"] == "enabled"
     assert config["minimumReleaseAge"] == "7 days"
+    # The Test Suite never builds the images, so a new Python would ship untested.
+    assert [r["enabled"] for r in config["packageRules"]
+            if r.get("matchDepNames") == ["python"] and set(r["matchUpdateTypes"]) == {"major", "minor"}] == [False]
     # A fix for a known advisory doesn't wait out the week.
     assert config["vulnerabilityAlerts"]["minimumReleaseAge"] is None
     # docker-compose.yml is a host change (deploy_hook.sh): never auto-proposed.
