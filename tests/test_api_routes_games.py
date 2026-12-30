@@ -6,12 +6,14 @@ player management, deadlines, and snapshots.
 """
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from tests.bot_client import BotTestClient
 from unittest.mock import Mock, patch, MagicMock
 from datetime import datetime, timezone, timedelta
 
 from server._api_module import app
+from persistence.database import MapSnapshotModel
 from server.api.shared import ADMIN_TOKEN
 from server.api.shared import db_service, game_service, server
 from tests.conftest import _get_db_url
@@ -551,6 +553,33 @@ class TestGameSnapshots:
         listed = client.get(f"/games/{game_id}/snapshots").json()["snapshots"]
         assert [(s["turn"], s["phase_code"]) for s in listed] == [(0, "S1901M")]
         assert client.get("/games/nonexistent/snapshots").status_code == 404
+
+    @pytest.mark.skipif(not _get_db_url(), reason="Database URL not configured")
+    def test_snapshots_and_the_export_list_turns_in_order(self, client, monkeypatch):
+        """Postgres returns rows in whatever order its plan finds them unless asked.
+        The index on (game, turn) would hide that here, so this reads the table itself."""
+        game_id = client.post("/games/create", json={"map_name": "standard"}).json()["game_id"]
+        numeric = int(db_service.get_game_by_game_id(game_id).id)
+        with db_service.session_factory() as session:
+            for turn, phase in ((3, "F1902M"), (1, "F1901M"), (2, "S1902M")):
+                session.add(
+                    MapSnapshotModel(game_id=numeric, turn_number=turn, phase_code=phase, units={}, supply_centers={})
+                )
+                session.flush()
+            session.commit()
+        open_session = db_service.session_factory
+
+        def without_the_index():
+            session = open_session()
+            session.execute(text("SET LOCAL enable_indexscan = off"))
+            return session
+
+        monkeypatch.setattr(db_service, "session_factory", without_the_index)
+        in_order = [(0, "S1901M"), (1, "F1901M"), (2, "S1902M"), (3, "F1902M")]
+        listed = client.get(f"/games/{game_id}/snapshots").json()["snapshots"]
+        assert [(s["turn"], s["phase_code"]) for s in listed] == in_order
+        exported = client.get(f"/games/{game_id}/export", headers={"X-Admin-Token": ADMIN_TOKEN}).json()
+        assert [(s["turn"], s["phase_code"]) for s in exported["snapshots"]] == in_order
 
 
 @pytest.mark.unit

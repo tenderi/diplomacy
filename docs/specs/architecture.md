@@ -186,7 +186,8 @@ shapes of route use it:
   invalidation per game, `GET /admin/feedback`), `POST /games/add_player`,
   `POST /games/{id}/restore/{snapshot_id}`, `POST /games/{id}/players/{power}/mark_inactive`,
   `GET /games/{id}/export` and `POST /games/import`. A missing header answers **401**, a
-  wrong token **403** (the bot secret does not stand in for it). nginx refuses all of these
+  wrong token **403** (the bot secret does not stand in for it); `restore` and
+  `mark_inactive` check the token in the handler instead and answer **403** for both. nginx refuses all of these
   on the public site with a **404** before they reach the API
   (`docker/web-nginx.conf.template`), so they answer only on the host's loopback port
   (`docs/DEPLOYMENT.md` §Admin operations). A new admin-only route must be added to that
