@@ -140,6 +140,7 @@ def test_a_support_against_ones_own_moving_unit_still_defends_head_to_head(rever
     then attacks a French unit that stays, the French support does not count against it,
     and 1 vs 1 bounces too. Nobody is dislodged. The engine used to call the French
     support void whenever SYR stayed -- and whether SYR stays hinges on that support.
+    For strength it is now always given; the VOID code is reporting only.
     """
     h = Harness()
     h.units("FRANCE", "A SYR", "A SMY")
@@ -154,7 +155,9 @@ def test_a_support_against_ones_own_moving_unit_still_defends_head_to_head(rever
     h.assert_bounce("A ARM")
     h.assert_not_dislodged("A SYR")
     h.assert_not_dislodged("A ARM")
-    h.assert_result("A SMY", ResultCode.VOID)  # reported: it would help dislodge its own unit
+    # Reported OK, not VOID: without it SYR -> ARM (2) beats ARM's defend strength (1),
+    # so it served other means than dislodging its own unit (FA1).
+    h.assert_result("A SMY", ResultCode.OK)
 
 
 def test_a_support_against_ones_own_unit_that_stops_no_one_is_void():
@@ -305,3 +308,87 @@ def test_adjacent_move_with_a_partial_own_convoy_chain_fails_no_convoy():
     h.assert_result("F ION", ResultCode.NO_CONVOY)
     assert h.unit_powers_at("NAP") == "FRANCE"
     assert h.unit_powers_at("ROM") is None
+
+
+def _h2h_own_unit_board(*french_extra: str) -> Harness:
+    """Germany's A BEL - RUH meets France's A RUH - BEL head-to-head; France supports
+    the German move into its own A RUH with whichever orders ``french_extra`` adds."""
+    h = Harness()
+    h.units("GERMANY", "A BEL")
+    h.units("FRANCE", "A RUH", "F PIC", "A BUR", "A KIE")
+    h.orders("GERMANY", "A BEL - RUH")
+    h.orders("FRANCE", "A RUH - BEL", *french_extra)
+    return h
+
+
+def test_supports_against_own_unit_that_decide_a_head_to_head_are_not_void():
+    """FA1: without A BUR's and A KIE's supports, Germany's defend strength drops from 3
+    to 1 and France's strength-2 A RUH - BEL takes Belgium. The supports served other
+    means (stopping France's own move), so they read OK, as Serbia's does in 6.E.12."""
+    h = _h2h_own_unit_board("F PIC S A RUH - BEL", "A BUR S A BEL - RUH", "A KIE S A BEL - RUH")
+    h.adjudicate()
+    h.assert_bounce("A BEL")
+    h.assert_bounce("A RUH")
+    h.assert_result("A BUR", ResultCode.OK)
+    h.assert_result("A KIE", ResultCode.OK)
+    h.assert_success("F PIC")
+
+
+def test_single_support_against_own_unit_that_decides_a_head_to_head_is_not_void():
+    """FA1 with one support: defend 2 against attack 2, and 1 without A BUR."""
+    h = _h2h_own_unit_board("F PIC S A RUH - BEL", "A BUR S A BEL - RUH", "A KIE H")
+    h.adjudicate()
+    h.assert_bounce("A BEL")
+    h.assert_bounce("A RUH")
+    h.assert_result("A BUR", ResultCode.OK)
+
+
+def test_supports_against_own_unit_in_a_head_to_head_that_bounces_anyway_are_void():
+    """FA1 without F PIC's support: France attacks Belgium with strength 1, which never
+    beats Germany's defend strength of 1 even without A BUR and A KIE. Their supports
+    stopped nothing and only aimed at France's own A RUH: VOID (as in 6.E.8/6.E.10)."""
+    h = _h2h_own_unit_board("F PIC H", "A BUR S A BEL - RUH", "A KIE S A BEL - RUH")
+    h.adjudicate()
+    h.assert_bounce("A BEL")
+    h.assert_bounce("A RUH")
+    h.assert_result("A BUR", ResultCode.VOID)
+    h.assert_result("A KIE", ResultCode.VOID)
+
+
+def test_support_against_own_unit_in_a_head_to_head_another_attacker_blocks_is_void():
+    """FA1: England's supported A HOL - BEL has prevent strength 2, which bounces France's
+    strength-2 A RUH - BEL with or without A BUR's support, so it decided nothing: VOID."""
+    h = _h2h_own_unit_board("F PIC S A RUH - BEL", "A BUR S A BEL - RUH", "A KIE H")
+    h.units("ENGLAND", "A HOL", "F NTH")
+    h.orders("ENGLAND", "A HOL - BEL", "F NTH S A HOL - BEL")
+    h.adjudicate()
+    h.assert_bounce("A BEL")
+    h.assert_bounce("A RUH")
+    h.assert_bounce("A HOL")
+    h.assert_result("A BUR", ResultCode.VOID)
+
+
+def test_support_against_own_unit_whose_attacker_a_third_move_bounces_is_void():
+    """6.E.12's prevent-strength case with a third attacker: Italy's supported A MAR - BUR,
+    Germany's supported A MUN - BUR and England's supported A PIC - BUR all bounce. Without
+    France's A GAS support for Italy, Germany and England (2 vs 2) still bounce each other,
+    so GAS stopped no one and, aimed at France's own A BUR, is reported VOID."""
+    h = Harness()
+    h.units("FRANCE", "A BUR", "A GAS")
+    h.units("GERMANY", "A MUN", "A RUH", "A BEL")
+    h.units("ITALY", "A MAR")
+    h.units("ENGLAND", "A PIC", "A PAR")
+    h.orders("FRANCE", "A BUR - BEL", "A GAS S A MAR - BUR")
+    h.orders("GERMANY", "A MUN - BUR", "A RUH S A MUN - BUR", "A BEL H")
+    h.orders("ITALY", "A MAR - BUR")
+    h.orders("ENGLAND", "A PIC - BUR", "A PAR S A PIC - BUR")
+    h.adjudicate()
+    h.assert_bounce("A BUR")
+    h.assert_bounce("A MAR")
+    h.assert_bounce("A MUN")
+    h.assert_bounce("A PIC")
+    h.assert_result("A GAS", ResultCode.VOID)
+    h.assert_result("A RUH", ResultCode.OK)
+    h.assert_result("A PAR", ResultCode.OK)
+    h.assert_result("A BEL", ResultCode.OK)
+    h.assert_not_dislodged("A BUR")

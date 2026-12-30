@@ -150,10 +150,17 @@ geometrically, before the cut question is even asked — when (`_support_is_void
 - (`SupportMove`, **reported only**) it would help dislodge a **holding unit of the
   supporter's own power** at the destination — *unless* that unit is itself ordered to
   move away and the support was decisive elsewhere (`_support_decisive_elsewhere`): it
-  was given, and the supported move's prevent strength equals the attack strength of
-  another move into the same destination, so without it that move would have won (DATC
-  6.E.12: the support "serves other means" rather than self-dislodgement). Another
-  attacker that bounces with or without the support does not count (6.E.8, 6.E.10), and
+  was given, and without the given supports of its power for that move (counted as a
+  group) some move would have won that they stopped (DATC 6.E.12: the support "serves
+  other means" rather than self-dislodgement). Two ways count: another move into the
+  same destination whose attack strength the supported move's prevent strength bounces,
+  but would beat it without them (6.E.12); or, in a head-to-head, the own unit's move
+  back into the supported unit's province, whose attack strength the supported move's
+  defend strength bounces, but would beat it without them (France's A BUR and A KIE
+  supporting Germany's A BEL - RUH against France's own A RUH - BEL, which F PIC
+  supports, both read `OK`). In both, the stopped move must also beat the prevent
+  strength of every third move into that province: a move that bounces with or without
+  the supports does not count (6.E.8, 6.E.10, or a third attacker as strong), and
   a unit that vacates via circular movement (6.C.2) was never being dislodged at all.
   The test reads resolved results, which is one more reason it can only be a reporting
   rule. This rule decides the

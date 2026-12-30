@@ -536,32 +536,70 @@ class _Resolver:
         return False
 
     def _support_decisive_elsewhere(self, s: SupportMove) -> bool:
-        """True if ``s`` was given and, without it, another move into its
-        destination would have beaten the supported move's prevent strength.
+        """True if ``s`` was given and the supports of its power for the supported
+        move, the ones aimed at that power's own unit, stopped another move:
 
-        Reporting only (it reads resolved results): the supported move's prevent
-        strength equals another attacker's attack strength, so one support less
-        and that attacker would no longer be bounced by it (6.E.12).
+        - prevent strength (6.E.12): another move into the destination has an attack
+          strength that the supported move's prevent strength bounces, but would beat
+          it without those supports;
+        - defend strength (a head-to-head): the own unit's move back into the
+          supported unit's province bounces only because those supports raise the
+          supported move's defend strength.
+
+        In both, no third move into that province may bounce the stopped move anyway.
+
+        The supports count as a group: two of them that only together stop the move
+        both served other means. A move that bounces with or without them does not
+        count (6.E.8, 6.E.10). Reporting only (it reads resolved results).
         """
-        supp_item = self.items.get(s.unit.province)
-        if supp_item is None or not self._resolve(s.unit.province):
+        if not self._resolve(s.unit.province):
             return False
         supported = self.items.get(s.origin.province)
         if supported is None or not isinstance(supported.order, Move):
             return False
-        prevent = self._prevent_strength(supported.order)
-        if prevent == 0:  # a failed convoy prevents nothing, so the support stops no one
+        m = supported.order
+        # Strength the supports of the own unit's power add to ``m``.
+        own = sum(
+            1
+            for sp in self._supports_for_move(m)
+            if sp.power == s.power and self._resolve(sp.unit.province)
+        )
+        prevent = self._prevent_strength(m)
+        if prevent > 0:  # a failed convoy prevents nothing, so the support stops no one
+            for prov, item in self.items.items():
+                o = item.order
+                if not (
+                    isinstance(o, Move)
+                    and o.dest.province == s.dest.province
+                    and prov != s.origin.province
+                ):
+                    continue
+                attack = self._attack_strength(o)
+                if prevent - own < attack <= prevent and self._beats_other_moves(
+                    o, attack, s.origin.province
+                ):
+                    return True
+        hh = self._head_to_head_opponent(m)
+        if hh is None:
             return False
-        for prov, item in self.items.items():
-            o = item.order
-            if (
-                isinstance(o, Move)
-                and o.dest.province == s.dest.province
-                and prov != s.origin.province
-                and self._attack_strength(o) == prevent
-            ):
-                return True
-        return False
+        attack = self._attack_strength(hh)
+        defend = self._defend_strength(m)
+        return defend - own < attack <= defend and self._beats_other_moves(
+            hh, attack, m.unit.province
+        )
+
+    def _beats_other_moves(self, o: Move, attack: int, besides: str) -> bool:
+        """True if ``attack`` beats the prevent strength of every move into ``o``'s
+        destination other than ``o`` and the move from ``besides``. Without the
+        supports that stopped it, ``o`` must still win that standoff, or it bounces
+        either way (``_support_decisive_elsewhere``)."""
+        return all(
+            self._prevent_strength(item.order) < attack
+            for prov, item in self.items.items()
+            if isinstance(item.order, Move)
+            and item.order.dest.province == o.dest.province
+            and prov not in (besides, o.unit.province)
+        )
 
     def _support_given(self, s: Order) -> bool:
         assert isinstance(s, (SupportHold, SupportMove))
