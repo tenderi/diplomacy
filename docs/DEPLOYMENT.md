@@ -264,7 +264,8 @@ What protects the host and the site, and where it lives:
   Content-Security-Policy (scripts from the site only), `nosniff`,
   `X-Frame-Options: DENY`, no server versions. The API's Swagger/ReDoc/OpenAPI
   pages are off in production (`DIPLOMACY_API_DOCS=0`; on by default for local
-  development). Admin routes need `X-Admin-Token`; every token and bot-secret
+  development). Admin routes need `X-Admin-Token` and are not served publicly at
+  all: nginx answers 404 (*Admin operations* below). Every token and bot-secret
   check is a constant-time comparison (`api.shared.is_admin_token`/`is_bot_secret`).
 - **Secrets** are generated on the host by `ensure_env.sh` and never leave it,
   except the Telegram token, which GitHub holds (see *Deploy-on-merge*).
@@ -433,7 +434,11 @@ the deployed images instead of building new ones.
 ## Admin operations
 
 Admin routes take the `X-Admin-Token` header (`DIPLOMACY_ADMIN_TOKEN` in `.env`). They are
-not exposed through the bot, which holds no admin token by design. On the VPS:
+not exposed through the bot, which holds no admin token by design, nor through the public
+site: nginx (`docker/web-nginx.conf.template`) answers **404** for every route that only the
+admin token opens (`/api/admin/*`, `/api/games/import`, `/api/games/add_player`, and a game's
+`export`, `restore/*` and `players/*/mark_inactive`), even with the right token. They answer
+only on the API's own loopback port, `127.0.0.1:8000`. On the VPS:
 
 ```bash
 cd ~/diplomacy

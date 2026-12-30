@@ -49,6 +49,22 @@ server {
         return 200 "ok\n";
     }
 
+    # Routes only the admin token opens (deleting every game, a rollback, an
+    # export with every private message) are not served to the public: the
+    # maintainer calls them on the host, at the API's own loopback port
+    # (docs/DEPLOYMENT.md, "Admin operations"). No exception for loopback here:
+    # nginx sees Caddy's container as the peer, whoever the client is.
+    # nginx picks a location by the decoded, normalised URI, the same one the
+    # rewrite below sends on. This is a regex, not `=` and prefix locations,
+    # because `$` ignores one trailing newline here (/api/games/import%0a) just
+    # as the rewrite does. The answer is the API's own for an unknown path.
+    # tests/test_deployment_infrastructure.py fails if an admin route of the API
+    # is missing here.
+    location ~ ^/api/(?:admin|games/(?:import|add_player|[^/]+/(?:export|restore|players/[^/]+/mark_inactive)))(?:/|$) {
+        default_type application/json;
+        return 404 '{"detail":"Not Found"}';
+    }
+
     # Same-origin API: /api/<path> -> <upstream>/<path>. The SPA is built with
     # VITE_API_URL=/api. When the API is down this returns 502 and the client
     # shows its error state; nothing to queue on a read path. With a variable
