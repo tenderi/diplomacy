@@ -113,7 +113,8 @@ key, marked `Idempotent-Replayed: true`. This is how the bot's retry queue is sa
 
 `/admin/*` (delete a game or all games, cache and connection-pool management, counts) and
 `GET /games/{id}/export` / `POST /games/import` (saved games; they contain private messages)
-require `X-Admin-Token`. There is no admin web page: the host is administered over SSH
+require `X-Admin-Token`. In production nginx answers 404 for every admin-only route, so they
+work only on the host's loopback port. There is no admin web page: the host is administered over SSH
 ([`docs/DEPLOYMENT.md`](../../docs/DEPLOYMENT.md)). `GET /health` and `GET /healthz` (both
 check the database) and `GET /version` are open.
 

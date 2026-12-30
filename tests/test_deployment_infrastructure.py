@@ -6,6 +6,7 @@ deploy workflow's remote step against a fake ssh. They do not replace running
 the stack (F3 in ``fix_plan.md``), but they catch the regressions that matter:
 
 - the API or Postgres being published on a public interface -- only nginx is;
+- nginx serving a route that only the admin token opens to the public;
 - the bot or nginx being pointed anywhere but the API container (a leftover
   ``.env`` value from the old two-host layout must not win);
 - the bot image growing dependencies beyond ``requirements-bot.txt``;
@@ -23,8 +24,12 @@ import shutil
 import stat
 import subprocess
 from pathlib import Path
+from typing import Iterator
 
 import pytest
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import iter_route_contexts
+from fastapi.security.base import SecurityBase
 
 PROJECT_ROOT = Path(__file__).parent.parent
 REPO_ROOT = PROJECT_ROOT
@@ -58,6 +63,95 @@ class TestEnvTemplate:
         for key in ("DIPLOMACY_API_URL", "DIPLOMACY_API_UPSTREAM", "WG_IP"):
             assert key not in env, key
         assert not (PROJECT_ROOT / ".env.control.example").exists()
+
+
+# ---------------------------------------------------------------------------
+# nginx keeps the admin API off the public site
+# ---------------------------------------------------------------------------
+
+
+def _nginx_location(uri: str) -> str:
+    """The body of the ``location`` nginx picks for ``uri`` (already decoded and
+    normalised, as nginx matches it): an exact one; else the longest prefix if
+    it is ``^~``; else the first regex that matches; else the longest prefix.
+    ``$`` allows one trailing newline in PCRE as in ``re``."""
+    conf = re.sub(r"^\s*#.*$", "", _read(PROJECT_ROOT / "docker" / "web-nginx.conf.template"), flags=re.M)
+    locations = re.findall(r"^    location\s+(?:(=|\^~|~\*?)\s+)?(\S+) \{\n(.*?)^    \}$", conf, re.M | re.S)
+    assert len(locations) == conf.count("location "), "a location block this parser does not understand"
+    for modifier, pattern, body in locations:
+        if modifier == "=" and uri == pattern:
+            return body
+    prefixes = [loc for loc in locations if loc[0] in ("", "^~") and uri.startswith(loc[1])]
+    modifier, _, prefix_body = max(prefixes, key=lambda loc: len(loc[1]))
+    if modifier != "^~":
+        for modifier, pattern, body in locations:
+            if modifier.startswith("~") and re.search(pattern, uri, re.I if modifier == "~*" else 0):
+                return body
+    return prefix_body
+
+
+def _dependants(dependant: Dependant) -> Iterator[Dependant]:
+    yield dependant
+    for sub in dependant.dependencies:
+        yield from _dependants(sub)
+
+
+def _api_routes() -> dict[tuple[str, str], bool]:
+    """Every (method, path) of the API, and whether only the admin token opens it:
+    it depends on ``require_admin``, or it takes ``X-Admin-Token`` and no other
+    credential (neither ``X-Bot-Secret`` nor a login)."""
+    from server._api_module import app
+    from server.api.routes.admin import require_admin
+
+    routes: dict[tuple[str, str], bool] = {}
+    for route in iter_route_contexts(app.routes):
+        dependant = getattr(route.original_route, "dependant", None)
+        if dependant is None:
+            continue  # Swagger and ReDoc: off in production
+        parts = list(_dependants(dependant))
+        headers = {param.alias for part in parts for param in part.header_params}
+        other_credential = "x-bot-secret" in headers or any(isinstance(part.call, SecurityBase) for part in parts)
+        admin_only = any(part.call is require_admin for part in parts) or (
+            "x-admin-token" in headers and not other_credential
+        )
+        assert route.path is not None
+        for method in route.methods or ():
+            routes[method, route.path] = admin_only
+    return routes
+
+
+def _public_uri(path: str) -> str:
+    return "/api" + re.sub(r"\{(\w+)\}", lambda m: "ENGLAND" if m[1] == "power" else "42", path)
+
+
+class TestNginxKeepsTheAdminApiPrivate:
+    def test_every_admin_only_route_is_refused(self) -> None:
+        admin_only = {path for (_, path), admin in _api_routes().items() if admin}
+        # What the derivation must find, whichever way the route checks the token.
+        assert {
+            "/admin/delete_all_games", "/admin/feedback", "/games/import", "/games/add_player", "/games/{game_id}/export",
+            "/games/{game_id}/restore/{snapshot_id}", "/games/{game_id}/players/{power}/mark_inactive",
+        } <= admin_only
+        for path in sorted(admin_only):
+            # The rewrite to the API drops one trailing newline (%0a), and the API
+            # redirects a trailing slash: neither may get past the rule.
+            for uri in (_public_uri(path), _public_uri(path) + "/", _public_uri(path) + "\n"):
+                body = _nginx_location(uri)
+                assert "return 404 " in body and "proxy_pass" not in body, f"nginx serves {uri!r} to the public"
+
+    def test_every_other_route_still_reaches_the_api(self) -> None:
+        open_routes = {route for route, admin in _api_routes().items() if not admin}
+        assert {
+            ("POST", "/games/{game_id}/join"), ("POST", "/games/set_orders"), ("GET", "/games/{game_id}/state"),
+            ("POST", "/games/{game_id}/message"), ("GET", "/games/{game_id}/messages"), ("POST", "/auth/login"),
+            ("POST", "/auth/register"), ("GET", "/users/me/games"), ("GET", "/healthz"),
+            # The admin token is only one of the credentials these take.
+            ("POST", "/games/{game_id}/process_turn"), ("POST", "/games/{game_id}/dummies"),
+            ("GET", "/games/{game_id}/channel"),
+        } <= open_routes
+        for _, path in sorted(open_routes):
+            body = _nginx_location(_public_uri(path))
+            assert "proxy_pass http://$diplomacy_api;" in body, f"nginx refuses {_public_uri(path)!r}"
 
 
 # ---------------------------------------------------------------------------

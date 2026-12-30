@@ -185,11 +185,16 @@ shapes of route use it:
   invalidation per game, `GET /admin/feedback`), `POST /games/add_player`,
   `POST /games/{id}/restore/{snapshot_id}`, `POST /games/{id}/players/{power}/mark_inactive`,
   `GET /games/{id}/export` and `POST /games/import`. A missing header answers **401**, a
-  wrong token **403** (the bot secret does not stand in for it).
+  wrong token **403** (the bot secret does not stand in for it). nginx refuses all of these
+  on the public site with a **404** before they reach the API
+  (`docker/web-nginx.conf.template`), so they answer only on the host's loopback port
+  (`docs/DEPLOYMENT.md` §Admin operations). A new admin-only route must be added to that
+  rule: `tests/test_deployment_infrastructure.py` derives the routes from the app and fails
+  until it is.
 - **An alternate credential**: `process_turn`, `dummies`, `auto_process`, `join_password`
   and the `channel/*` routes (`telegram_channel_integration.md`) admit the admin token in
   place of the creator, a seated player or the bot; each handler's own checks apply
-  otherwise.
+  otherwise. Players use these, so nginx serves them.
 
 Routes not covered above, with their callers:
 
