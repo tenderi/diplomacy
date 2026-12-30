@@ -610,6 +610,14 @@ class _Context:
             return None
         return self.show(support)
 
+    def _can_ever_reach(self, mover: Unit, dest: str) -> bool:
+        """Whether ``mover`` could ever move to ``dest``: adjacent, or (an army) convoyed."""
+        if _can_reach(self.map, mover, dest):
+            return True
+        return mover.kind is UnitKind.ARMY and convoy_route_possible(
+            self.map, self.state, mover.province, dest
+        )
+
     def _own_order_of(self, province: str) -> tuple[Unit, Order] | None:
         """The player's own unit in ``province`` and its order (a hold if it has none)."""
         unit = self.unit(province)
@@ -635,6 +643,8 @@ class _Context:
         return f"is ordered {self.show(theirs)}"
 
     def _support_hold_mismatch(self, order: SupportHold) -> list[dict[str, str]]:
+        if self.unit(order.target.province) is None:
+            return [self._nothing_to_support(order.unit.province, order.target.province)]
         found = self._own_order_of(order.target.province)
         if found is None or not isinstance(found[1], Move):
             return []
@@ -649,9 +659,32 @@ class _Context:
             )
         ]
 
+    def _nothing_to_support(self, supporter: str, province: str) -> dict[str, str]:
+        unit = self.unit(supporter)
+        who = self.label(unit) if unit is not None else supporter
+        return _note(
+            IMPOSSIBLE,
+            "support_no_unit",
+            f"{who} cannot give this support: there is no unit in {province} to support, "
+            f"so the order will have no effect",
+        )
+
     def _support_move_notes(self, order: SupportMove) -> list[dict[str, str]]:
         notes: list[dict[str, str]] = []
         supporter = self.unit(order.unit.province)
+        mover = self.unit(order.origin.province)
+        if mover is None:
+            return [self._nothing_to_support(order.unit.province, order.origin.province)]
+        if supporter is not None and not self._can_ever_reach(mover, order.dest.province):
+            return [
+                _note(
+                    IMPOSSIBLE,
+                    "support_unreachable",
+                    f"{self.label(supporter)} supports {self.label(mover)} - {order.dest.province}, "
+                    f"but {self.label(mover)} can never get to {order.dest.province}: it is not next to "
+                    f"it" + (", and no chain of fleets could convoy it there" if mover.kind is UnitKind.ARMY else ""),
+                )
+            ]
         found = self._own_order_of(order.origin.province)
         if found is not None and supporter is not None:
             unit, theirs = found

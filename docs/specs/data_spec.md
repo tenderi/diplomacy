@@ -774,7 +774,9 @@ gives them: `order_notes(map, state, power, orders)` takes the board and the pow
   `wrong_coast` (the coasts the fleet can reach), `support_out_of_reach` (and the player's
   units that could give it), `convoy_from_coast`, `convoy_by_army`, `convoy_no_army`,
   `convoy_of_fleet`, `convoy_inland`, `convoy_off_route` (no possible route passes the
-  fleet), `retreat_refused` (why, from `retreat_refusal`, and the retreats there are),
+  fleet), `support_no_unit` (the supported province is empty), `support_unreachable` (the
+  supported unit is not next to the destination and, for an army, no chain of fleets could
+  convoy it; the order stays accepted, as it is legal), `retreat_refused` (why, from `retreat_refusal`, and the retreats there are),
   `no_build_due`, `build_site`, `build_wrong_unit` (the builds there are).
 - `kind: "warning"` -- accepted, but it depends on something: `needs_convoy` when no
   route is carried by the player's own convoy orders (foreign fleets are named with their
