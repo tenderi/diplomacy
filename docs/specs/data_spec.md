@@ -202,10 +202,9 @@ The columns that matter for game state (all nullable):
 | Column | Type | Written by | Meaning |
 |---|---|---|---|
 | `state_json` | JSON | `GameRepo.create` / `.save_state` | The serialized `GameState` — the authoritative source of truth for a game's board. |
-| `pending_orders` | JSON | `GameRepo.modify_pending_orders` (locked read-modify-write) | `{power: [order_str, ...]}`, submitted but not yet adjudicated; cleared after `process_turn`. Each is the accepted order re-rendered by `format_order` with the board's A/F letters and every unit it names on the coast it stands on (`F STP - BOT` is stored as `F STP/SC - BOT`), so the resolution's `order_str` and `order_history` name it too. |
+| `pending_orders` | JSON | `GameRepo.modify_pending_orders` (locked read-modify-write) | `{power: [order_str, ...]}`, submitted but not yet adjudicated; cleared after `process_turn`. Each is the accepted order re-rendered by `format_order` with the board's A/F letters and every unit it names on the coast it stands on (`F STP - BOT` is stored as `F STP/SC - BOT`), so the resolution's `order_str` and the order history name it too. |
 | `last_resolution` | JSON | `GameRepo.save_state` / `.set_histories` (saved-game import) / `.restore_state` (admin rollback: the restored turn's predecessor's `game_turn_history` resolution, or null) | The most recent `resolution_to_dict()` output — what `/last_resolution` answers and what `/generate_map/resolution` draws arrows from; not otherwise authoritative (superseded on the next `process_turn`). |
-| `order_history` | JSON | `GameRepo.save_state` (mirrored in `game_turn_history`, which is what is read) | `{turn_number_str: {power: [order_str, ...]}}`, appended (never overwritten) by each `process_turn` in which some power ordered (a power with no orders is left out, and a turn where nobody ordered gets no key, unlike `resolution_history`, which has one for every processed turn) (an admin restore to turn *t* drops the keys `>= t`), using the *truthful* A/F-lettered order text. Powers `/orders/history`, which also returns `phases` (`{turn_number_str: phase_code}`, from each turn's `map_snapshots` row) so clients label a turn `S1901M`, not by its counter. |
-| `resolution_history` | JSON | `GameRepo.save_state` (rewound like `order_history` by `.restore_state`; mirrored in `game_turn_history`, which is what is read) | `{turn_number_str: resolution_dict}` — what each turn's orders did; powers `/resolutions`, `/history/{turn}` and each turn's orders map. |
+| `order_history`, `resolution_history` | JSON | — | Unused: the per-turn history is `game_turn_history` (below), and nothing reads or writes these two. Null in a newer game; in an older one, frozen at the last turn processed while they were still written, and not rewound by a restore. A later migration drops them (fix_plan EU-M2 (history) step 3b). |
 | `draw_votes` | JSON | `GameRepo.modify_draw_votes` | `{power: "yes"}` for this phase's yes votes (withdrawing a vote removes the key); only a power in the draw quorum (not eliminated, not a dummy, in the DAIDE listener's game held by a DAIDE client, at least one unit on the board, as the rulebook has the pieces' owners share a draw) may vote; others are refused with a 409; a power's vote is removed when it concedes or its seat is vacated or made a dummy (`GameService.release_seat`); cleared in the same transaction as every phase change (`_write_state`) and by an admin restore. |
 | `pending_deadline_proposal` | JSON | `DatabaseService.modify_deadline_proposal` (locked read-modify-write) | The one open majority vote on a deadline change, with its yes/no votes and optional expiry. Withdrawn when its proposer's seat is vacated or made a dummy; another such seat's vote is dropped from it (`api.shared.release_deadline_proposal`). |
 | `reminded_deadline` | Timestamp (naive UTC, like `deadline`) | `DatabaseService.claim_deadline_reminder` | The deadline whose 10-minute reminder has been sent. Claimed by one conditional `UPDATE ... WHERE deadline = :d AND reminded_deadline IS DISTINCT FROM :d` before sending, so a restart or a second worker never sends it twice; every write of `deadline` clears it, so each new deadline gets its own reminder. |
@@ -228,8 +227,8 @@ Plus denormalized convenience columns kept in sync for code that doesn't want to
 `state_json` (deadline scheduler, game listings, channel posts): `map_name`,
 `current_turn`, `current_year`, `phase_code`,
 `status`, `deadline`, `channel_settings`, `created_at`,
-`updated_at`. `current_turn` counts processed turns: `save_state` adds one and keys the
-turn's `order_history`/`resolution_history` entries by the number it leaves behind, and
+`updated_at`. `current_turn` counts processed turns: `save_state` adds one and numbers the
+turn's `game_turn_history` row by the number it leaves behind, and
 the board it reaches gets the `map_snapshots` row with the new number. A game ended
 outside a turn (a draw, a concession, a seat made a dummy: `GameRepo.end_game_if`) keeps
 its number, and an admin restore of the snapshot of turn *t* sets it back to *t*.
@@ -257,26 +256,33 @@ board. A saved-game import skips the turns already recorded. `/history/{turn}`, 
 before the turn-0 row existed they fall back to the opening board, which every game starts
 from.
 
-`game_turn_history` holds the same per-turn history as `order_history` and
-`resolution_history`, one row per processed turn: `game_id` (FK, cascade), `turn_number`
-(the history key; only a key written as `str(int)` that fits an INTEGER, `0|[1-9][0-9]{0,8}`,
-gets a row, so `01` cannot collide with `1`), `phase_code` (the phase adjudicated in that
-turn; an imported history's row takes it from the turn's `map_snapshots` row, then or when
-`upsert_map_snapshot` writes that row, and stays null without one), `orders` (`order_history`'s entry,
-null where it has none), `resolution` (`resolution_history`'s entry) and `created_at`;
-`(game_id, turn_number)` is unique (`uq_game_turn_history_game_turn`). It is written in the
-same transaction as the JSON columns by every writer of them, through
-`persistence.database.upsert_turn_history`: `GameRepo.save_state` (the row of the turn just
-processed), `.restore_state` (deletes the rows `>= turn` with the keys) and
-`.set_histories` (an import rebuilds the game's rows from the imported columns). Its
-migration backfilled it from the JSON columns. **Every read of the history comes from it**:
-`GameRepo.get_order_history` / `.get_resolution_history` (and so `/orders/history`,
-`/resolutions`, `/history/{turn}`, the turn maps, the export and every notification that
-looks a turn up) build `{turn_number_str: value}` from its rows in turn order, one query,
-leaving out a row whose part is null; `.restore_state` sets `last_resolution` from the row
-of turn `turn - 1`. A JSON key with no row (not a canonical turn number, only in a
-hand-edited import) is therefore never read back. The JSON columns are still written, and
-are dropped once nothing needs them (fix_plan EU-M2 (history) step 3).
+`game_turn_history` is the only record of a game's past turns, one row per processed turn:
+
+- `game_id` (FK, cascade) and `turn_number` (`current_turn` when the turn was adjudicated);
+  the pair is unique (`uq_game_turn_history_game_turn`).
+- `phase_code`: the phase adjudicated in that turn. An imported history's row takes it from
+  the turn's `map_snapshots` row, then or when `upsert_map_snapshot` writes that row, and
+  stays null without one.
+- `orders`: `{power: [order_str, ...]}`, the submitted orders with their *truthful* A/F
+  letters. A power with no orders is left out, and a turn where nobody ordered has null.
+- `resolution`: the turn's `resolution_dict`, what those orders did, for every processed turn.
+- `created_at`.
+
+It is written through `persistence.database.upsert_turn_history` in the same transaction as
+the board: `GameRepo.save_state` writes the row of the turn just processed, `.restore_state`
+(an admin restore to turn *t*) deletes the rows `>= t` and sets `last_resolution` from the row
+of turn `t - 1`, and `.set_histories` (a saved-game import) rebuilds the game's rows from the
+document's histories. Only a key written as `str(int)` that fits an INTEGER
+(`0|[1-9][0-9]{0,8}`) becomes a row there, so `01` cannot collide with `1`; any other, only
+possible in a hand-edited import, is dropped.
+
+Every read goes through `GameRepo.get_order_history` / `.get_resolution_history`, which build
+`{turn_number_str: value}` from the rows in turn order, one query, leaving out a row whose
+part is null: `/orders/history` (which also returns `phases`, `{turn_number_str: phase_code}`
+from each turn's `map_snapshots` row, so clients label a turn `S1901M`, not by its counter),
+`/resolutions`, `/history/{turn}`, the turn maps, the export and every notification that looks
+a turn up. The table's migration filled it from the `games` JSON columns that held the history
+before; its downgrade writes them back from the table, because the code below it reads them.
 
 ### `players` table (`PlayerModel`)
 
@@ -460,7 +466,7 @@ pre-existing `status: "ok"` key is unchanged so existing clients keep working):
 }
 ```
 
-That is the dict `GameService.process_turn` stores (and `resolution_history` keeps): the
+That is the dict `GameService.process_turn` stores (and `game_turn_history` keeps): the
 engine's `resolution_to_dict` (`results`, §2) plus fields `GameService` adds, not the
 serializer: `phase` and each result's `order_str` (`_resolution_dict`), then `eliminated`,
 `centres`, `units` (the pre-adjudication board, §1 above) and, on a result for a unit the power gave no order (the engine made one up),

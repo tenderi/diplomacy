@@ -1713,7 +1713,7 @@ class GameService:
         """Per-turn adjudication results ``{turn: resolution_dict}``.
 
         The outcome half of ``order_history``: what each submitted order actually
-        did. Empty for turns processed before the column existed.
+        did. A turn processed before resolutions were kept is left out.
         """
         return self._repo.get_resolution_history(game_id)
 

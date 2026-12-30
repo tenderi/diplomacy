@@ -195,7 +195,8 @@ def _hold_and_process(client: TestClient, game_id: str, tg: str) -> None:
 def _turns(game_id: str) -> tuple[int, list[str], list[str], list[int]]:
     row = db_service.get_game_by_game_id(game_id)
     snaps = sorted(int(s.turn_number) for s in db_service.get_game_snapshots_by_game_id(int(row.id)))
-    return int(row.current_turn), sorted(row.order_history or {}), sorted(row.resolution_history or {}), snaps
+    orders, resolutions = game_service.order_history(game_id), game_service.resolution_history(game_id)
+    return int(row.current_turn), sorted(orders), sorted(resolutions), snaps
 
 
 def test_a_restore_rewinds_the_turn_counter_and_the_per_turn_histories(client: TestClient) -> None:
@@ -208,7 +209,7 @@ def test_a_restore_rewinds_the_turn_counter_and_the_per_turn_histories(client: T
         _hold_and_process(client, game_id, tg)
     assert _turns(game_id) == (3, ["0", "1", "2"], ["0", "1", "2"], [0, 1, 2, 3])
     row = db_service.get_game_by_game_id(game_id)
-    turn_0_resolution = row.resolution_history["0"]
+    turn_0_resolution = game_service.resolution_history(game_id)["0"]
     (snap,) = [s.id for s in db_service.get_game_snapshots_by_game_id(int(row.id)) if s.turn_number == 1]
 
     assert client.post(f"/games/{game_id}/restore/{snap}", headers=ADMIN).status_code == 200

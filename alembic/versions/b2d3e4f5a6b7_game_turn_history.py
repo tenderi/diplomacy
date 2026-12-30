@@ -3,9 +3,9 @@
 ``game_turn_history`` holds one row per processed turn, keyed like the
 ``games.order_history`` / ``games.resolution_history`` JSON columns
 (``turn_number`` = the history key): the orders adjudicated in that turn and
-their resolution. The upgrade backfills it from those columns; from now on
-``GameRepo`` writes both in the same transaction, and reads stay on the JSON
-columns until a later step switches them.
+their resolution. The upgrade backfills it from those columns. ``GameRepo``
+wrote both for a while and now writes only the table (step 3a), so the
+downgrade writes the columns back from it.
 
 Revision ID: b2d3e4f5a6b7
 Revises: a1c2d3e4f5a6
@@ -44,6 +44,19 @@ SELECT g.id, k.key::integer, ms.phase_code,
 """
 
 
+# The reverse, for the downgrade. Every game's columns are overwritten: they are
+# frozen at an old turn, or hold turns a restore has since rewound.
+WRITE_BACK_SQL = """
+UPDATE games g
+   SET order_history = (
+           SELECT json_object_agg(h.turn_number::text, h.orders ORDER BY h.turn_number)
+             FROM game_turn_history h WHERE h.game_id = g.id AND h.orders IS NOT NULL),
+       resolution_history = (
+           SELECT json_object_agg(h.turn_number::text, h.resolution ORDER BY h.turn_number)
+             FROM game_turn_history h WHERE h.game_id = g.id AND h.resolution IS NOT NULL)
+"""
+
+
 def upgrade() -> None:
     op.create_table(
         "game_turn_history",
@@ -60,5 +73,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # The JSON columns still hold every entry, so nothing is lost.
+    # The table is the only record of the turns: the code below this revision
+    # reads the JSON columns.
+    op.execute(WRITE_BACK_SQL)
     op.drop_table("game_turn_history")
