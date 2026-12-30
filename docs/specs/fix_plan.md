@@ -40,8 +40,10 @@ host toolkit or the compose file and need the maintainer's approval on the host.
       password before checking the game id; `upgrade.sh` stops instead of deploying without
       a known host override; the toolkit's `docker-compose.host.yml` is installed `0600`
       and never printed.
-- [ ] **EU-H2** (maintainer): required review for trust-model paths; drop Workflows: write
-      from the lead agent's PAT; add user data and secrets to the charter's hard limits.
+- [ ] **EU-H2** (maintainer): the charter and wrap-up parts are done (user data and secrets are
+      a hard limit; strangers' issues, PRs and comments are never opened, and their titles
+      stay out of the salvage entry). Left: required review for trust-model paths; drop
+      Workflows: write from the lead agent's PAT.
 - [x] **EU-M4**: key the `/auth/telegram/link` limit on the Telegram user, not the bot's address.
 - [x] **EU-M1**: `users.token_version`, bumped on password reset and "log out everywhere".
 - [x] **EU-M3**: decide and enforce the read visibility of group and private games.

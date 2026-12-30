@@ -4,8 +4,9 @@ name: Lead agent
 # triages the maintainer's issues, finds its own improvements, delegates them to worker
 # subagents (.claude/agents/), reviews, merges and checks the deploy.
 #
-# The runner has no route to the home network, and that is one of the two hard limits;
-# see the charter. The other is enforced by the token: LEAD_AGENT_GH_TOKEN is a
+# The charter has three hard limits. The runner has no route to the home network (one),
+# users' data and the secrets rest on the charter's own rule (another), and keeping the
+# repository is enforced by the token: LEAD_AGENT_GH_TOKEN is a
 # fine-grained PAT on tenderi/diplomacy only, with Contents, Pull requests, Issues,
 # Workflows: read/write and Actions: read -- and no Administration permission, so it can't
 # delete the repo or change branch protection. It has to be a PAT, not GITHUB_TOKEN:
@@ -297,6 +298,8 @@ jobs:
           GH_TOKEN: ${{ secrets.LEAD_AGENT_GH_TOKEN }}
           TRANSCRIPT: ${{ runner.temp }}/transcript.jsonl
           LEAD_RC: ${{ steps.lead.outputs.rc }}
+          # Whose PR titles the salvage entry may quote; the same value the lead step gets.
+          AUTHORIZED_USERS: ${{ github.repository_owner }} ${{ join(fromJSON(vars.LEAD_AGENT_AUTHORIZED_USERS || '[]'), ' ') }}
         run: .github/scripts/lead-wrapup.sh
 
       # No transcript artifact: on a public repository anyone can download one, and the
