@@ -1717,14 +1717,16 @@ export default function GameView() {
               // Phone only: the map sits below the (tall) Orders block, so a button that
               // stays at the bottom of the screen while the block is on view opens the
               // same full-screen viewer, and closing it leaves the scroll position alone.
+              // The bar itself is transparent and click-through: only the pill takes taps, so
+              // the Submit button at the left of the form is never hidden behind it.
               <div
                 data-testid="map-pill-bar"
-                className="sticky bottom-0 z-30 -mx-4 mt-2 border-t border-border bg-background px-4 py-1 sm:hidden"
+                className="pointer-events-none sticky bottom-0 z-30 -mx-4 mt-2 px-4 py-1 sm:hidden"
               >
               <button
                 type="button"
                 onClick={() => setMapPeek(true)}
-                className="ml-auto flex h-10 min-w-[5.5rem] items-center justify-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground shadow-lg"
+                className="pointer-events-auto ml-auto flex h-10 min-w-[5.5rem] items-center justify-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground shadow-lg"
               >
                 Map
               </button>
