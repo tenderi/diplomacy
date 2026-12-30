@@ -418,16 +418,29 @@ merge it when you are about to do the steps above, and add these:
   and take a backup: `sudo /usr/local/lib/diplomacy/backup.sh`.
 - **Caddy** also serves the host's other sites, whose files are not in this repository.
   Check that the new version accepts all of them, as root in the checkout at the new
-  commit, before the deploy:
+  commit, before the deploy. Nothing restarts. It takes the host's additions from the
+  toolkit, or, on a host whose toolkit hasn't taken them in yet, from the checkout's
+  untracked override, and compares the sites with those the running Caddy serves:
 
   ```bash
-  toolkit=/usr/local/lib/diplomacy
-  export COMPOSE_FILE="$PWD/docker-compose.yml"
-  if [ -f $toolkit/docker-compose.host.yml ]; then COMPOSE_FILE="$COMPOSE_FILE:$toolkit/docker-compose.host.yml"; fi
-  docker compose pull postgres caddy        # nothing restarts; the deploy is then quicker
-  docker compose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
-  unset COMPOSE_FILE
+  (
+    export COMPOSE_FILE="$PWD/docker-compose.yml"
+    for f in /usr/local/lib/diplomacy/docker-compose.host.yml "$PWD/docker-compose.override.yml"; do
+      if [ -f "$f" ]; then COMPOSE_FILE="$COMPOSE_FILE:$f"; break; fi
+    done
+    old() { docker compose exec -T caddy caddy "$@" --config /etc/caddy/Caddyfile </dev/null; }
+    new() { docker compose run --rm -T --no-deps caddy caddy "$@" --config /etc/caddy/Caddyfile </dev/null; }
+    sites() { "$1" adapt 2>/dev/null | grep -o '"host":\[[^]]*\]' | grep -o '"[^"]*\.[^"]*"' | sort -u; }
+    docker compose pull postgres caddy
+    now=$(sites old); next=$(sites new)
+    printf 'Files: %s\nServed now:\n%s\nRead by the new Caddy:\n%s\n' "$COMPOSE_FILE" "$now" "$next"
+    if new validate && [ -n "$now" ] && [ "$now" = "$next" ]; then echo "OK: same sites, valid"; else echo "STOP: do not deploy"; fi
+  )
   ```
+
+  `STOP` means the new Caddy rejects a file (the error is above it), or the two lists
+  differ, so the check did not read what production serves. "Served now" must name every
+  site on the host.
 - **Expect a short outage** on that deploy: Postgres restarts (the API is recreated
   after it, and the bot queues what players send), and every site behind Caddy is
   unreachable for a few seconds. The data and the certificates are named volumes and stay.
