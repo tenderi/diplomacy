@@ -1267,8 +1267,14 @@ class DatabaseService:
                 session.commit()
 
     def get_game_snapshots_by_game_id(self, game_id: int) -> List[MapSnapshotModel]:
+        """The game's ``map_snapshots`` rows, oldest turn first."""
         with self.session_factory() as session:
-            return session.query(MapSnapshotModel).filter_by(game_id=game_id).all()
+            return (
+                session.query(MapSnapshotModel)
+                .filter_by(game_id=game_id)
+                .order_by(MapSnapshotModel.turn_number)
+                .all()
+            )
 
     def get_game_board_trail(self, game_id: int) -> List[Dict[str, Any]]:
         """The game's boards, oldest turn first, as plain dicts: each
