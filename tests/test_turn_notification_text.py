@@ -186,13 +186,13 @@ def test_an_adjustment_phase_gives_each_power_its_count(client: TestClient, monk
     ]
 
 
-def test_a_retreat_unit_with_nowhere_to_go_must_disband() -> None:
+def test_a_retreat_unit_with_nowhere_to_go_is_disbanded_without_an_order() -> None:
     text = api_shared.turn_message(
         "Head.", "Fall 1901 retreats", "RETREAT", {"ITALY": {"retreats": [{"unit": "F ION", "options": []}]}}
     )
     assert text == (
         "Head. Fall 1901 retreats: your orders are due.\n"
-        "Your F ION was dislodged and has nowhere to retreat: it must disband."
+        "Your F ION was dislodged and has nowhere to retreat: it is disbanded, no order needed."
     )
 
 
@@ -210,7 +210,7 @@ def test_a_player_holding_two_powers_is_told_which_line_is_whose() -> None:
     )
     assert retreats == (
         "Head. Fall 1901 retreats: your orders are due for AUSTRIA and ITALY.\n"
-        "Your A VIE (AUSTRIA) was dislodged and has nowhere to retreat: it must disband.\n"
+        "Your A VIE (AUSTRIA) was dislodged and has nowhere to retreat: it is disbanded, no order needed.\n"
         "Your F ION (ITALY) was dislodged: it may retreat to TUN, or disband. With no order it is disbanded."
     )
     builds = api_shared.turn_message(

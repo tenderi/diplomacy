@@ -1189,6 +1189,41 @@ describe('GameView — Adjustment build slots restored from the server', () => {
   })
 })
 
+describe('GameView — a saved retreat-phase disband', () => {
+  it('is restored into the form after a reload (FC)', async () => {
+    const st = {
+      game_id: '12', map_name: 'standard', phase: 'S1901R', year: 1901, season: 'SPRING',
+      phase_type: 'RETREAT', status: 'ACTIVE', units: [], units_by_power: {},
+      ownership: { PAR: 'FRANCE' }, supply_centers: { PAR: 'FRANCE' },
+      dislodged: [{ unit: { kind: 'A', power: 'FRANCE', location: 'PAR' }, attacker_origin: 'BUR', retreats: ['PIC'] }],
+      contested: [], players: { FRANCE: { user_id: 1, is_active: true } }, orders: {},
+    }
+    const legalOrders = {
+      phase: 'S1901R', phase_type: 'RETREAT', power: 'FRANCE',
+      units: [{ kind: 'A', location: 'PAR', province: 'PAR', coast: null }],
+      orders_by_unit: { 'A PAR': ['A PAR R PIC', 'D A PAR'] },
+      orders: ['A PAR R PIC', 'D A PAR'],
+    }
+    vi.stubGlobal('fetch', stubFetchActive(st, francePlayers, { legalOrders, savedOrders: ['D A PAR'] }))
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/games/12']}>
+        <AuthContext.Provider value={mockAuth}>
+          <Routes>
+            <Route path="/games/:gameId" element={<GameView />} />
+          </Routes>
+        </AuthContext.Provider>
+      </MemoryRouter>
+    )
+
+    await within(container).findByText('All orders saved')
+    await waitFor(() => {
+      expect(within(container).getByRole('combobox', { name: 'Order type for A PAR' })).toHaveTextContent('Disband')
+    })
+    expect(within(container).queryByText('Will be disbanded unless you choose a retreat')).toBeNull()
+  })
+})
+
 describe('GameView — clearing every adjustment slot', () => {
   it('Submit clears the stored orders on the server and the cue then reads "No orders submitted yet"', async () => {
     const adjustmentState = {
@@ -1511,6 +1546,17 @@ describe('GameView — results panel (E4)', () => {
       expect(within(container).getByText('It had no retreat order and was disbanded.')).toBeInTheDocument()
       expect(within(container).queryByText('This unit was dislodged in that turn.')).toBeNull()
       expect(within(container).queryByText(/must retreat or disband next phase/)).toBeNull()
+    })
+
+    it('says a unit with no open retreat had nowhere to go (FC)', async () => {
+      const lastResolution = {
+        results: [{ ...disband, retreat_options: [], civil_disorder: false }],
+        movement: { results: [{ ...dislodged, retreat_options: [] }] },
+      }
+      vi.stubGlobal('fetch', stubFetchActive(activeMovementState, francePlayers, { lastResolution }))
+      const { container } = renderGame10()
+      await within(container).findByText('A BRE H')
+      expect(within(container).getByText('It had nowhere to retreat and was disbanded.')).toBeInTheDocument()
     })
 
     it('says where it retreated to', async () => {

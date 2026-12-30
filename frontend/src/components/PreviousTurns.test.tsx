@@ -109,7 +109,7 @@ describe('PreviousTurns', () => {
       phase: 'F1901M',
       results: [
         entry('RUSSIA', 'MOVE', { unit: 'UKR', dest: 'RUM' }, 'A UKR - RUM', 'OK'),
-        entry('GERMANY', 'HOLD', { unit: 'BUR' }, 'A BUR H', 'DISLODGED', true),
+        { ...entry('GERMANY', 'HOLD', { unit: 'BUR' }, 'A BUR H', 'DISLODGED', true), retreat_options: ['RUH'] },
       ],
     },
     '0': { phase: 'S1901M', results: [entry('RUSSIA', 'MOVE', { unit: 'MOS', dest: 'UKR' }, 'A MOS - UKR', 'OK')] },

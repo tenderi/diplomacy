@@ -495,6 +495,8 @@ class _Context:
     # -- accepted orders ---------------------------------------------------------
 
     def accepted_notes(self, order: Order) -> list[dict[str, str]]:
+        if isinstance(order, Retreat):
+            return self._same_retreat(order)
         if self.state.phase_type is not PhaseType.MOVEMENT:
             return []
         notes: list[dict[str, str]] = []
@@ -577,6 +579,27 @@ class _Context:
         if supports:
             text += f"; to take {order.dest.province}, order {_join(supports)} instead"
         return [_note(WARNING, "same_destination", text)]
+
+    def _same_retreat(self, order: Retreat) -> list[dict[str, str]]:
+        """Two or more of the power's own units retreating into one province are all
+        disbanded. Each of the orders gets the same text, so a list of notes shows it
+        once. Only the power's own orders are read: other powers' retreats are secret.
+        """
+        dest = order.dest.province
+        names = [
+            self.label(unit.unit)
+            for province, other in sorted(self.own.items())
+            if isinstance(other, Retreat) and other.dest.province == dest
+            if (unit := self.state.dislodged_at(province)) is not None
+        ]
+        if len(names) < 2:
+            return []
+        how_many = "both" if len(names) == 2 else "all"
+        text = (
+            f"{_join(names, 'and')} are ordered to retreat to {dest}: units that retreat into "
+            f"the same province are {how_many} disbanded"
+        )
+        return [_note(WARNING, "same_retreat", text)]
 
     def _support_instead(self, order: Move, other: Move) -> str | None:
         """``order``'s unit supporting ``other`` into the same province, if that is legal.
@@ -756,7 +779,8 @@ class _Context:
                     f"{self.label(du.unit)} has no order, so it will be disbanded",
                 )
                 for du in sorted(self.state.dislodged, key=lambda du: du.province)
-                if du.power == self.power and du.province not in self.own
+                # A unit with no retreat is disbanded whatever its player does.
+                if du.power == self.power and du.retreats and du.province not in self.own
             ]
         delta = len(self.state.centers_of(self.power)) - len(self.state.units_of(self.power))
         slots = adjustments_owed(self.map, self.state, self.power)

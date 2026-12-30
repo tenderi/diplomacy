@@ -165,5 +165,14 @@ describe('extractUnitFromOrderString', () => {
   })
   it('returns null for build orders', () => {
     expect(extractUnitFromOrderString('FRANCE BUILD A PAR')).toBeNull()
+    expect(extractUnitFromOrderString('BUILD F STP/SC')).toBeNull()
+  })
+  it('extracts unit from a verb-first disband', () => {
+    expect(extractUnitFromOrderString('D A MUN')).toBe('A MUN')
+    expect(extractUnitFromOrderString('GERMANY DISBAND A MUN')).toBe('A MUN')
+    expect(extractUnitFromOrderString('D F STP/SC')).toBe('F STP/SC')
+  })
+  it('returns null for a waive', () => {
+    expect(extractUnitFromOrderString('WAIVE')).toBeNull()
   })
 })

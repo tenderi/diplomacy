@@ -193,24 +193,23 @@ export function getTargetOptionsForType(
 }
 
 /**
- * Extract unit id (e.g. "A PAR") from an order string for matching to state units.
+ * The unit an order is for ("A PAR", "F STP/SC"), to match it to the units on the board.
+ * A disband is written verb-first ("D A MUN"); a build or a waive names no unit (null).
  */
 export function extractUnitFromOrderString(orderString: string): string | null {
-  const s = orderString.trim()
-  const parts = s.split(/\s+/)
+  const parts = orderString.trim().split(/\s+/)
   const powerNames = ['AUSTRIA', 'ENGLAND', 'FRANCE', 'GERMANY', 'ITALY', 'RUSSIA', 'TURKEY']
   let i = 0
   if (powerNames.includes(parts[0]?.toUpperCase() ?? '')) {
     i = 1
   }
+  if (/^(D|DISBAND)$/i.test(parts[i] ?? '')) {
+    i += 1
+  }
   const unitType = parts[i]
   const unitProvince = parts[i + 1]
   if (unitType && unitProvince && /^[AF]$/i.test(unitType)) {
-    return `${unitType.toUpperCase()} ${unitProvince}`
-  }
-  // Build/Destroy don't have a "unit" in the same sense; return null
-  if (s.toUpperCase().includes('BUILD') || s.toUpperCase().includes('DESTROY')) {
-    return null
+    return `${unitType.toUpperCase()} ${unitProvince.toUpperCase()}`
   }
   return null
 }

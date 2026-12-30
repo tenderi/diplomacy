@@ -10,6 +10,7 @@ from __future__ import annotations
 import pytest
 
 from engine.map_loader import load_standard_map
+from engine.serialization import location_from_str
 from engine.types import DislodgedUnit, GameState, Location, PhaseType, Season, Unit, UnitKind
 from server.order_notes import convoy_routes, order_notes
 
@@ -501,4 +502,61 @@ def test_a_support_hold_of_an_empty_province_says_there_is_nothing_to_support() 
     assert out["orders"][0]["ok"] is True
     assert [n["text"] for n in out["orders"][0]["notes"]] == [
         "A BUL cannot give this support: there is no unit in RUM to support, so the order will have no effect"
+    ]
+
+
+def _two_retreats(*dislodged: tuple[str, tuple[str, ...]]) -> GameState:
+    return _state(
+        phase=PhaseType.RETREAT,
+        dislodged=tuple(
+            DislodgedUnit(
+                _unit(spec),
+                attacker_origin=None,
+                retreats=tuple(location_from_str(r) for r in retreats),
+            )
+            for spec, retreats in dislodged
+        ),
+    )
+
+
+def test_two_own_units_retreating_into_one_province_are_both_warned_about() -> None:
+    state = _two_retreats(("GERMANY A MUN", ("BUR", "RUH")), ("GERMANY A PAR", ("BUR",)))
+    why = "A MUN and A PAR are ordered to retreat to BUR: units that retreat into the same province are both disbanded"
+    assert _notes(state, "GERMANY", "A PAR R BUR", "A MUN R BUR") == {
+        "A PAR R BUR": [why],
+        "A MUN R BUR": [why],
+        "*": [],
+    }
+    assert _notes(state, "GERMANY", "A MUN R RUH", "A PAR R BUR") == {"A MUN R RUH": [], "A PAR R BUR": [], "*": []}
+
+
+def test_two_coasts_of_one_province_are_one_retreat_destination() -> None:
+    state = _two_retreats(("RUSSIA F NWY", ("STP/NC",)), ("RUSSIA F BOT", ("STP/SC",)))
+    why = "F BOT and F NWY are ordered to retreat to STP: units that retreat into the same province are both disbanded"
+    assert _notes(state, "RUSSIA", "F NWY R STP/NC", "F BOT R STP/SC") == {
+        "F NWY R STP/NC": [why],
+        "F BOT R STP/SC": [why],
+        "*": [],
+    }
+
+
+def test_three_own_units_retreating_into_one_province_are_all_disbanded() -> None:
+    state = _two_retreats(
+        ("GERMANY A MUN", ("BUR",)), ("GERMANY A PAR", ("BUR",)), ("GERMANY A BEL", ("BUR",))
+    )
+    notes = _notes(state, "GERMANY", "A MUN R BUR", "A PAR R BUR", "A BEL R BUR")
+    assert notes["A MUN R BUR"] == [
+        "A BEL, A MUN and A PAR are ordered to retreat to BUR: units that retreat into the same province are all disbanded"
+    ]
+
+
+def test_another_powers_retreat_is_never_mentioned() -> None:
+    state = _two_retreats(("GERMANY A MUN", ("BUR",)), ("FRANCE A PAR", ("BUR",)))
+    assert _notes(state, "GERMANY", "A MUN R BUR", "A PAR R BUR")["A MUN R BUR"] == []
+
+
+def test_a_trapped_unit_is_not_reported_as_unordered() -> None:
+    state = _two_retreats(("ENGLAND A MUN", ("BUR",)), ("ENGLAND A POR", ()))
+    assert [n["text"] for n in order_notes(_MAP, state, "ENGLAND", [])["notes"]] == [
+        "A MUN has no order, so it will be disbanded"
     ]
