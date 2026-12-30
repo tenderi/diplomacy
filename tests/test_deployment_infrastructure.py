@@ -15,7 +15,9 @@ the stack (F3 in ``fix_plan.md``), but they catch the regressions that matter:
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
 import shutil
 import stat
@@ -1354,3 +1356,99 @@ def test_the_repository_holds_no_compose_file_but_the_reviewed_one() -> None:
         ["git", "ls-tree", "--name-only", "HEAD"], cwd=PROJECT_ROOT, check=True, capture_output=True, text=True
     ).stdout.split()
     assert [n for n in tracked if pattern.fullmatch(n) and n != "docker-compose.yml"] == []
+
+
+class TestRcloneInstall:
+    """EU-L10: `backup.sh --install` downloads one pinned rclone and checks its hash."""
+
+    DEB = b"not really a .deb"
+    FAKES = {
+        "id": "echo 0",
+        "rclone": 'echo "rclone ${FAKE_RCLONE_VERSION:-v1.60.1}"',
+        "dpkg": 'if [ "$1" = --print-architecture ]; then echo "$FAKE_ARCH"; else echo "dpkg $*" >> "$FAKE_LOG"; fi',
+        "curl": """echo "curl ${*: -1}" >> "$FAKE_LOG"
+[ -n "${FAKE_CURL_FAIL:-}" ] && exit 22
+while [ $# -gt 1 ]; do [ "$1" = -o ] && printf '%s' 'not really a .deb' > "$2"; shift; done""",
+    }
+
+    def _install(
+        self, tmp_path: Path, arch: str = "amd64", pin: str | None = None, **extra: str
+    ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+        """Run a copy whose cron directory is in tmp_path and, with `pin`, whose
+        constant of that name is the fake download's real hash."""
+        cron_dir = tmp_path / "cron.d"
+        cron_dir.mkdir()
+        script = _read(PROJECT_ROOT / "backup.sh")
+        for old, new in (
+            ("CRON_FILE=/etc/cron.d/diplomacy-backup", f"CRON_FILE={cron_dir}/diplomacy-backup"),
+            ("[ ! -d /etc/cron.d ]", f"[ ! -d {cron_dir} ]"),
+        ):
+            assert script.count(old) == 1
+            script = script.replace(old, new)
+        if pin:
+            script, count = re.subn(rf"^{pin}=\w+$", f"{pin}={hashlib.sha256(self.DEB).hexdigest()}", script, flags=re.M)
+            assert count == 1
+        (tmp_path / "backup.sh").write_text(script)
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        for name, body in self.FAKES.items():
+            (bin_dir / name).write_text(f"#!/bin/bash\n{body}\n")
+            (bin_dir / name).chmod(0o755)
+        (tmp_path / "tmp").mkdir()
+        log = tmp_path / "calls.log"
+        env = {
+            "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin", "HOME": str(tmp_path), "TMPDIR": str(tmp_path / "tmp"),
+            "FAKE_LOG": str(log), "FAKE_ARCH": arch, **extra,
+        }
+        result = subprocess.run(
+            ["bash", str(tmp_path / "backup.sh"), "--install"], env=env, capture_output=True, text=True
+        )
+        assert list((tmp_path / "tmp").iterdir()) == []  # the download is cleaned up however it ends
+        return result, log.read_text().splitlines() if log.exists() else []
+
+    def _pinned(self, name: str) -> str:
+        return re.findall(rf"^{name}=(\S+)$", _read(PROJECT_ROOT / "backup.sh"), flags=re.M)[0]
+
+    @pytest.mark.parametrize("arch", ["amd64", "arm64"])
+    def test_the_right_hash_installs_the_pinned_release(self, tmp_path: Path, arch: str) -> None:
+        result, calls = self._install(tmp_path, arch, pin=f"RCLONE_SHA256_{arch.upper()}")
+        assert result.returncode == 0, result.stderr
+        version = self._pinned("RCLONE_VERSION")
+        deb = f"rclone-v{version}-linux-{arch}.deb"
+        assert calls[0] == f"curl https://downloads.rclone.org/v{version}/{deb}"
+        assert len(calls) == 2 and calls[1].startswith("dpkg -i ") and calls[1].endswith(f"/{deb}")
+        assert (tmp_path / "cron.d" / "diplomacy-backup").exists()
+
+    @pytest.mark.parametrize(("arch", "pin"), [("amd64", None), ("arm64", None), ("arm64", "RCLONE_SHA256_AMD64")])
+    def test_a_wrong_hash_is_refused_and_nothing_is_installed(self, tmp_path: Path, arch: str, pin: str | None) -> None:
+        result, calls = self._install(tmp_path, arch, pin=pin)
+        assert result.returncode == 1
+        assert "does not match its pinned sha256; nothing was installed" in result.stderr
+        assert [c.split()[0] for c in calls] == ["curl"]
+        assert not (tmp_path / "cron.d" / "diplomacy-backup").exists()
+
+    def test_another_architecture_is_refused_before_any_download(self, tmp_path: Path) -> None:
+        result, calls = self._install(tmp_path, "armhf")
+        assert result.returncode == 1
+        assert "no pinned rclone for architecture 'armhf' (amd64 and arm64 only)" in result.stderr
+        assert calls == []
+
+    def test_a_failed_download_installs_nothing(self, tmp_path: Path) -> None:
+        result, calls = self._install(tmp_path, FAKE_CURL_FAIL="1")
+        assert result.returncode == 22
+        assert [c.split()[0] for c in calls] == ["curl"]
+
+    def test_a_good_installed_rclone_is_kept(self, tmp_path: Path) -> None:
+        result, calls = self._install(tmp_path, FAKE_RCLONE_VERSION="v1.64.0")
+        assert result.returncode == 0, result.stderr
+        assert calls == []
+
+    def test_the_only_download_is_the_pinned_one(self) -> None:
+        code = [line for line in _read(PROJECT_ROOT / "backup.sh").splitlines() if not line.lstrip().startswith("#")]
+        downloads = [line.strip() for line in code if re.search(r"\b(curl|wget)\b|https?://", line)]
+        assert downloads == [
+            'curl -fsS -o "$tmp/$deb" "https://downloads.rclone.org/v$RCLONE_VERSION/$deb"'
+        ]
+        assert re.fullmatch(r"1\.\d+\.\d+", self._pinned("RCLONE_VERSION"))
+        for name in ("RCLONE_SHA256_AMD64", "RCLONE_SHA256_ARM64"):
+            assert re.fullmatch(r"[0-9a-f]{64}", self._pinned(name))

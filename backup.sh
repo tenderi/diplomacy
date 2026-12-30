@@ -6,7 +6,9 @@
 #
 #   ./backup.sh            take a backup now (the nightly cron job runs this)
 #   ./backup.sh --install  (root) install rclone >= 1.64 and the nightly cron
-#                          job for THIS copy; idempotent. install.sh runs the
+#                          job for THIS copy (a missing or older rclone is
+#                          replaced by the pinned release below); idempotent.
+#                          install.sh runs the
 #                          toolkit's copy, so the job never runs the checkout's
 #                          code as root (rclone's config holds the backup
 #                          account's login)
@@ -51,6 +53,19 @@ BACKUP_REMOTE_KEEP_DAYS="${BACKUP_REMOTE_KEEP_DAYS:-60}"
 BACKUP_RCLONE_REMOTE="${BACKUP_RCLONE_REMOTE:-$(env_var BACKUP_RCLONE_REMOTE)}"
 BACKUP_RCLONE_REMOTE="${BACKUP_RCLONE_REMOTE:-offsite:diplomacy-backups}"
 CRON_FILE=/etc/cron.d/diplomacy-backup
+# EU-L10: the one rclone this script will download, pinned by version and by the
+# sha256 of each .deb. Nothing the download server says about its own files is
+# trusted. To bump it (newest release at least 7 days old):
+#   1. curl -O https://downloads.rclone.org/vX.Y.Z/SHA256SUMS
+#   2. gpg --verify SHA256SUMS, with a key from https://rclone.org/KEYS whose
+#      fingerprint is FBF7 37EC E9F8 AB18 604B  D2AC 9393 5E02 FF3B 54FA
+#      (cross-check it: https://rclone.org/release_signing/, `dig key.rclone.org txt`)
+#   3. download both .deb files and check `sha256sum` agrees with the signed list
+#   4. set the three constants below
+RCLONE_VERSION=1.76.1
+RCLONE_SHA256_AMD64=4518e2fe43af85d241153f03e85e0fc16f52d89c07425fc500cfa23b8b59d108
+RCLONE_SHA256_ARM64=9265560cfed1f2aad3f1db645cc807df1d635e7d0db276343f1f5d3dd94b9163
+
 RCLONE_MIN_MINOR=64   # a floor: Ubuntu's own rclone package is years older
 
 rclone_ok() {
@@ -60,22 +75,30 @@ rclone_ok() {
     [ -n "$minor" ] && [ "$minor" -ge "$RCLONE_MIN_MINOR" ]
 }
 
-install_rclone() {
-    # Distro packages lag (Ubuntu 26.04 ships 1.60), so take the official .deb
-    # and check it against the release's SHA256SUMS before installing.
-    local arch version tmp
+# Distro packages lag (Ubuntu 26.04 ships 1.60), so take the official .deb. A
+# subshell, so that the EXIT trap removes the download however this ends.
+install_rclone() (
     arch="$(dpkg --print-architecture)"
-    version="$(curl -fsS https://downloads.rclone.org/version.txt | sed 's/^rclone //')"
+    case "$arch" in
+        amd64) sha="$RCLONE_SHA256_AMD64" ;;
+        arm64) sha="$RCLONE_SHA256_ARM64" ;;
+        *)
+            echo "ERROR: no pinned rclone for architecture '$arch' (amd64 and arm64 only);" \
+                "install rclone >= 1.$RCLONE_MIN_MINOR by hand" >&2
+            exit 1
+            ;;
+    esac
+    deb="rclone-v$RCLONE_VERSION-linux-$arch.deb"
     tmp="$(mktemp -d)"
-    curl -fsS -o "$tmp/rclone-$version-linux-$arch.deb" \
-        "https://downloads.rclone.org/$version/rclone-$version-linux-$arch.deb"
-    curl -fsS "https://downloads.rclone.org/$version/SHA256SUMS" \
-        | grep " rclone-$version-linux-$arch.deb\$" > "$tmp/SHA256SUMS"
-    (cd "$tmp" && sha256sum -c --quiet SHA256SUMS)
-    dpkg -i "$tmp/rclone-$version-linux-$arch.deb" >/dev/null
-    rm -rf "$tmp"
+    trap 'rm -rf "$tmp"' EXIT
+    curl -fsS -o "$tmp/$deb" "https://downloads.rclone.org/v$RCLONE_VERSION/$deb"
+    if ! printf '%s  %s\n' "$sha" "$tmp/$deb" | sha256sum -c --status; then
+        echo "ERROR: $deb does not match its pinned sha256; nothing was installed" >&2
+        exit 1
+    fi
+    dpkg -i "$tmp/$deb" >/dev/null
     echo "==> Installed $(rclone version | head -n1)"
-}
+)
 
 if [ "${1:-}" = "--install" ]; then
     if [ "$(id -u)" -ne 0 ] || [ ! -d /etc/cron.d ]; then

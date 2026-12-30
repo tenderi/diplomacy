@@ -453,8 +453,10 @@ with rclone and deletes remote copies older than 60 days
 toolkit's copy of `backup.sh`, never the checkout's: rclone's config holds the
 backup store's key, so no deploy changes what root runs at night.
 `install.sh` (and `--toolkit`) runs its `backup.sh --install`, which (re)installs
-that job and installs rclone from rclone.org (checksum-verified) if it is missing
-or older than 1.64 (Ubuntu's own package is years older).
+that job and, if rclone is missing or older than 1.64 (Ubuntu's own package is
+years older), installs the release `backup.sh` pins: a fixed version from
+rclone.org with a sha256 for amd64 and arm64. A download that doesn't match
+installs nothing and fails the run; other architectures need rclone by hand.
 
 The remote is `BACKUP_RCLONE_REMOTE` (in `.env`; default
 `offsite:diplomacy-backups`, i.e. a remote named `offsite`). Until a remote with
@@ -465,7 +467,8 @@ non-zero with an `ERROR:` line (the local dump is kept either way).
 ### One-time setup: an append-only S3 bucket
 
 The VPS is the public, least-trusted host, so the backup store must not trust
-it: whoever controls the VPS controls whatever key rclone holds. Give it a key
+it, and it must hold no login that reaches anything but the backups (never a
+personal cloud account): whoever controls the VPS controls whatever key rclone holds. Give it a key
 that can **add backups but never delete them**, and let the store expire old
 copies itself. With Amazon S3:
 
@@ -495,10 +498,12 @@ cd ~/diplomacy && ./backup.sh   # expect "off-host copy done"
 
 Other projects on the host can share the bucket under their own prefixes
 (`offsite:<project>-backups`). Any other rclone backend works too: name the
-remote `offsite`, or set `BACKUP_RCLONE_REMOTE`. Check the tail of
+remote `offsite`, or set `BACKUP_RCLONE_REMOTE`, with a credential limited to the
+backup store, as above. Check the tail of
 `/var/log/diplomacy-backup.log` now and then; every successful night ends with
-`off-host copy done`. To take a newer rclone,
-`dpkg -r rclone && sudo ./install.sh --toolkit`.
+`off-host copy done`. An installed rclone of 1.64 or newer is left alone. To move
+to a newer pinned release (after bumping the pin in `backup.sh`, see its
+comment), `dpkg -r rclone && sudo ./install.sh --toolkit`.
 
 Restore into an empty database:
 
