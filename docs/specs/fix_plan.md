@@ -35,7 +35,7 @@ engine, every order-menu entry validated) found no adjudication defect, but two 
       your own A RUH") although they stopped France's own move.
       `_support_decisive_elsewhere` in `adjudicator/movement.py` counts only the
       prevent-strength case (DATC 6.E.12).
-- [ ] **FA2**: a support-move that can never work is accepted with no note: `A CON S A RUM -
+- [x] **FA2**: a support-move that can never work is accepted with no note: `A CON S A RUM -
       BUL` with RUM empty, `A BUL S A SER - CON` (SER cannot reach CON). The order menus
       already leave them out; the submission reply should say why such an order will fail,
       as it does for off-route convoys (`server/order_notes.py`).

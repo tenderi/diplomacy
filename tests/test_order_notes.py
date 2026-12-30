@@ -469,3 +469,36 @@ def test_a_support_note_says_auto_processing_waits_when_nothing_else_will_proces
     assert [n["text"] for n in out["orders"][0]["notes"]] == [
         "A MAR supports A PAR - BUR, but A PAR has no order, and auto-processing waits until every unit has one"
     ]
+
+
+def test_a_support_of_an_empty_province_says_there_is_nothing_to_support() -> None:
+    state = _state("TURKEY A CON")
+    expected = ["A CON cannot give this support: there is no unit in RUM to support, so the order will have no effect"]
+    out = order_notes(_MAP, state, "TURKEY", ["A CON S A RUM - BUL"])
+    assert [e["ok"] for e in out["orders"]] == [True]
+    assert [e["notes"][0]["text"] for e in out["orders"]] == expected
+    assert out["orders"][0]["notes"][0]["kind"] == "impossible"
+
+
+def test_a_support_move_the_unit_can_never_reach_says_so() -> None:
+    state = _state("TURKEY A BUL", "AUSTRIA A SER")
+    out = order_notes(_MAP, state, "TURKEY", ["A BUL S A SER - CON"])
+    assert out["orders"][0]["ok"] is True
+    assert [n["text"] for n in out["orders"][0]["notes"]] == [
+        "A BUL supports Austria's A SER - CON, but Austria's A SER can never get to CON: "
+        "it is not next to it, and no chain of fleets could convoy it there"
+    ]
+
+
+def test_a_valid_support_move_has_no_note() -> None:
+    state = _state("TURKEY A BUL", "AUSTRIA A SER")
+    assert _notes(state, "TURKEY", "A BUL S A SER - GRE")["A BUL S A SER - GRE"] == []
+
+
+def test_a_support_hold_of_an_empty_province_says_there_is_nothing_to_support() -> None:
+    state = _state("TURKEY A BUL")
+    out = order_notes(_MAP, state, "TURKEY", ["A BUL S A RUM"])
+    assert out["orders"][0]["ok"] is True
+    assert [n["text"] for n in out["orders"][0]["notes"]] == [
+        "A BUL cannot give this support: there is no unit in RUM to support, so the order will have no effect"
+    ]
