@@ -911,9 +911,7 @@ export default function GameView() {
    *  only once every unit that must act has an explicit order. So a submission from the
    *  panel sends that default for each unit left blank. */
   function withDefaultOrders(orders: string[]): string[] {
-    const ordered = new Set(
-      orders.map((o) => extractUnitFromOrderString(o.replace(/^\s*D\s+/i, ''))).filter(Boolean)
-    )
+    const ordered = new Set(orders.map((o) => extractUnitFromOrderString(o)).filter(Boolean))
     const retreat = state?.phase_type === 'RETREAT'
     const defaults = myUnits
       .filter((u) => Boolean(u.is_dislodged) === retreat && !ordered.has(unitKey(u)))

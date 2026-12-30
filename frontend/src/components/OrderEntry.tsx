@@ -550,6 +550,8 @@ const provinceOf = (location: unknown): string => String(location ?? '').split('
 function retreatOutcome(r: OrderResultEntry, afterwards: OrderResultEntry[], provinceNames: ProvinceNames): string {
   const province = provinceOf(r.order.unit)
   const next = afterwards.find((a) => a.order.power === r.order.power && provinceOf(a.order.unit) === province)
+  // No retreat was open, so the disband was not the player's doing.
+  if (r.retreat_options.length === 0) return 'It had nowhere to retreat and was disbanded.'
   if (!next) return 'It was then disbanded.'
   if (next.order.type === 'RETREAT') {
     const dest = provinceLabel(provinceOf(next.order.dest), provinceNames)

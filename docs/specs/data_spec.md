@@ -48,7 +48,7 @@ DislodgedUnit(unit: Unit, attacker_origin: Optional[str] = None,
 Carries everything the retreat phase needs precomputed: the province the dislodging
 attack came from (`None` if that attack was convoyed — no shared-border block applies),
 and the full legal retreat set already computed against post-resolution occupancy (see
-`adjudication.md` §8). Empty `retreats` means the unit is trapped and must disband.
+`adjudication.md` §8). Empty `retreats` means the unit is trapped and is disbanded without an order.
 
 ### Orders
 
@@ -784,8 +784,11 @@ gives them: `order_notes(map, state, power, orders)` takes the board and the pow
   (the player's own supported or convoyed unit is ordered otherwise, or has no order),
   `same_destination` (two own units into one province; it names the support that would
   take the province instead, `F BLA S A GAL - RUM`, when this unit could legally give it), `own_unit_support` (a support
-  for an attack on the player's own unit, DATC 6.D.10). Set notes: `unordered` (a unit
-  with no order holds; a dislodged one is disbanded; it carries `unit`, the unit's label
+  for an attack on the player's own unit, DATC 6.D.10), `same_retreat` (two or more own
+  units retreating into one province, coasts counted as that province: all are disbanded;
+  each of those orders carries the same text). Set notes: `unordered` (a unit
+  with no order holds; a dislodged one is disbanded, and one with no retreat is not
+  reported, as it is disbanded whatever its player does; it carries `unit`, the unit's label
   (`A PAR`). In a movement phase of an `auto_process` game with no deadline, nothing
   processes the turn until every unit has an order, so the text says "A PAR has no order,
   and auto-processing waits until every unit has one" instead of "...so it will hold"), `builds_left`, `disbands_left`.

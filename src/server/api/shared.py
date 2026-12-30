@@ -1287,7 +1287,7 @@ def turn_message(
                     f"{', '.join(retreat['options'])}, or disband. With no order it is disbanded."
                 )
             else:
-                lines.append(f"Your {retreat['unit']}{of} was dislodged and has nowhere to retreat: it must disband.")
+                lines.extend(trapped_lines({power: [retreat["unit"]]}, tagged=several))
         if duty.get("build"):
             notes = []
             if duty.get("sites"):
