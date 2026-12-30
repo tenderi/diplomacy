@@ -20,11 +20,11 @@
 - **Open tracks:** EU (the December 2026 security review, highest priority), ER (drop a
   temporary pip-audit ignore, once Pillow ships a fix) and F (a human playing the game end to
   end, which is the maintainer's; the first play-throughs are under way).
-- **What an agent can pick next:** nothing in EU until the maintainer has acted. EU-M2 (host)
-  and EU-L4 are ready in #660, which only the maintainer merges; EU-M2 (history) step 3b waits
-  on whether dropping the columns is a major; EU-H2 is settings only they can change.
-- **Waiting for `sudo ./install.sh --toolkit` on the host:** EU-C1, EU-L7 and EU-L10 are done in
-  the repository and take effect in production only then.
+- **What an agent can pick next:** nothing in EU until the maintainer has acted: EU-M2
+  (history) step 3b waits on whether dropping the columns is a major, and EU-H2 is settings
+  only they can change.
+- **Waiting for `sudo ./install.sh --toolkit` on the host:** EU-C1, EU-L7, EU-L10, EU-M2
+  (host) and EU-L4 are done in the repository and take effect in production only then.
 - Keep this block to the current state: what is open and what to pick next. A finished
   task's write-up goes in its commit message, not here.
 
@@ -53,7 +53,7 @@ host toolkit or the compose file and need the maintainer's approval on the host.
 - [x] **EU-M1**: `users.token_version`, bumped on password reset and "log out everywhere".
 - [x] **EU-M3**: decide and enforce the read visibility of group and private games.
 - [x] **EU-M2** (application): per-user cap of 5 unfinished games and 10 creations an hour; sandbox rate limits.
-- [ ] **EU-M2 (host)**: `cpus: 0.75` on the API container (a compose change: the maintainer approves it).
+- [x] **EU-M2 (host)**: `cpus: "0.75"` on the API container (a compose change: in production once the maintainer approves it on the host).
 - [ ] **EU-M2 (history)**: per-turn history rows instead of the ever-growing `order_history`/`resolution_history` JSON columns.
   - [x] Step 1: the `game_turn_history` table, backfilled by its migration, written in the same transaction as the JSON columns by every writer of them; reads stay on the JSON columns.
   - [x] Step 2: switch every read of `order_history`/`resolution_history` (`GameRepo.get_order_history`, `.get_resolution_history`, `restore_state`'s `last_resolution`) to the table.
@@ -68,7 +68,7 @@ host toolkit or the compose file and need the maintainer's approval on the host.
 - [x] **EU-L5 (maintainer)**: nginx answers 404 for every route only the admin token opens (`/api/admin/*`, `/api/games/import`, `/api/games/add_player`, a game's `export`, `restore/*` and `players/*/mark_inactive`); the maintainer uses them over SSH at `127.0.0.1:8000`, which does not pass nginx. A test derives the routes from the app, so a new admin route must be added to the rule.
 - [x] **EU-L6**: a wrong DAIDE `IAM` passcode locks its power 5 s, doubling per consecutive failure up to 60 s (a right `IAM` resets it); at most 64 concurrent connections; `DAIDE_BIND` documented as loopback-only.
 - [x] **EU-L7** *(host)*: the agent DB role is a column allow-list (revoke all, then grant; no default privileges), without any Telegram id or `messages.sender_user_id`; a test forces a decision on every new column; `agent_shell.sh sql` refuses `SET`/`RESET`/`set_config`/`DO`/`CREATE`/`WRITE`/`U&` (read-only and the 30 s statement timeout stay) and bounds the whole call to 60 s inside the container; the large-object write functions are revoked from `PUBLIC`. Production keeps the old role until the maintainer reinstalls the toolkit.
-- [ ] **EU-L4**: the other low finding, its own task when picked up.
+- [x] **EU-L4** *(host)*: Postgres and Caddy are pinned by digest (`test_supply_chain.py`); Renovate proposes new ones, labelled `host-approval`, and never merges them.
 - [x] **EU-L10** *(host)*: `backup.sh` installs one pinned rclone release (version and per-architecture sha256, from the PGP-verified SHA256SUMS). The personal-cloud-login half no longer applies (checked 2026-12-30: the host's only remotes are an S3 key limited to the backup bucket and an alias to it). Takes effect when the maintainer reinstalls the toolkit.
 - [ ] **Done when:** every finding above is fixed or explicitly accepted by the maintainer,
       and `SECURITY_REVIEW.md` is removed or replaced by a fresh review.

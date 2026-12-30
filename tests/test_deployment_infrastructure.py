@@ -272,6 +272,9 @@ class TestHostScripts:
         assert compose.count("cap_add:") == 4  # postgres, the two nginx, caddy: named ones only
         # A runaway container must not starve the host's other projects.
         assert compose.count("mem_limit:") == 6 and compose.count("pids_limit:") == 6
+        # Nor may map rendering take the host's only vCPU from them (EU-M2).
+        api = compose.split("\n  diplomacy_api:", 1)[1].split("\n  diplomacy_bot:", 1)[0]
+        assert '\n    cpus: "0.75"\n' in api
         assert "DIPLOMACY_API_DOCS=0" in compose
 
     def test_the_docs_site_builds_strictly_and_is_served_only_through_caddy(self) -> None:
@@ -325,8 +328,8 @@ class TestComposeImages:
             "      labels:\n        - org.opencontainers.image.source=https://github.com/tenderi/diplomacy\n"
         ) in compose
 
-    def test_the_resolved_build_config_carries_the_prune_label(self) -> None:
-        """What Compose actually hands the builder, not just the file's text."""
+    def test_the_resolved_config_carries_the_prune_label_and_the_cpu_limit(self) -> None:
+        """What Compose actually hands the builder and the daemon, not just the file's text."""
         docker = shutil.which("docker")
         if docker is None or subprocess.run([docker, "compose", "version"], capture_output=True).returncode != 0:
             pytest.skip("docker compose not installed")
@@ -344,6 +347,7 @@ class TestComposeImages:
             assert services[name]["build"]["labels"] == {
                 "org.opencontainers.image.source": "https://github.com/tenderi/diplomacy"
             }, name
+        assert {n: s["cpus"] for n, s in services.items() if "cpus" in s} == {"diplomacy_api": 0.75}
 
 
 class TestInstallToolkitRuns:
@@ -511,6 +515,8 @@ class TestUpgradeRuns:
         assert f"TAG={sha} compose pull --quiet {' '.join(self.OWN)}" in calls
         assert not any(" build" in c for c in calls)
         assert not any("builder prune" in c for c in calls)  # nothing was built here
+        # Every service, with the default pull policy: this is what pulls a new postgres
+        # or caddy digest (EU-L4), which the pull above leaves out.
         assert f"TAG={sha} compose up -d --no-build --remove-orphans" in calls
         assert self.env_after == f"A=1\nDIPLOMACY_IMAGE_TAG={sha}\n"
 

@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Dependency updates as PRs that merge themselves once the Test Suite passes, then deploy like any merge. Replaces Dependabot (v5.16.3) and keeps its rules: a week's release age (security fixes exempt), hash-locked Python regenerated with pip-compile, actions by commit SHA, base images by digest, npm without install scripts, and docker-compose.yml never touched (a host change needs the maintainer's approval). tests/test_supply_chain.py checks these. forkProcessing: this repository is a fork on GitHub, and Renovate skips a fork unless its config says otherwise.",
+  "description": "Dependency updates as PRs that merge themselves once the Test Suite passes, then deploy like any merge. Replaces Dependabot (v5.16.3) and keeps its rules: a week's release age (security fixes exempt), hash-locked Python regenerated with pip-compile, actions by commit SHA, base images by digest, npm without install scripts. One exception to merging: docker-compose.yml (the postgres and caddy digests) is a host change, so its updates are proposed but never merged here; the maintainer approves them on the host first. tests/test_supply_chain.py checks these. forkProcessing: this repository is a fork on GitHub, and Renovate skips a fork unless its config says otherwise.",
   "extends": [
     "config:recommended",
     "helpers:pinGitHubActionDigests",
@@ -21,7 +21,6 @@
   "constraints": { "python": "==3.14.*" },
   "pip_requirements": { "enabled": false },
   "pep621": { "enabled": false },
-  "docker-compose": { "enabled": false },
   "pip-compile": {
     "managerFilePatterns": [
       "/(^|/)requirements(-api|-bot)?\\.txt$/",
@@ -59,6 +58,31 @@
     {
       "matchManagers": ["dockerfile"],
       "groupName": "base images"
+    },
+    {
+      "description": "docker-compose.yml decides what the containers may touch on the host: after a merge that changes it, every deploy is refused until the maintainer approves it there (host/deploy_hook.sh). So propose, never merge.",
+      "matchManagers": ["docker-compose"],
+      "automerge": false,
+      "rebaseWhen": "conflicted",
+      "groupName": "compose images",
+      "labels": ["host-approval"],
+      "commitMessagePrefix": "Host approval needed:",
+      "prBodyNotes": [
+        "**Never merge this without the maintainer.** It changes `docker-compose.yml`: once merged, every deploy is refused until the maintainer approves it on the host (`docs/DEPLOYMENT.md`, \"Approving a host change\"). Read the release notes between the two versions first."
+      ]
+    },
+    {
+      "description": "Our own images are tagged by commit (upgrade.sh), not by a version Renovate could move.",
+      "matchManagers": ["docker-compose"],
+      "matchPackageNames": ["ghcr.io/tenderi/**"],
+      "enabled": false
+    },
+    {
+      "description": "A new Postgres major can't read the old data directory: it needs a dump and restore by hand.",
+      "matchManagers": ["docker-compose"],
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
     }
   ]
 }

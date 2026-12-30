@@ -1,20 +1,23 @@
 """Supply-chain pins: what CI and the images install is exactly what was reviewed.
 
 - every GitHub Action is pinned to a full commit SHA (a tag can be moved);
-- every Dockerfile base image is pinned by digest;
+- every Dockerfile base image, and every compose image not our own, is pinned by digest;
 - every Python install is hash-locked, from a lock generated from its .in file;
 - the API image installs only its runtime lock, not the test tooling;
 - no npm dependency runs an install script, and CI audits what ships;
-- Renovate proposes updates only after a week (security fixes exempt), never
-  touches docker-compose.yml, and regenerates locks only through pip-compile.
+- Renovate proposes updates only after a week (security fixes exempt), never merges
+  one to docker-compose.yml, and regenerates locks only through pip-compile.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).parent.parent
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
@@ -45,6 +48,20 @@ def test_every_base_image_is_pinned_by_digest(dockerfile: Path) -> None:
     bases = re.findall(r"^FROM (\S+)", dockerfile.read_text(), re.MULTILINE)
     assert bases, dockerfile
     assert [b for b in bases if not re.search(r"@sha256:[0-9a-f]{64}$", b)] == []
+
+
+def test_every_third_party_compose_image_is_pinned_by_digest() -> None:
+    """EU-L4: a bare tag is pulled once and never again, and is whatever it means that day."""
+    services = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
+    images = {name: svc["image"] for name, svc in services.items()}
+    # Our own are tagged by the commit deploy.yml built them from (upgrade.sh).
+    own = {n for n, image in images.items() if image.startswith("ghcr.io/tenderi/diplomacy-")}
+    third_party = {n: image for n, image in images.items() if n not in own}
+    assert set(third_party) == {"postgres", "caddy"}
+    assert {n: i for n, i in third_party.items() if not re.search(r":[\w.-]+@sha256:[0-9a-f]{64}$", i)} == {}
+    # upgrade.sh leaves these two to `up`, which pulls what is missing; a
+    # pull_policy would make a new digest fail, or contact the registry every deploy.
+    assert [n for n in third_party if "pull_policy" in services[n]] == []
 
 
 @pytest.mark.parametrize("lock", LOCKS, ids=str)
@@ -118,8 +135,6 @@ def test_npm_never_runs_install_scripts_in_the_frontend() -> None:
 
 
 def test_renovate_keeps_the_supply_chain_rules() -> None:
-    import json
-
     config = json.loads((ROOT / "renovate.json").read_text())
     assert not (ROOT / ".github" / "dependabot.yml").exists(), "one updater, not two"
     # GitHub counts this repository as a fork of diplomacy/diplomacy, and the
@@ -131,8 +146,6 @@ def test_renovate_keeps_the_supply_chain_rules() -> None:
             if r.get("matchDepNames") == ["python"] and set(r["matchUpdateTypes"]) == {"major", "minor"}] == [False]
     # A fix for a known advisory doesn't wait out the week.
     assert config["vulnerabilityAlerts"]["minimumReleaseAge"] is None
-    # docker-compose.yml is a host change (deploy_hook.sh): never auto-proposed.
-    assert config["docker-compose"] == {"enabled": False}
     # Locks change only by regenerating them, so hashes stay whole.
     assert config["pip_requirements"] == {"enabled": False}
     patterns = [p.strip("/") for p in config["pip-compile"]["managerFilePatterns"]]
@@ -140,3 +153,35 @@ def test_renovate_keeps_the_supply_chain_rules() -> None:
         assert any(re.search(p, lock) for p in patterns), lock
     assert config["ignoreScripts"] is True
     assert {"helpers:pinGitHubActionDigests", "docker:pinDigests"} <= set(config["extends"])
+
+
+def test_renovate_proposes_compose_updates_but_never_merges_them() -> None:
+    """docker-compose.yml is a host change: once merged, deploy_hook.sh refuses every
+    deploy until the maintainer approves it, so nothing may merge one unattended."""
+    config = json.loads((ROOT / "renovate.json").read_text())
+    assert "docker-compose" not in config  # the manager is on: it would be {"enabled": false}
+    assert config["automerge"] is True and config["major"] == {"automerge": True}  # what the rule overrides
+
+    def settings(package: str, update_type: str) -> dict[str, Any]:
+        """The package rules for one compose image, in order: later ones win."""
+        merged: dict[str, Any] = {}
+        for rule in config["packageRules"]:
+            names = rule.get("matchPackageNames", rule.get("matchDepNames", [package]))
+            if (
+                "docker-compose" in rule.get("matchManagers", ["docker-compose"])
+                and any(package == n or (n.endswith("/**") and package.startswith(n[:-2])) for n in names)
+                and update_type in rule.get("matchUpdateTypes", [update_type])
+            ):
+                merged |= rule
+        return merged
+
+    for package in ("postgres", "caddy"):
+        for update_type in ("minor", "patch", "pin", "digest"):
+            rule = settings(package, update_type)
+            assert rule["automerge"] is False and rule.get("enabled", True), (package, update_type)
+            assert rule["labels"] == ["host-approval"]
+            assert rule["commitMessagePrefix"] == "Host approval needed:"
+            assert "Never merge this without the maintainer" in rule["prBodyNotes"][0]
+    assert settings("caddy", "major")["automerge"] is False
+    assert settings("postgres", "major")["enabled"] is False  # needs a dump and restore
+    assert settings("ghcr.io/tenderi/diplomacy-api", "digest")["enabled"] is False

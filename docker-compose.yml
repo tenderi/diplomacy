@@ -18,6 +18,11 @@
 # `upgrade.sh --build`) still builds them locally; without DIPLOMACY_IMAGE_TAG
 # a local build is tagged `local`. A host build carries the same source label
 # as the GHCR images, which is what upgrade.sh prunes old images by.
+#
+# postgres and caddy are pinned by digest (the multi-arch index), so the host runs
+# the image that was reviewed, not whatever the tag means that day. Renovate
+# proposes a new digest as a PR it never merges; `up` pulls it once the maintainer
+# has approved this file on the host (docs/DEPLOYMENT.md, "Approving a host change").
 
 # The project name, fixed rather than taken from the directory name: this
 # file lived in new_implementation/ until v3.0.1, and moving it must not
@@ -39,7 +44,8 @@ x-logging: &logging
 
 services:
   postgres:
-    image: postgres:16-alpine
+    # PostgreSQL 16.16. Only 16.x here: a new major needs a dump and restore.
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     environment:
       - POSTGRES_USER=diplomacy
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (ensure_env.sh generates one)}
@@ -121,6 +127,8 @@ services:
     cap_drop:
       - ALL
     # Map rendering is the peak; a runaway must not starve the host's other projects.
+    # The host has one vCPU: at most three quarters of it, even when it is idle.
+    cpus: "0.75"
     mem_limit: 768m
     pids_limit: 200
 
@@ -219,7 +227,8 @@ services:
     # HTTPS for the site: only started when DOMAIN is set in .env, because
     # ensure_env.sh then sets COMPOSE_PROFILES=tls. Caddy gets and renews the
     # certificate itself and redirects http:// to https:// (docker/Caddyfile).
-    image: caddy:2-alpine
+    # Caddy 2.11.9. It also reads the host's other site files: validate those first.
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     profiles: ["tls"]
     environment:
       - DOMAIN=${DOMAIN:-}
