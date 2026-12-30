@@ -186,11 +186,14 @@ function SubmitOrdersButton({
   disabled,
   submitting,
   saveState,
+  owed,
 }: {
   onSubmit: () => void
   disabled?: boolean
   submitting?: boolean
   saveState: OrderSaveState
+  /** Saved, but still owing: e.g. "1 build still to choose or waive". Replaces "All orders saved". */
+  owed?: string
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -202,7 +205,7 @@ function SubmitOrdersButton({
         {submitting ? 'Submitting...' : saveState === 'unsaved' ? 'Submit orders (unsaved changes)' : 'Submit orders'}
       </Button>
       {saveState === 'saved' && !submitting && (
-        <span className="text-sm text-muted-foreground">All orders saved</span>
+        <span className="text-sm text-muted-foreground">{owed ? `Saved \u2014 ${owed}` : 'All orders saved'}</span>
       )}
       {saveState === 'none' && !submitting && (
         <span className="text-sm text-muted-foreground">No orders submitted yet</span>
@@ -528,6 +531,13 @@ export function BuildOrdersSection({
           }}
           submitting={submitting}
           saveState={orderSaveState(buildOrderSlots.filter(Boolean), savedOrders)}
+          owed={
+            unused > 0
+              ? adjustment?.action === 'disband'
+                ? `${unused} disband${unused === 1 ? '' : 's'} still to choose`
+                : `${unused} build${unused === 1 ? '' : 's'} still to choose or waive`
+              : undefined
+          }
         />
       )}
     </>

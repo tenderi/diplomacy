@@ -366,6 +366,22 @@ describe('BuildOrdersSection', () => {
       expect(screen.getByText('All orders saved')).toBeTruthy()
       expect(screen.getByRole('button', { name: 'Submit orders' })).toBeTruthy()
     })
+    it('says what is still owed when saved orders leave a build slot empty', () => {
+      render(<BuildOrdersSection {...props} buildOrderSlots={['WAIVE', '']} savedOrders={['WAIVE']} />)
+      expect(screen.getByText('Saved \u2014 1 build still to choose or waive')).toBeTruthy()
+      expect(screen.queryByText('All orders saved')).toBeNull()
+    })
+    it('says what is still owed for unchosen disbands', () => {
+      render(
+        <BuildOrdersSection
+          {...props}
+          adjustment={{ action: 'disband', delta: -2, slots: 2 } as never}
+          buildOrderSlots={['D A MOS', '']}
+          savedOrders={['D A MOS']}
+        />
+      )
+      expect(screen.getByText('Saved \u2014 1 disband still to choose')).toBeTruthy()
+    })
     it('shows no cue while the server baseline is unknown', () => {
       render(<BuildOrdersSection {...props} buildOrderSlots={['BUILD A MOS', '']} />)
       expect(screen.queryByText('All orders saved')).toBeNull()
