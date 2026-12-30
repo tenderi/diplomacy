@@ -202,8 +202,8 @@ React 18 + Vite + TypeScript SPA with Tailwind + shadcn/ui. Routes: `/`, `/login
 An unattended Claude Code "lead" develops this project on its own:
 `.github/workflows/lead-agent.yml` runs it nightly and whenever an authorized user opens
 or comments on an issue. Its rules are in **[`.claude/lead/CHARTER.md`](.claude/lead/CHARTER.md)**:
-the two hard limits (the repo keeps existing; the home server is never touched), whose
-input counts as an instruction, and the run cycle. It triages issues, finds its own work,
+the three hard limits (the repo keeps existing; the home server is never touched; users'
+data and the secrets never leak), whose input counts as an instruction, and the run cycle. It triages issues, finds its own work,
 delegates to the `worker` and `reviewer` subagents in `.claude/agents/`, merges, and
 checks the deploy. It reports in the pinned **Lead agent journal**, a new issue each week (charter §The weekly journal). Off switch:
 `gh variable set LEAD_AGENT_ENABLED --body false -R tenderi/diplomacy`.

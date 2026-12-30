@@ -36,8 +36,16 @@ last_words=""
 subagent_reports=""
 [ -s "$transcript" ] && subagent_reports=$(jq -r 'select(.type=="system" and .subtype=="task_notification")
     | "- **\(.status // "?")**: \(.summary // "" | gsub("\n"; " ") | .[0:600])"' "$transcript" 2>/dev/null | tail -n 12)
-open_prs=$(gh pr list -R "$GITHUB_REPOSITORY" --json number,title,headRefName \
-             -q '.[] | "- #\(.number) \(.title) (`\(.headRefName)`)"' 2>/dev/null)
+# The entry is posted under the owner's name, so the next lead reads it as authorized text.
+# A stranger's title or branch must not get into it: the charter's open-PR filter, and only
+# the number for the rest. With no AUTHORIZED_USERS, every PR is the rest.
+open_prs=$(gh pr list -R "$GITHUB_REPOSITORY" --json number,title,headRefName,author,labels -q '
+    (env.AUTHORIZED_USERS // "" | ascii_downcase | split(" ") - [""]) as $ok
+    | .[]
+    | if ($ok | length) > 0
+        and ((.author.login | ascii_downcase | IN($ok[])) or any(.labels[]; .name == "agent")
+             or (.author.is_bot and .author.login == "app/renovate"))
+      then "- #\(.number) \(.title) (`\(.headRefName)`)" else "- skipped #\(.number)" end' 2>/dev/null)
 
 body=$(cat <<MD
 ## Run $(date -u +%Y-%m-%d) — stopped: ${outcome}
