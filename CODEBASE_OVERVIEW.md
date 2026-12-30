@@ -82,7 +82,7 @@ and full field list.
 |---|---|
 | `database.py` | ORM models (`GameModel`, `UserModel`, `PlayerModel`, plus the messaging, channel, outbox and feedback models) and `utcnow_naive()`. |
 | `database_service.py` | `DatabaseService` — the DAL for everything **not** engine-coupled: users, players, messages, channels, waiting list, bot outbox, feedback. |
-| `game_repo.py` | `GameRepo` — the game-state repository: `state_json`, `pending_orders`, `last_resolution`, `order_history`. The only persistence path for game state; `save_state` and `modify_state_json` (concede's locked read-modify-write of the board) take an `expected_phase_code`, checked on a row locked `FOR UPDATE`, and raise `StaleGameError` (→ HTTP 409) on a concurrent write. |
+| `game_repo.py` | `GameRepo` — the game-state repository: `state_json`, `pending_orders`, `last_resolution`, and the past turns in `game_turn_history`. The only persistence path for game state; `save_state` and `modify_state_json` (concede's locked read-modify-write of the board) take an `expected_phase_code`, checked on a row locked `FOR UPDATE`, and raise `StaleGameError` (→ HTTP 409) on a concurrent write. |
 
 ### `games` table — the columns that matter
 
@@ -91,7 +91,6 @@ and full field list.
 | `state_json` | The serialized `GameState` — authoritative source of truth for the board. |
 | `pending_orders` | `{power: [order_str]}`, submitted but not yet adjudicated. |
 | `last_resolution` | Most recent `Resolution`, kept for resolution-map rendering. |
-| `order_history` | `{turn: {power: [order_str]}}`, appended every `process_turn`; powers `/orders/history`. |
 
 Plus denormalized convenience columns (`map_name`, `current_turn`, `phase_code`, `status`,
 `deadline`, `channel_id`, ...) kept in sync for code that doesn't want to parse

@@ -10,7 +10,7 @@ Telegram Bot ──┐
 React SPA ─────┼──► FastAPI (port 8000) ──► GameService ──► GameRepo ──► Postgres
 DAIDE clients ─┘         │                        │
                          │                        └─ (state_json / pending_orders /
-                         │                            last_resolution / order_history)
+                         │                            last_resolution / turn history)
                          └── engine.Game (pure logic, no I/O) ──► src/rendering (PNG maps)
 ```
 
@@ -142,17 +142,18 @@ another power's pending orders: those are secret until the turn is processed.
 A game row (`games` table) stores the **whole `GameState`** as `state_json`
 (`engine.serialization.state_to_dict`), not a normalized relational breakdown of units
 and orders. Alongside it: `pending_orders` (`{power: [order_str]}`, submitted but not yet
-adjudicated), `last_resolution` (the most recent `Resolution`, kept only so the
-resolution-map renderer has something to draw arrows from), and `order_history`
-(`{turn: {power: [order_str]}}`, appended on every `process_turn`, powering the
-Telegram bot's order-history view). Player-to-power assignments live in the separate
+adjudicated) and `last_resolution` (the most recent `Resolution`, kept only so the
+resolution-map renderer has something to draw arrows from). The past turns are rows of
+`game_turn_history`, one per `process_turn`, written in the same transaction as the board:
+the turn's orders (`{power: [order_str]}`) and their resolution, which the order history,
+the earlier turns' results and maps, and the saved-game export read. Player-to-power assignments live in the separate
 `players` table (never engine-coupled). See `data_spec.md` for the exact column list.
 
 `GameService` (`src/server/game_service.py`) is the funnel:
 `create_game` / `submit_orders` / `process_turn` / `view` / `last_resolution` /
 `order_history`. `process_turn` loads `state_json`, parses `pending_orders`, calls
-`Game.adjudicate()`, and persists the next `state_json` + `last_resolution` +
-appended `order_history`, then clears `pending_orders`. `view` builds the
+`Game.adjudicate()`, and persists the next `state_json` + `last_resolution` + the turn's
+`game_turn_history` row, clearing `pending_orders`. `view` builds the
 GameState-native API response shape consumed by the frontend, the bot, and DAIDE (see
 `data_spec.md` §API view shape).
 

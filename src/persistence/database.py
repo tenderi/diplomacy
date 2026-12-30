@@ -89,15 +89,12 @@ class GameModel(Base):
     # The most recent adjudication result (engine.serialization.resolution_to_dict),
     # kept only for rendering the resolution map after a turn is processed.
     last_resolution = Column(JSON, nullable=True)
-    # Per-turn history of the orders players submitted, {turn: {power: [order_str]}},
-    # appended each process_turn. Powers the /orders/history endpoint (state itself is
-    # a single snapshot and does not retain past orders).
+    # Unused, and dropped by a later migration (fix_plan EU-M2 (history) step 3b):
+    # the per-turn orders and resolutions live in ``game_turn_history``. Nothing
+    # reads or writes these two. They are null in a newer game, and in an older one
+    # frozen at the last turn it processed while they were still written, which a
+    # restore does not rewind.
     order_history = Column(JSON, nullable=True)
-    # ``{turn_number_str: resolution_to_dict(...)}``, appended alongside
-    # ``order_history`` on every processed turn. ``last_resolution`` holds only
-    # the newest one and is overwritten each turn, so before this column existed
-    # "what happened in turn 3" was unanswerable once turn 4 had run -- the
-    # orders survived (``order_history``) but their outcomes did not.
     resolution_history = Column(JSON, nullable=True)
     deadline = Column(DateTime, nullable=True)  # Optional deadline for turn processing
     # The deadline whose 10-minute reminder has been sent (naive UTC, like
@@ -452,18 +449,16 @@ def upsert_map_snapshot(
 class GameTurnHistoryModel(Base):
     """One row per processed turn: the orders adjudicated in it and their outcome.
 
-    The per-turn successor of ``games.order_history`` / ``games.resolution_history``
-    (EU-M2): those columns rewrite an ever-growing JSON blob on every save, one
-    row here is written once. During the migration both are written in the same
-    transaction (``upsert_turn_history``) and every read comes from this table, so
-    ``orders`` equals ``order_history[str(turn_number)]`` and ``resolution``
-    equals ``resolution_history[str(turn_number)]`` (null where the column has
-    no key: a turn nobody ordered in has a resolution but no orders)."""
+    The only record of a game's past turns (``last_resolution`` holds just the
+    newest outcome). Written in the same transaction as the board
+    (``upsert_turn_history``), one row a turn, never rewritten by a later one.
+    ``orders`` is null for a turn nobody ordered in, which still has a
+    ``resolution``."""
     __tablename__ = 'game_turn_history'
 
     id = Column(Integer, primary_key=True)
     game_id = Column(Integer, ForeignKey('games.id', ondelete='CASCADE'), nullable=False)
-    # The history key: ``games.current_turn`` when the turn was adjudicated.
+    # ``games.current_turn`` when the turn was adjudicated.
     turn_number = Column(Integer, nullable=False)
     # The phase adjudicated in that turn (``S1901M``); null when unknown (an
     # imported history, or a backfilled turn with no ``map_snapshots`` row).

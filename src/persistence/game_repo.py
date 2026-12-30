@@ -97,35 +97,50 @@ class WaitFlagRaisedError(StaleGameError):
     all, and waits for the flag to be lowered or for the deadline."""
 
 
-def _turns_before(history: Optional[dict[str, Any]], turn: int) -> dict[str, Any]:
-    """The entries of a ``{turn_number_str: ...}`` history for turns before
-    ``turn`` (a key that is not a turn number, only possible in a hand-edited
-    import, is dropped with the rewound turns)."""
-    return {k: v for k, v in (history or {}).items() if str(k).isdigit() and int(k) < turn}
+def _by_turn(history: dict[str, Any]) -> dict[int, Any]:
+    """A ``{turn_number_str: ...}`` history keyed by turn number, without the
+    keys that are not canonical turn numbers (``turn_history_key``, only in a
+    hand-edited import)."""
+    return {n: v for k, v in history.items() if (n := turn_history_key(k)) is not None}
 
 
-def _replace_turn_history(session: Any, row: GameModel) -> None:
-    """Rebuild a game's ``game_turn_history`` rows from its JSON history
-    columns, in the caller's transaction (an import overwrites them wholesale).
-    Each row's phase comes from the turn's ``map_snapshots`` row, now or when
-    it is written (``upsert_map_snapshot``); a key that is not a canonical turn
-    number (``turn_history_key``, only in a hand-edited import) gets no row."""
-    session.query(GameTurnHistoryModel).filter(GameTurnHistoryModel.game_id == row.id).delete(
+def _replace_turn_history(
+    session: Any,
+    game_id: int,
+    *,
+    order_history: Optional[dict[str, Any]],
+    resolution_history: Optional[dict[str, Any]],
+) -> None:
+    """Rebuild a game's ``game_turn_history`` rows from the given histories, in
+    the caller's transaction (an import overwrites them wholesale). A history
+    that is ``None`` keeps what the rows hold. Each row's phase comes from the
+    turn's ``map_snapshots`` row, now or when it is written
+    (``upsert_map_snapshot``)."""
+    held = (
+        session.query(GameTurnHistoryModel.turn_number, GameTurnHistoryModel.orders, GameTurnHistoryModel.resolution)
+        .filter(GameTurnHistoryModel.game_id == game_id)
+        .all()
+    )
+    orders = (
+        _by_turn(order_history) if order_history is not None else {t: o for t, o, _r in held if o is not None}
+    )
+    resolutions = (
+        _by_turn(resolution_history)
+        if resolution_history is not None
+        else {t: r for t, _o, r in held if r is not None}
+    )
+    session.query(GameTurnHistoryModel).filter(GameTurnHistoryModel.game_id == game_id).delete(
         synchronize_session=False
     )
-    orders = {n: v for k, v in dict(row.order_history or {}).items() if (n := turn_history_key(k)) is not None}
-    resolutions = {
-        n: v for k, v in dict(row.resolution_history or {}).items() if (n := turn_history_key(k)) is not None
-    }
     phases = dict(
         session.query(MapSnapshotModel.turn_number, MapSnapshotModel.phase_code)
-        .filter(MapSnapshotModel.game_id == row.id)
+        .filter(MapSnapshotModel.game_id == game_id)
         .all()
     )
     for turn in sorted(set(orders) | set(resolutions)):
         upsert_turn_history(
             session,
-            game_id=int(row.id),
+            game_id=game_id,
             turn_number=turn,
             phase_code=phases.get(turn),
             orders=orders.get(turn),
@@ -168,27 +183,15 @@ def _write_state(
     row.status = status
     if last_resolution is not None:
         row.last_resolution = last_resolution
-    turn_key = str(int(row.current_turn or 0))
-    if order_history_entry:
-        history = dict(row.order_history or {})
-        history[turn_key] = order_history_entry
-        row.order_history = history
-    if resolution_history_entry is not None:
-        # Keyed by the turn being *left behind*, exactly like
-        # ``order_history`` -- so ``order_history[t]`` and
-        # ``resolution_history[t]`` are the orders and their outcomes for
-        # the same turn. ``last_resolution`` still holds the newest one;
-        # this is the one that survives the next turn.
-        resolutions = dict(row.resolution_history or {})
-        resolutions[turn_key] = resolution_history_entry
-        row.resolution_history = resolutions
     if order_history_entry or resolution_history_entry is not None:
-        # EU-M2: the same entries as one ``game_turn_history`` row, in this
-        # transaction (the table is what is read; the JSON columns are still written).
+        # The turn's ``game_turn_history`` row, in this transaction, numbered
+        # by the turn being *left behind*: its orders and their outcome.
+        # ``last_resolution`` holds only the newest outcome; this one survives
+        # the next turn.
         upsert_turn_history(
             object_session(row),
             game_id=int(row.id),
-            turn_number=int(turn_key),
+            turn_number=int(row.current_turn or 0),
             phase_code=adjudicated_phase,
             orders=order_history_entry or None,
             resolution=resolution_history_entry,
@@ -470,8 +473,9 @@ class GameRepo:
     ) -> bool:
         """Persist the next ``GameState`` and bump the phase counter. When given, the
         adjudication ``last_resolution`` is stored for later resolution-map rendering,
-        and ``order_history_entry`` (the just-adjudicated ``{power: [order_str]}``) is
-        appended to ``order_history`` under the turn number being left behind.
+        and ``order_history_entry`` (the just-adjudicated ``{power: [order_str]}``) and
+        ``resolution_history_entry`` (its outcome) become the ``game_turn_history``
+        row of the turn number being left behind.
 
         ``expected_phase_code``, when given, must match the row's current
         ``phase_code`` or a ``StaleGameError`` is raised instead of writing --
@@ -638,11 +642,11 @@ class GameRepo:
 
         ``turn``, the restored snapshot's ``map_snapshots.turn_number`` (the
         board turn ``turn`` began on), rewinds the turn record with the board:
-        ``current_turn`` becomes ``turn``; ``order_history`` and
-        ``resolution_history`` lose every key ``>= turn`` (turn ``turn``'s orders
-        were adjudicated from this board and are about to be replayed);
-        ``last_resolution`` becomes ``resolution_history[turn - 1]``, the turn
-        that produced this board, or null; and the ``map_snapshots`` rows of
+        ``current_turn`` becomes ``turn``; the ``game_turn_history`` rows of
+        turns ``>= turn`` are deleted (turn ``turn``'s orders were adjudicated
+        from this board and are about to be replayed); ``last_resolution``
+        becomes the resolution of turn ``turn - 1``, the turn that produced
+        this board, or null; and the ``map_snapshots`` rows of
         turns after ``turn`` are deleted, since those boards were never reached
         from the restored one and the replayed turns write their own rows under
         the same numbers. ``None`` (a test or tool setting up a board, not a
@@ -664,8 +668,6 @@ class GameRepo:
             if turn is not None:
                 turn = int(turn)
                 row.current_turn = turn
-                row.order_history = _turns_before(row.order_history, turn)
-                row.resolution_history = _turns_before(row.resolution_history, turn)
                 row.last_resolution = (
                     session.query(GameTurnHistoryModel.resolution)
                     .filter(GameTurnHistoryModel.game_id == row.id, GameTurnHistoryModel.turn_number == turn - 1)
@@ -689,7 +691,8 @@ class GameRepo:
         current_turn: Optional[int] = None,
         last_resolution: Optional[dict[str, Any]] = None,
     ) -> None:
-        """Overwrite the per-turn histories wholesale, for importing a saved game.
+        """Overwrite the per-turn histories (``game_turn_history``) wholesale, for
+        importing a saved game; one that is ``None`` is left as it is.
 
         Not part of normal play -- ``save_state`` appends one turn at a time.
         ``current_turn`` is restored alongside them so the next processed turn
@@ -700,12 +703,10 @@ class GameRepo:
             row = self._row(session, game_id)
             if row is None:
                 raise ValueError(f"game {game_id} not found")
-            if order_history is not None:
-                row.order_history = dict(order_history)
-            if resolution_history is not None:
-                row.resolution_history = dict(resolution_history)
             if order_history is not None or resolution_history is not None:
-                _replace_turn_history(session, row)
+                _replace_turn_history(
+                    session, int(row.id), order_history=order_history, resolution_history=resolution_history
+                )
             if current_turn is not None:
                 row.current_turn = int(current_turn)
             if last_resolution is not None:
