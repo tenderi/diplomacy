@@ -1,11 +1,12 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Dependency updates as PRs that merge themselves once the Test Suite passes, then deploy like any merge. Replaces Dependabot (v5.16.3) and keeps its rules: a week's release age (security fixes exempt), hash-locked Python regenerated with pip-compile, actions by commit SHA, base images by digest, npm without install scripts, and docker-compose.yml never touched (a host change needs the maintainer's approval). tests/test_supply_chain.py checks these.",
+  "description": "Dependency updates as PRs that merge themselves once the Test Suite passes, then deploy like any merge. Replaces Dependabot (v5.16.3) and keeps its rules: a week's release age (security fixes exempt), hash-locked Python regenerated with pip-compile, actions by commit SHA, base images by digest, npm without install scripts, and docker-compose.yml never touched (a host change needs the maintainer's approval). tests/test_supply_chain.py checks these. forkProcessing: this repository is a fork on GitHub, and Renovate skips a fork unless its config says otherwise.",
   "extends": [
     "config:recommended",
     "helpers:pinGitHubActionDigests",
     "docker:pinDigests"
   ],
+  "forkProcessing": "enabled",
   "timezone": "Europe/Helsinki",
   "minimumReleaseAge": "7 days",
   "vulnerabilityAlerts": { "enabled": true, "minimumReleaseAge": null },
@@ -28,6 +29,12 @@
     ]
   },
   "packageRules": [
+    {
+      "description": "Python itself moves by hand, everywhere at once (pyproject.toml, .python-version, CI, the images, the hash locks): the Test Suite doesn't build the images, so a new minor would merge and deploy untested. Patch and digest updates still flow.",
+      "matchDepNames": ["python"],
+      "matchUpdateTypes": ["major", "minor"],
+      "enabled": false
+    },
     {
       "description": "Python, minor and patch together (as Dependabot grouped them).",
       "matchManagers": ["pip-compile"],
