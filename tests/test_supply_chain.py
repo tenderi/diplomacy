@@ -206,6 +206,10 @@ def test_python_s_version_is_the_same_everywhere() -> None:
     assert {"test.yml 2", "api.Dockerfile 0", "bot.Dockerfile 0", "docs.Dockerfile 0"} <= set(versions)
     assert len(set(versions.values())) == 1, versions
 
+    # The guides and the setup script read it from .python-version: Renovate can't edit prose.
+    for name in ("README.md", "CLAUDE.md", "CODEBASE_OVERVIEW.md", "docs/LOCAL_DEVELOPMENT.md", "install_prerequisites.sh"):
+        assert re.findall(r"python\W{0,4}3\.\d+", (ROOT / name).read_text(), re.IGNORECASE) == [], name
+
     # The two files no built-in manager reads, by the custom one, exactly once each.
     (custom,) = config["customManagers"]
     assert config["renovate-config"] == {"enabled": False}  # it would edit the same line

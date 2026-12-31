@@ -44,10 +44,10 @@ Latest release: [4.0.0](https://github.com/tenderi/diplomacy/releases/tag/v4.0.0
 
 ## Development
 
-Needs Python **3.14**, PostgreSQL, Node for the web app, and Cairo for map rendering.
+Needs Python (the version in `.python-version`), PostgreSQL, Node for the web app, and Cairo for map rendering.
 
 ```bash
-python3.14 -m venv venv && source venv/bin/activate
+python$(cat .python-version) -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 ./setup_database.sh                                   # Postgres user, database, migrations
 PYTHONPATH=src uvicorn server._api_module:app --reload  # API on :8000, Swagger at /docs

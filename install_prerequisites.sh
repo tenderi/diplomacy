@@ -34,13 +34,13 @@ install_arch() {
 }
 
 install_debian() {
-    echo "[Debian/Ubuntu] Adding deadsnakes PPA for Python 3.14..."
+    echo "[Debian/Ubuntu] Adding deadsnakes PPA for Python $PY..."
     sudo apt-get install -y software-properties-common
     sudo add-apt-repository -y ppa:deadsnakes/ppa
     echo "[Debian/Ubuntu] Updating package list (to get latest versions)..."
     sudo apt-get update -qq
     echo "[Debian/Ubuntu] Installing/upgrading packages to latest from repos..."
-    sudo apt-get install -y python3.14 python3.14-venv python3-pip postgresql postgresql-client libcairo2
+    sudo apt-get install -y "python$PY" "python$PY-venv" python3-pip postgresql postgresql-client libcairo2
     # Node.js: use Node 24 from NodeSource if missing or outdated
     if ! command -v node &>/dev/null || [[ $(node -v | cut -d. -f1 | tr -d v) -lt 22 ]]; then
         echo "[Debian/Ubuntu] Adding NodeSource repo and installing Node.js 24..."
@@ -62,12 +62,13 @@ install_macos() {
     echo "[macOS] Updating Homebrew (to get latest formulae)..."
     brew update
     echo "[macOS] Installing/upgrading packages..."
-    brew install python@3.14 postgresql@16 node cairo
-    brew upgrade python@3.14 postgresql@16 node 2>/dev/null || true
+    brew install "python@$PY" postgresql@16 node cairo
+    brew upgrade "python@$PY" postgresql@16 node 2>/dev/null || true
     echo "[macOS] Starting PostgreSQL..."
     brew services start postgresql@16 2>/dev/null || true
 }
 
+PY=$(cat "$(dirname "$0")/.python-version")  # Renovate moves it
 OS=$(detect_os)
 echo "Detected OS: $OS"
 
@@ -76,26 +77,26 @@ case "$OS" in
     debian) install_debian ;;
     macos)  install_macos ;;
     *)
-        echo "Unsupported OS. Install manually: Python 3.14, PostgreSQL, Cairo, Node.js 22+ and npm."
+        echo "Unsupported OS. Install manually: Python $PY, PostgreSQL, Cairo, Node.js 22+ and npm."
         exit 1
         ;;
 esac
 
 echo ""
 echo "=== Verifying installations ==="
-if command -v python3.14 &>/dev/null; then
-    python3.14 --version
+if command -v "python$PY" &>/dev/null; then
+    "python$PY" --version
 else
-    python3 --version || echo "WARNING: python3 not in PATH"
+    echo "WARNING: python$PY not found (python3 is $(python3 --version 2>/dev/null || echo missing))."
+    echo "         Your distribution may not ship it yet; 'pyenv install' reads .python-version."
 fi
-python3 --version 2>/dev/null | grep -q "3\.14" || echo "WARNING: expected Python 3.14 — check installation"
 command -v pip3 &>/dev/null && pip3 --version || pip --version || echo "WARNING: pip not found"
 psql --version     || echo "WARNING: psql not in PATH (PostgreSQL client)"
 node --version     || echo "WARNING: node not in PATH"
 npm --version      || echo "WARNING: npm not in PATH"
 echo ""
 echo "Done. Next steps:"
-echo "  1. python3.14 -m venv venv && source venv/bin/activate && pip install -r requirements.txt"
+echo "  1. python$PY -m venv venv && source venv/bin/activate && pip install -r requirements.txt"
 echo "  2. ./setup_database.sh   (database user, database, .env, migrations)"
 echo "  3. (optional) TELEGRAM_BOT_TOKEN=... PYTHONPATH=src python -m server.telegram_bot"
 echo "  4. PYTHONPATH=src uvicorn server._api_module:app --host 0.0.0.0 --port 8000"

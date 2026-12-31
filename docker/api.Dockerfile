@@ -38,7 +38,7 @@ USER app
 EXPOSE 8000 8432
 
 # bash's /dev/tcp makes the probe a plain HTTP request with no interpreter
-# start-up (python:3.14-slim has neither curl nor wget). It passes only on a
+# start-up (python:*-slim has neither curl nor wget). It passes only on a
 # "200" status line. --start-interval polls fast until the first success (needs
 # Docker Engine >= 25), then --interval applies.
 HEALTHCHECK --interval=60s --timeout=5s --start-period=40s --start-interval=2s --retries=3 \
