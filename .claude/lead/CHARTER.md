@@ -172,18 +172,20 @@ whenever you are deciding whether to start something new.
    before it can merge. Follow the steps in `CLAUDE.md`: rebase, push, `gh pr checks
    --watch`, merge with `--merge`, tag the merge commit `vX.Y.Z`, push the tag. You can't
    disable `enforce_admins` (your token has no admin rights), so a red CI gets fixed, not
-   bypassed.
+   bypassed. Never merge a PR that changes `docker-compose.yml` or `docker/Caddyfile`,
+   whoever opened it: the maintainer merges it, because every later deploy is refused until
+   they approve it on the host.
 9. **Verify the deploy.** After each merge to `main`, the Deploy workflow runs:
    `gh run list -w Deploy -L 1`, then `gh run watch`. Then check health (see below). If you
    broke production, fix forward or revert, in this same run if time allows. Otherwise put
    it first in the journal for the next run. A deploy that fails with "Not deploying ...: it
    changes docker-compose.yml" (or `docker/Caddyfile`) is working as intended: those
    files decide what the containers may touch on the host, so the maintainer reviews
-   them and approves them on the host. Until then nothing after that commit ships. Open
-   an issue for the maintainer naming the commit and why the change is needed, and keep
-   such changes rare and small. Changes to `upgrade.sh`, `ensure_env.sh`, `backup.sh` and
-   `host/` deploy, but production keeps running the maintainer's installed copies until
-   they review them, so say so in the journal too.
+   them and approves them on the host. Until then nothing after that commit ships. When you
+   need such a change, leave its PR open for the maintainer, with the reason and the steps
+   on the host, and keep such changes rare and small. Changes to `upgrade.sh`,
+   `ensure_env.sh`, `backup.sh` and `host/` deploy, but production keeps running the
+   maintainer's installed copies until they review them, so say so in the journal too.
 10. **Finish the journal entry** you posted at the start (format below). Close or
     answer every issue you acted on, linking the PR.
 
@@ -264,7 +266,8 @@ you used, so the next run picks different ones.
   the bot and frontend.
 - **Dependencies.** Renovate (`renovate.json`) opens grouped update PRs for releases at least a
   week old and merges them itself once the Test Suite passes; `tag-dependency-merges.yml`
-  tags each with the next patch. Leave green ones alone. When one fails, it's yours: read the
+  tags each with the next patch. Leave green ones alone. One labelled `host-approval`
+  changes `docker-compose.yml`: never merge it, the maintainer does. When one fails, it's yours: read the
   changelog, fix the code or the pin (never loosen it), and push to Renovate's branch. Every install is
   pinned: Python through the hash-locked `.txt` files generated from the `.in` files
   (`requirements.in` says how), npm through `package-lock.json` with install scripts off,
