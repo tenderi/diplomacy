@@ -819,7 +819,7 @@ describe('GameView — private games (W8)', () => {
     const alert = await within(container).findByText('Wrong join password for game 10.')
     expect(within(container).getAllByText('Wrong join password for game 10.')).toHaveLength(1)
     expect(alert.closest('section')).toContainElement(within(container).getByLabelText('Game password'))
-    expect(alert).toHaveFocus()
+    await waitFor(() => expect(alert).toHaveFocus())
   })
 
 
@@ -951,7 +951,8 @@ describe('GameView — deadline controls (DN5)', () => {
       </MemoryRouter>
     )
     expect(await within(container).findByTestId('deadline-card')).toBeInTheDocument()
-    expect(within(container).getByTestId('deadline-proposal')).toHaveTextContent('Yes 1/2 needed (GERMANY)')
+    // The card is there before the deadline read that brings the proposal.
+    expect(await within(container).findByTestId('deadline-proposal')).toHaveTextContent('Yes 1/2 needed (GERMANY)')
     // On a phone the details are folded: the summary line must still say a vote is open.
     expect(within(container).getByTestId('turn-status-toggle')).toHaveTextContent(/ · deadline vote open$/)
   })
@@ -1039,7 +1040,7 @@ describe('GameView — orders status', () => {
       ).toBeInTheDocument()
     })
     expect(
-      within(container).getByText(/1\/2 powers have submitted orders this phase — waiting on FRANCE\./)
+      await within(container).findByText(/1\/2 powers have submitted orders this phase — waiting on FRANCE\./)
     ).toBeInTheDocument()
   })
 
@@ -1095,7 +1096,7 @@ describe('GameView — orders status', () => {
     )
 
     const toggle = await within(container).findByTestId('turn-status-toggle')
-    expect(toggle).toHaveTextContent(/waiting for FRANCE/)
+    await waitFor(() => expect(toggle).toHaveTextContent(/waiting for FRANCE/))
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(within(container).getByTestId('turn-status-details')).toHaveClass('max-sm:hidden')
     fireEvent.click(toggle)
@@ -2859,9 +2860,11 @@ describe('GameView — turn status stays current (BQ3)', () => {
     phase = 'F1901M'
     await vi.advanceTimersByTimeAsync(30_000)
     await vi.advanceTimersByTimeAsync(0)
-    expect(within(container).getByPlaceholderText(/A PAR - BUR/)).toHaveValue('')
+    // Effects clear it after the new phase is drawn; React 19 runs them a moment later.
+    await vi.waitFor(() =>
+      expect(within(container).getByPlaceholderText(/A PAR - BUR/)).toHaveValue(''))
     // The poll refetches it, and so does the effect keyed on the new phase.
-    expect(deadlineGets).toBe(before + 2)
+    await vi.waitFor(() => expect(deadlineGets).toBe(before + 2))
   })
 
   it('ignores a poll still in flight when the game changes', async () => {
