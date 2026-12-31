@@ -12,7 +12,7 @@ The last four are required status checks on `main`:
 | Job | What it runs |
 |---|---|
 | `changes` | Classifies the changed files (`.github/scripts/ci-changes.sh`) and decides which of the jobs below run. |
-| `test` | `ruff check src/`, the full pytest suite against a fresh `postgres:14`, and two coverage floors. |
+| `test` | `ruff check src/`, the full pytest suite against a fresh `postgres:16`, and two coverage floors. |
 | `frontend` | `npx tsc -b --noEmit`, `npm run test:coverage` (Vitest with coverage thresholds), `npm run build`. |
 | `security` | `pip-audit` on `requirements.txt` and `bandit` on `src/`. |
 | `docs` | `mkdocs build --strict` with the docs image's pins, so a broken link fails the PR instead of the deploy after the merge. |

@@ -2,12 +2,14 @@
 # Compiled with hashes into requirements.txt, at the API's versions (-c).
 #
 # Every .txt lock is generated; edit the .in files, then from the repository root
-# (pip-tools, under Python 3.14):
+# (pip-tools, under the Python in .python-version):
 #   pip-compile --generate-hashes --allow-unsafe --strip-extras -o requirements-api.txt requirements-api.in
 #   pip-compile --generate-hashes --allow-unsafe --strip-extras -o requirements-bot.txt requirements-bot.in
 #   pip-compile --generate-hashes --allow-unsafe --strip-extras -o requirements.txt requirements.in
 #   pip-compile --generate-hashes --allow-unsafe --strip-extras -o docker/docs-requirements.txt docker/docs-requirements.in
 # Renovate keeps them current (pip-compile). pip then refuses anything whose hash differs.
+# By hand, set PIP_UPLOADED_PRIOR_TO=<a week ago> instead of passing --pip-args: pip-compile
+# writes its options into the lock's header, and Renovate skips a lock with one it doesn't know.
 -r requirements-api.in
 -c requirements-api.txt
 pytest>=9.0.3,<10.0.0    # >=9.0.3 for PYSEC-2026-1845

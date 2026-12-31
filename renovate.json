@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Dependency updates as PRs that merge themselves once the Test Suite passes, then deploy like any merge. Replaces Dependabot (v5.16.3) and keeps its rules: a week's release age (security fixes exempt), hash-locked Python regenerated with pip-compile, actions by commit SHA, base images by digest, npm without install scripts. One exception to merging: docker-compose.yml (the postgres and caddy digests) is a host change, so its updates are proposed but never merged here; the maintainer approves them on the host first. tests/test_supply_chain.py checks these. forkProcessing: this repository is a fork on GitHub, and Renovate skips a fork unless its config says otherwise.",
+  "description": "Dependency updates as PRs that merge themselves once the Test Suite passes, majors and Python itself included, then deploy like any merge: the maintainer would rather fix a breakage than review each one. The rules: a week's release age (three days for images, none for security fixes), hash-locked Python regenerated with pip-compile, actions by commit SHA, base images by digest, npm without install scripts. One exception to merging: docker-compose.yml (the postgres and caddy digests) is a host change, so its updates are proposed but never merged here; the maintainer approves them on the host first. tests/test_supply_chain.py checks these. forkProcessing: this repository is a fork on GitHub, and Renovate skips a fork unless its config says otherwise. automergeStrategy: left to itself Renovate squashes, and tag-dependency-merges.yml recognises only a merge commit.",
   "extends": [
     "config:recommended",
     "helpers:pinGitHubActionDigests",
@@ -12,27 +12,39 @@
   "vulnerabilityAlerts": { "enabled": true, "minimumReleaseAge": null },
   "automerge": true,
   "automergeType": "pr",
+  "automergeStrategy": "merge-commit",
   "platformAutomerge": false,
   "major": { "automerge": true },
   "rebaseWhen": "behind-base-branch",
   "prHourlyLimit": 0,
-  "prConcurrentLimit": 10,
+  "prConcurrentLimit": 0,
   "ignoreScripts": true,
   "constraints": { "python": "==3.14.*" },
   "pip_requirements": { "enabled": false },
   "pep621": { "enabled": false },
+  "renovate-config": { "enabled": false },
   "pip-compile": {
     "managerFilePatterns": [
       "/(^|/)requirements(-api|-bot)?\\.txt$/",
       "/(^|/)docker/docs-requirements\\.txt$/"
     ]
   },
+  "customManagers": [
+    {
+      "description": "The Python version in pyproject.toml and in this file's constraints (what pip-compile resolves the locks for). The renovate-config manager would edit the same line of this file, so it is off.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^pyproject\\.toml$/", "/^renovate\\.json$/"],
+      "matchStrings": ["\"==(?<currentValue>\\d+\\.\\d+)\\.\\*\""],
+      "depNameTemplate": "python",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
-      "description": "Python itself moves by hand, everywhere at once (pyproject.toml, .python-version, CI, the images, the hash locks): the Test Suite doesn't build the images, so a new minor would merge and deploy untested. Patch and digest updates still flow.",
-      "matchDepNames": ["python"],
-      "matchUpdateTypes": ["major", "minor"],
-      "enabled": false
+      "description": "An image's age counts from its tag's last push, and tags like python:3.14-slim are pushed again for every base-OS patch: a week might never pass.",
+      "matchDatasources": ["docker"],
+      "minimumReleaseAge": "3 days"
     },
     {
       "description": "Python, minor and patch together (as Dependabot grouped them).",
@@ -60,6 +72,12 @@
       "groupName": "base images"
     },
     {
+      "description": "A new Python moves everywhere in one PR (CI, the images, .python-version, pyproject.toml, the constraint above), so the tests run on the version that ships. test_supply_chain.py fails a PR that moves only some of them.",
+      "matchDepNames": ["python"],
+      "matchUpdateTypes": ["major", "minor"],
+      "groupName": "python version"
+    },
+    {
       "description": "docker-compose.yml decides what the containers may touch on the host: after a merge that changes it, every deploy is refused until the maintainer approves it there (host/deploy_hook.sh). So propose, never merge.",
       "matchManagers": ["docker-compose"],
       "automerge": false,
@@ -78,8 +96,7 @@
       "enabled": false
     },
     {
-      "description": "A new Postgres major can't read the old data directory: it needs a dump and restore by hand.",
-      "matchManagers": ["docker-compose"],
+      "description": "A new Postgres major can't read production's data directory: it needs a dump and restore by hand. CI tests on production's major, so it moves then too.",
       "matchPackageNames": ["postgres"],
       "matchUpdateTypes": ["major"],
       "enabled": false
