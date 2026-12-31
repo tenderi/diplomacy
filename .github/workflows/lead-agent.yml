@@ -145,7 +145,7 @@ jobs:
     timeout-minutes: 355
     services:
       postgres:
-        image: postgres:14
+        image: postgres:16  # production's major (docker-compose.yml)
         env:
           POSTGRES_USER: diplomacy_user
           POSTGRES_PASSWORD: password

@@ -276,7 +276,7 @@ venv active and Postgres up. CI enforces coverage: `--fail-under=80` overall,
 | **Server / persistence / other** | `test_server.py`, `test_execution_context.py` (the bot image's imports and `python -m` start), `test_persistence_database_service.py`, `test_response_cache.py`, `test_deployment_infrastructure.py`, `test_suite_hygiene.py` (every test must contain something that can fail). |
 
 **DB-dependent tests skip silently without `SQLALCHEMY_DATABASE_URL`** — a no-DB local run
-looks falsely green. CI always provides a fresh `postgres:14` container.
+looks falsely green. CI always provides a fresh `postgres:16` container.
 
 ---
 
