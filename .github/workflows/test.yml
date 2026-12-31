@@ -49,7 +49,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16  # production's major (docker-compose.yml)
+        image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084  # production's major (docker-compose.yml)
         env:
           POSTGRES_USER: diplomacy_user
           POSTGRES_PASSWORD: password
