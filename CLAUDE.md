@@ -279,8 +279,9 @@ monitoring, troubleshooting — is [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).**
   `requirements.in`; every image and CI install uses `--require-hashes`. npm: `frontend/.npmrc`
   turns install scripts off; `npm ci` from the lockfile. Actions are pinned to commit SHAs and
   base images to digests (`tests/test_supply_chain.py` checks all of it); Renovate proposes
-  updates after a 7-day release age (images 3 days, security fixes at once) and merges them
-  itself, majors and Python included, once the Test Suite passes; `tag-dependency-merges.yml` gives each the next patch tag. A PR labelled `host-approval` (Renovate's
+  updates after a 7-day release age (images 3 days, security fixes at once) and turns on
+  GitHub's auto-merge, so each merges by itself, majors and Python included, once the Test Suite passes (the
+  repository setting "Allow auto-merge" must stay on); `tag-dependency-merges.yml` gives each the next patch tag. A PR labelled `host-approval` (Renovate's
   compose updates), or any PR that changes `docker-compose.yml` or `docker/Caddyfile`, is never
   merged by the lead: the maintainer merges it. Never `npx <tool>` outside an installed `node_modules`: it
   downloads whatever has that name.

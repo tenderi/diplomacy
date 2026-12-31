@@ -265,8 +265,8 @@ you used, so the next run picks different ones.
 - **Code health.** Coverage holes in risky code, dead code, slow tests, duplication across
   the bot and frontend.
 - **Dependencies.** Renovate (`renovate.json`) opens grouped update PRs for releases at least a
-  week old and merges them itself once the Test Suite passes; `tag-dependency-merges.yml`
-  tags each with the next patch. Leave green ones alone. One labelled `host-approval`
+  week old and turns on GitHub's auto-merge, so each merges once the Test Suite passes;
+  `tag-dependency-merges.yml` tags each with the next patch. Leave green ones alone. One labelled `host-approval`
   changes `docker-compose.yml`: never merge it, the maintainer does. When one fails, it's yours: read the
   changelog, fix the code or the pin (never loosen it), and push to Renovate's branch. Every install is
   pinned: Python through the hash-locked `.txt` files generated from the `.in` files
