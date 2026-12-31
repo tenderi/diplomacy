@@ -6,7 +6,7 @@
 # and its only local state is the durable outbox in /data (a named volume) --
 # the queue that guarantees a player's orders and messages survive the API
 # being down (a restart, a deploy, a crash).
-FROM python:3.14-slim@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

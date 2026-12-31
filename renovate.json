@@ -19,7 +19,7 @@
   "prHourlyLimit": 0,
   "prConcurrentLimit": 0,
   "ignoreScripts": true,
-  "constraints": { "python": "==3.14.*" },
+  "constraints": { "python": "==3.15.*" },
   "pip_requirements": { "enabled": false },
   "pep621": { "enabled": false },
   "renovate-config": { "enabled": false },
