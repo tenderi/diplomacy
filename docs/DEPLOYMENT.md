@@ -267,7 +267,8 @@ What protects the host and the site, and where it lives:
   `X-Frame-Options: DENY`, no server versions. The API's Swagger/ReDoc/OpenAPI
   pages are off in production (`DIPLOMACY_API_DOCS=0`; on by default for local
   development). Admin routes need `X-Admin-Token` and are not served publicly at
-  all: nginx answers 404 (*Admin operations* below). Every token and bot-secret
+  all: nginx answers 404 (*Admin operations* below), as it does for the routes only
+  the bot's secret opens, which the bot calls inside the compose network. Every token and bot-secret
   check is a constant-time comparison (`api.shared.is_admin_token`/`is_bot_secret`).
 - **Secrets** are generated on the host by `ensure_env.sh` and never leave it,
   except the Telegram token, which GitHub holds (see *Deploy-on-merge*).
