@@ -20,11 +20,12 @@
 - **Open tracks:** EU (the December 2026 security review, highest priority), ER (drop a
   temporary pip-audit ignore, once Pillow ships a fix) and F (a human playing the game end to
   end, which is the maintainer's; the first play-throughs are under way).
-- **What an agent can pick next:** nothing in EU until the maintainer has acted: EU-M2
-  (history) step 3b waits on whether dropping the columns is a major, and EU-H2 is settings
-  only they can change.
-- **Waiting for `sudo ./install.sh --toolkit` on the host:** nothing (last installed
-  2026-12-31, from v5.65.4).
+- **What an agent can pick next:** nothing in EU until the maintainer has acted: what is left
+  of it, EU-H2, is settings only they can change.
+- **Waiting for `sudo ./install.sh --toolkit` on the host:** nothing that matters
+  (last installed 2026-12-31, from v5.65.4). Since then only `agent_db_role.sql` changed: it
+  no longer lists two dropped columns, which the installed copy skips. Deploys warn about the
+  difference until the next install.
 - Keep this block to the current state: what is open and what to pick next. A finished
   task's write-up goes in its commit message, not here.
 
@@ -54,11 +55,7 @@ host toolkit or the compose file and need the maintainer's approval on the host.
 - [x] **EU-M3**: decide and enforce the read visibility of group and private games.
 - [x] **EU-M2** (application): per-user cap of 5 unfinished games and 10 creations an hour; sandbox rate limits.
 - [x] **EU-M2 (host)**: `cpus: "0.75"` on the API container.
-- [ ] **EU-M2 (history)**: per-turn history rows instead of the ever-growing `order_history`/`resolution_history` JSON columns.
-  - [x] Step 1: the `game_turn_history` table, backfilled by its migration, written in the same transaction as the JSON columns by every writer of them; reads stay on the JSON columns.
-  - [x] Step 2: switch every read of `order_history`/`resolution_history` (`GameRepo.get_order_history`, `.get_resolution_history`, `restore_state`'s `last_resolution`) to the table.
-  - [x] Step 3a: stop writing the JSON columns. An older game's stay frozen at the turn they reached, unread; the table migration's downgrade writes them back from the rows.
-  - [ ] Step 3b (waits on the maintainer: whether dropping columns makes it a major version): drop `games.order_history` and `games.resolution_history`. A migration whose downgrade recreates and refills them from `game_turn_history` (`WRITE_BACK_SQL` in revision `b2d3e4f5a6b7`), the two `GameModel` attributes, their entries in `host/agent_db_role.sql`'s `games` allow-list *(host: the maintainer reinstalls the toolkit)* and the tests that name the columns (`tests/test_game_turn_history.py`). Until then, before a rollback to v5.59.1 or v5.60.0, run `WRITE_BACK_SQL` by hand: they are on the same migration head, so no downgrade is due, but they still read the columns and would hide every newer turn.
+- [x] **EU-M2 (history)**: each past turn is a row of `game_turn_history`, written in the board's transaction and the only place read; the ever-growing `order_history`/`resolution_history` JSON columns are dropped.
 - [x] **EU-L1**: the bot refuses updates from Telegram's shared identities (anonymous admins, channel posts, 777000).
 - [x] **EU-L8**: `/health` and `/healthz` return a fixed `{"status": "error"}` on a database failure.
 - [x] **EU-L3**: reset tokens and link codes are stored as `sha256`, consumed by one `DELETE … RETURNING`, one live per user.
