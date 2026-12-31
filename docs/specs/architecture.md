@@ -1246,7 +1246,7 @@ is reachable; that is the whole point.
 
 ## Frontend
 
-React 18 + Vite + TypeScript SPA (`frontend/`), Tailwind + shadcn/ui. Consumes the
+React + Vite + TypeScript SPA (`frontend/`), Tailwind + shadcn/ui. Consumes the
 GameState-native `GET /games/{id}/state` view directly (`units_by_power`, `ownership`,
 `dislodged`, `contested`, `phase_type`, `players`, ...). Vite proxies `/api` to
 `http://localhost:8000` in dev; in production nginx serves the built app.

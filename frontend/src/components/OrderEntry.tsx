@@ -329,7 +329,7 @@ export function UnitOrdersSection({
           return (
             <li
               key={unitId}
-              className="grid grid-cols-1 items-start gap-2 border-b border-border pb-3 sm:grid-cols-[5rem_8rem_1fr] sm:items-center"
+              className="grid grid-cols-1 items-start gap-2 border-b border-border pb-3 sm:grid-cols-[5rem_10rem_1fr] sm:items-center"
             >
               <span className="font-medium">{unitId}</span>
               <Select

@@ -18,7 +18,7 @@ const POWERS = ['AUSTRIA', 'ENGLAND', 'FRANCE', 'GERMANY', 'ITALY', 'RUSSIA', 'T
 
 const FIELD = cn(
   'h-10 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm',
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+  'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring'
 )
 
 /**

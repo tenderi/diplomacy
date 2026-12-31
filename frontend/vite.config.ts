@@ -1,9 +1,10 @@
 import path from 'path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -15,6 +16,8 @@ export default defineConfig({
     // vitest then keeps it instead of jsdom's.
     execArgv: ['--no-experimental-webstorage'],
     setupFiles: ['./src/test/setup.ts'],
+    // vitest blanks every stylesheet; tailwind-classes.test.ts needs the text of these.
+    css: { include: [/\.css\?raw$/] },
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     coverage: {
       provider: 'v8',

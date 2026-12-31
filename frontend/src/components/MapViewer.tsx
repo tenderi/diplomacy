@@ -116,7 +116,7 @@ export default function MapViewer({ src, fullSrc, alt, focus, className }: MapVi
         title="Enlarge map"
         className={cn(
           'group relative block w-full cursor-zoom-in overflow-hidden rounded-md border border-border',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
           className,
         )}
       >
@@ -127,7 +127,7 @@ export default function MapViewer({ src, fullSrc, alt, focus, className }: MapVi
             'pointer-events-none absolute right-2 top-2 rounded bg-black/70 px-2 py-1',
             // Phone: the map is ~0.2x, so a full-size badge covers a quarter of the
             // northern labels; shrink it there (desktop unchanged).
-            'max-sm:right-1 max-sm:top-1 max-sm:px-1.5 max-sm:py-0.5 max-sm:text-[10px]',
+            'max-sm:right-1 max-sm:top-1 max-sm:px-1.5 max-sm:py-0.5 max-sm:text-[10px] max-sm:leading-4',
             // Visible by default: touch devices have no hover, so only hover-capable
             // pointers get the fade-in behaviour.
             'text-xs font-medium text-white opacity-100 transition-opacity',
@@ -317,7 +317,7 @@ export function MapLightbox({ src, alt, focus, onClose }: MapLightboxProps) {
       aria-modal="true"
       aria-label={`Map viewer: ${alt}`}
       tabIndex={-1}
-      className="fixed inset-0 z-50 flex flex-col bg-neutral-950 outline-none"
+      className="fixed inset-0 z-50 flex flex-col bg-neutral-950 outline-hidden"
     >
       <div className="flex flex-nowrap items-center gap-1.5 border-b border-white/15 bg-neutral-950 px-2 py-2 text-white sm:gap-2 sm:px-3">
         <span className="mr-auto hidden min-w-0 truncate text-sm font-medium sm:block">{alt}</span>
