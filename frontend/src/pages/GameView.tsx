@@ -1580,7 +1580,7 @@ export default function GameView() {
                     aria-label="Power to join as"
                     className={cn(
                       'h-10 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm',
-                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                      'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring'
                     )}
                   >
                     <option value="">Select power</option>
@@ -1599,7 +1599,7 @@ export default function GameView() {
                     autoComplete="off"
                     className={cn(
                       'h-10 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm',
-                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                      'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring'
                     )}
                   />
                 )}
@@ -1635,7 +1635,7 @@ export default function GameView() {
           <p className="font-medium mb-4">Your power: {myPower}</p>
           {state.status === 'ACTIVE' && !notStarted && !iHaveNothingToDo && (
           <section id="orders-panel" className="mb-6 scroll-mt-4 max-sm:!order-2">
-            <h2 id="orders-heading" tabIndex={-1} className="text-lg font-medium mb-2 outline-none">
+            <h2 id="orders-heading" tabIndex={-1} className="text-lg font-medium mb-2 outline-hidden">
               Orders
             </h2>
             {useOrdersFallback ? (
@@ -1802,7 +1802,7 @@ export default function GameView() {
               aria-label="Message recipient power"
               className={cn(
                 "block h-10 w-full max-w-xs rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
               )}
             >
               <option value="">To power...</option>

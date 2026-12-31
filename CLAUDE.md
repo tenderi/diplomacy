@@ -196,7 +196,7 @@ All bot and group messages use legacy `parse_mode='Markdown'`: bold is `*single*
 
 ### Frontend (`frontend/`)
 
-React 18 + Vite + TypeScript SPA with Tailwind + shadcn/ui. Routes: `/`, `/login`, `/register`, `/link-telegram`, `/forgot-password`, `/reset-password`, `/games`, `/games/:id`, `/sandbox`. Add a component with `npx shadcn@latest add <component>`. Any test touching a `/games/:id` page must wrap it in `<Routes><Route path="/games/:gameId" …>` — a bare `MemoryRouter` leaves `useParams()` unresolved and silently tests the loading spinner.
+React + Vite + TypeScript SPA with Tailwind + shadcn/ui. Routes: `/`, `/login`, `/register`, `/link-telegram`, `/forgot-password`, `/reset-password`, `/games`, `/games/:id`, `/sandbox`. Add a component with `npx shadcn@latest add <component>`. Any test touching a `/games/:id` page must wrap it in `<Routes><Route path="/games/:gameId" …>` — a bare `MemoryRouter` leaves `useParams()` unresolved and silently tests the loading spinner.
 
 ## The lead agent (autonomous development)
 

@@ -26,7 +26,7 @@ diplomacy/
 │   ├── rendering/       # SVG→PNG map rendering
 │   └── server/          # FastAPI + Telegram bot + DAIDE + CLI Server
 ├── tests/               # top-level test files + tests/datc/ + tests/engine/
-├── frontend/            # React 18 + Vite + TypeScript SPA
+├── frontend/            # React + Vite + TypeScript SPA
 ├── maps/                # standard.map (topology), standard.svg, place_unit_anchors.py, place_dislodged_anchors.py
 ├── docker/              # api / bot / web / docs Dockerfiles, nginx configs, Caddyfile
 ├── .github/workflows/   # test.yml (the required checks), deploy.yml (deploy on merge)
@@ -235,7 +235,7 @@ Command reference:
 
 ## 8. Frontend (`frontend/`)
 
-React 18 + Vite + TypeScript SPA, Tailwind CSS + shadcn/ui, React Router, React Hook Form +
+React + Vite + TypeScript SPA, Tailwind CSS + shadcn/ui, React Router, React Hook Form +
 Zod. Consumes the GameState-native view directly. Routes: `/`, `/login`, `/register`,
 `/forgot-password`, `/reset-password`, `/link-telegram`, `/games`, `/games/:id`, `/sandbox`
 (order every power on a scratch board; nothing is saved). Vite
@@ -354,6 +354,6 @@ WAIVE                  # Waive a build
 | Rendering | Pillow + CairoSVG |
 | HTTP client | httpx + requests |
 | Testing | pytest, pytest-asyncio, pytest-mock, coverage, Hypothesis (engine properties) |
-| Frontend | React 18, Vite, TypeScript, Tailwind, shadcn/ui, Vitest, React Testing Library |
+| Frontend | React, Vite, TypeScript, Tailwind, shadcn/ui, Vitest, React Testing Library |
 | Infrastructure | Docker Compose on one VPS, nginx, Caddy (HTTPS), MkDocs (docs site); GitHub Actions deploy-on-merge |
 | Linting | Ruff (strict, pinned version — CI pins to avoid new-release rule-set breakage) |

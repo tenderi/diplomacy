@@ -1,6 +1,6 @@
 # Diplomacy browser client
 
-React 18 + Vite + TypeScript SPA: register and log in with email and password, link Telegram
+React + Vite + TypeScript SPA: register and log in with email and password, link Telegram
 with a code, list and create games, and play them — the board, orders, results, messages,
 draw votes.
 
