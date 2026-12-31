@@ -388,17 +388,21 @@ def format_order_results(results: list[dict[str, Any]]) -> str:
     and by the outbox replayer's delivery report, so a queued submission is
     reported exactly as an immediate one would have been. A build or disband
     that pushed an older one out of the count says so:
-    ``✅ BUILD A PAR replaced BUILD F BRE (you may build 1)``.
+    ``✅ BUILD A PAR replaced BUILD F BRE (you may build 1)``. A helper note that
+    several orders share (two units retreating to one province) is shown once,
+    under the last of them.
     """
     lines = []
-    for r in results:
+    notes = [helper_note_texts(r) for r in results]
+    for i, r in enumerate(results):
         if r.get("success"):
             note = f" {r['note']}" if r.get("note") else ""
             # The server's canonical form (coast filled in) when it sent one.
             lines.append(f"✅ {display_order(r.get('stored') or r['order'])}{note}")
         else:
             lines.append(f"❌ {display_order(r['order'])}\n   Error: {player_error(r.get('error'))}")
-        lines.extend(f"   💡 {text}" for text in helper_note_texts(r))
+        later = {text for texts in notes[i + 1:] for text in texts}
+        lines.extend(f"   💡 {text}" for text in notes[i] if text not in later)
     return "\n".join(lines)
 
 

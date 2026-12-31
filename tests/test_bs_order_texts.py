@@ -68,6 +68,23 @@ def test_confirmation_is_titled_orders_received() -> None:
         )
 
 
+def test_a_note_two_orders_share_is_shown_once() -> None:
+    both = "A MUN and A PAR are ordered to retreat to BUR: units that retreat into the same province are both disbanded"
+    own = "something about A PAR alone"
+    results = [
+        {"success": True, "order": "A MUN R BUR", "notes": [{"text": both}]},
+        {"success": True, "order": "A PAR R BUR", "notes": [{"text": own}, {"text": both}]},
+        {"success": True, "order": "A VIE R TYR", "notes": []},
+    ]
+    assert bot_orders.format_order_results(results) == (
+        "✅ A MUN R BUR\n"
+        "✅ A PAR R BUR\n"
+        "   💡 Something about A PAR alone\n"
+        f"   💡 {both}\n"
+        "✅ A VIE R TYR"
+    )
+
+
 def _summary(phase: str, adjust: bool, action: str | None = None) -> str:
     sent: list[str] = []
 
