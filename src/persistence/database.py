@@ -89,13 +89,6 @@ class GameModel(Base):
     # The most recent adjudication result (engine.serialization.resolution_to_dict),
     # kept only for rendering the resolution map after a turn is processed.
     last_resolution = Column(JSON, nullable=True)
-    # Unused, and dropped by a later migration (fix_plan EU-M2 (history) step 3b):
-    # the per-turn orders and resolutions live in ``game_turn_history``. Nothing
-    # reads or writes these two. They are null in a newer game, and in an older one
-    # frozen at the last turn it processed while they were still written, which a
-    # restore does not rewind.
-    order_history = Column(JSON, nullable=True)
-    resolution_history = Column(JSON, nullable=True)
     deadline = Column(DateTime, nullable=True)  # Optional deadline for turn processing
     # The deadline whose 10-minute reminder has been sent (naive UTC, like
     # ``deadline``). Durable so a restart or a second uvicorn worker does not

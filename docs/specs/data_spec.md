@@ -204,7 +204,6 @@ The columns that matter for game state (all nullable):
 | `state_json` | JSON | `GameRepo.create` / `.save_state` | The serialized `GameState` — the authoritative source of truth for a game's board. |
 | `pending_orders` | JSON | `GameRepo.modify_pending_orders` (locked read-modify-write) | `{power: [order_str, ...]}`, submitted but not yet adjudicated; cleared after `process_turn`. Each is the accepted order re-rendered by `format_order` with the board's A/F letters and every unit it names on the coast it stands on (`F STP - BOT` is stored as `F STP/SC - BOT`), so the resolution's `order_str` and the order history name it too. |
 | `last_resolution` | JSON | `GameRepo.save_state` / `.set_histories` (saved-game import) / `.restore_state` (admin rollback: the restored turn's predecessor's `game_turn_history` resolution, or null) | The most recent `resolution_to_dict()` output — what `/last_resolution` answers and what `/generate_map/resolution` draws arrows from; not otherwise authoritative (superseded on the next `process_turn`). |
-| `order_history`, `resolution_history` | JSON | — | Unused: the per-turn history is `game_turn_history` (below), and nothing reads or writes these two. Null in a newer game; in an older one, frozen at the last turn processed while they were still written, and not rewound by a restore. A later migration drops them (fix_plan EU-M2 (history) step 3b). |
 | `draw_votes` | JSON | `GameRepo.modify_draw_votes` | `{power: "yes"}` for this phase's yes votes (withdrawing a vote removes the key); only a power in the draw quorum (not eliminated, not a dummy, in the DAIDE listener's game held by a DAIDE client, at least one unit on the board, as the rulebook has the pieces' owners share a draw) may vote; others are refused with a 409; a power's vote is removed when it concedes or its seat is vacated or made a dummy (`GameService.release_seat`); cleared in the same transaction as every phase change (`_write_state`) and by an admin restore. |
 | `pending_deadline_proposal` | JSON | `DatabaseService.modify_deadline_proposal` (locked read-modify-write) | The one open majority vote on a deadline change, with its yes/no votes and optional expiry. Withdrawn when its proposer's seat is vacated or made a dummy; another such seat's vote is dropped from it (`api.shared.release_deadline_proposal`). |
 | `reminded_deadline` | Timestamp (naive UTC, like `deadline`) | `DatabaseService.claim_deadline_reminder` | The deadline whose 10-minute reminder has been sent. Claimed by one conditional `UPDATE ... WHERE deadline = :d AND reminded_deadline IS DISTINCT FROM :d` before sending, so a restart or a second worker never sends it twice; every write of `deadline` clears it, so each new deadline gets its own reminder. |
@@ -281,8 +280,9 @@ Every read goes through `GameRepo.get_order_history` / `.get_resolution_history`
 part is null: `/orders/history` (which also returns `phases`, `{turn_number_str: phase_code}`
 from each turn's `map_snapshots` row, so clients label a turn `S1901M`, not by its counter),
 `/resolutions`, `/history/{turn}`, the turn maps, the export and every notification that looks
-a turn up. The table's migration filled it from the `games` JSON columns that held the history
-before; its downgrade writes them back from the table, because the code below it reads them.
+a turn up. Two JSON columns on `games`, `order_history` and `resolution_history`, held the
+history before. The table's migration filled it from them and a later one dropped them; that
+one's downgrade adds them back, filled from the table, for the older code that reads them.
 
 ### `players` table (`PlayerModel`)
 

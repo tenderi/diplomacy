@@ -1,17 +1,15 @@
 """EU-M2 (history): a game's past turns live in ``game_turn_history``, and only there.
 
 Processing a turn, a restore that rewinds the turns and an import write its rows in
-the same transaction as the board. The JSON columns that held the history before,
-``games.order_history`` / ``games.resolution_history``, are neither read nor written
-(step 3a), whatever an older game still has in them. The migration that made the table
-fills it from those columns, and its downgrade fills them back from it.
+the same transaction as the board. Two JSON columns, ``games.order_history`` and
+``games.resolution_history``, held the history before: one migration fills the table from
+them, a later one drops them, and their downgrades bring them back filled from the table.
 """
 from __future__ import annotations
 
-import importlib.util
 import json
+from collections.abc import Iterator
 from pathlib import Path
-from types import ModuleType
 from typing import Any, Optional
 
 import pytest
@@ -33,15 +31,6 @@ ADMIN = {"X-Admin-Token": ADMIN_TOKEN}
 pytestmark = [pytest.mark.database, pytest.mark.skipif(not _get_db_url(), reason="Database URL not configured")]
 
 
-def _migration() -> ModuleType:
-    path = Path(__file__).resolve().parent.parent / "alembic/versions/b2d3e4f5a6b7_game_turn_history.py"
-    spec = importlib.util.spec_from_file_location("turn_history_migration", path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def _session() -> Any:
     return game_service._repo._session_factory()
 
@@ -61,9 +50,12 @@ def _contents(game_id: str) -> dict[int, tuple[Any, Any]]:
 
 
 def _json_columns(game_id: str) -> tuple[Any, Any]:
-    """The game's ``order_history`` and ``resolution_history`` columns as stored."""
+    """The game's ``order_history`` and ``resolution_history`` columns, on a schema
+    downgraded to one that has them."""
     with _session() as session:
-        row = session.query(GameModel).filter_by(game_id=game_id).one()
+        row = session.execute(
+            text("SELECT order_history, resolution_history FROM games WHERE game_id = :g"), {"g": game_id}
+        ).one()
         return row.order_history, row.resolution_history
 
 
@@ -85,19 +77,10 @@ def _phases(game_id: str) -> dict[int, str]:
         )
 
 
-# In an older game's columns: turns that are not what the game has in them now (0 and
-# 1), one it has not reached, and what no reader could parse. Any use of them shows.
-FROZEN_ORDERS = {"0": {"ITALY": ["A VEN - TYR"]}, "1": {"ITALY": []}, "9": {"TURKEY": ["F ANK - BLA"]}, "junk": [1]}
-FROZEN_RESOLUTIONS = {"0": {"results": ["junk"], "phase": "X"}, "1": {"results": []}, "9": "junk", "junk": None}
-
-
-def _played_game(frozen: bool = False) -> str:
+def _played_game() -> str:
     """S1901M with orders, F1901M with none (a resolution but no orders), W1901A
-    (France's build), S1902M with orders: four processed turns. ``frozen`` puts
-    ``FROZEN_ORDERS`` and ``FROZEN_RESOLUTIONS`` in the JSON columns first."""
+    (France's build), S1902M with orders: four processed turns."""
     game_id = game_service.create_game(map_name="standard")
-    if frozen:
-        _set_json_columns(game_id, FROZEN_ORDERS, FROZEN_RESOLUTIONS)
     game_service.submit_orders(game_id, "FRANCE", ["A PAR - BUR", "A MAR - SPA", "F BRE - MAO"])
     game_service.submit_orders(game_id, "GERMANY", ["A MUN - RUH"])
     game_service.process_turn(game_id)
@@ -139,10 +122,8 @@ def test_each_processed_turn_writes_its_orders_and_its_resolution_as_one_row() -
         assert sorted(_rows(game_id)) == list(range(turn + 1))
 
 
-@pytest.mark.parametrize("frozen", [False, True], ids=["a new game", "an older game with frozen columns"])
-def test_a_processed_turn_leaves_the_json_columns_untouched(frozen: bool) -> None:
-    game_id = _played_game(frozen)
-    assert _json_columns(game_id) == ((FROZEN_ORDERS, FROZEN_RESOLUTIONS) if frozen else (None, None))
+def test_a_turn_nobody_ordered_in_has_a_row_without_orders() -> None:
+    game_id = _played_game()
     assert {t: o for t, (_p, o, _r) in _rows(game_id).items()} == PLAYED_ORDERS
     phases = {t: p for t, (p, _o, _r) in _rows(game_id).items()}
     assert phases == {0: "S1901M", 1: "F1901M", 2: "W1901A", 3: "S1902M"}
@@ -171,44 +152,33 @@ def _reads(game_id: str) -> dict[str, Any]:
     return dict(strip(doc))
 
 
-def test_an_older_game_s_frozen_columns_change_nothing_it_does() -> None:
-    """The same game played with the columns null and with old entries in them:
-    every read, a restore, the replayed turn and an export imported again agree."""
+def test_an_exported_and_imported_game_reads_the_same() -> None:
     client = BotTestClient(app)
-    games = {False: _played_game(False), True: _played_game(True)}
-    assert _reads(games[True]) == _reads(games[False])
-    assert _reads(games[True])["orders/history"]["order_history"] == {
+    game_id = _played_game()
+    assert _reads(game_id)["orders/history"]["order_history"] == {
         str(t): o for t, o in PLAYED_ORDERS.items() if o is not None
     }
+    doc = client.get(f"/games/{game_id}/export", headers=ADMIN).json()
+    answer = client.post("/games/import", json=doc, headers=ADMIN)
+    assert answer.status_code == 200, answer.text
+    imported = str(answer.json()["game_id"])
+    assert _rows(imported) == _rows(game_id)
+    assert _reads(imported) == _reads(game_id)
 
-    imported = {}
-    for frozen, game_id in games.items():
-        doc = client.get(f"/games/{game_id}/export", headers=ADMIN).json()
-        answer = client.post("/games/import", json=doc, headers=ADMIN)
-        assert answer.status_code == 200, answer.text
-        imported[frozen] = str(answer.json()["game_id"])
-        assert _rows(imported[frozen]) == _rows(game_id)
-        assert _json_columns(imported[frozen]) == (None, None)
-        assert _reads(imported[frozen]) == _reads(game_id)
 
-    for game_id in games.values():
-        _restore_to(game_id, 2)
-        assert sorted(_rows(game_id)) == [0, 1]
-        assert game_service.last_resolution(game_id) == game_service.resolution_history(game_id)["1"]
-        assert list(game_service.resolution_history(game_id)) == ["0", "1"]
-    assert _reads(games[True]) == _reads(games[False])
-    for game_id in games.values():
-        game_service.process_turn(game_id)
-        assert sorted(_rows(game_id)) == [0, 1, 2]
-    assert _reads(games[True]) == _reads(games[False])
+def test_a_restore_deletes_the_rows_from_its_turn_on() -> None:
+    game_id = _played_game()
+    rows = _rows(game_id)
+    _restore_to(game_id, 2)
+    assert _rows(game_id) == {0: rows[0], 1: rows[1]}
+    assert game_service.last_resolution(game_id) == rows[1][2]
+    assert list(game_service.resolution_history(game_id)) == ["0", "1"]
+    game_service.process_turn(game_id)  # the replayed turn is turn 2 again
+    assert sorted(_rows(game_id)) == [0, 1, 2]
 
-    # A restore to the opening board: nothing is left, not the frozen turn 0 either.
-    for game_id in games.values():
-        _restore_to(game_id, 0)
-        assert (_rows(game_id), game_service.last_resolution(game_id)) == ({}, None)
-        assert game_service.order_history(game_id) == {}
-    assert _json_columns(games[True]) == (FROZEN_ORDERS, FROZEN_RESOLUTIONS)
-    assert _json_columns(games[False]) == (None, None)
+    _restore_to(game_id, 0)
+    assert (_rows(game_id), game_service.last_resolution(game_id)) == ({}, None)
+    assert game_service.order_history(game_id) == {}
 
 
 def test_the_row_is_written_in_the_board_s_transaction(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -256,7 +226,6 @@ def test_an_import_rebuilds_the_rows_from_the_imported_histories() -> None:
     )
     assert sorted(_contents(source)) == [0, 1, 2, 3]
     assert _contents(game_id) == _contents(source)
-    assert _json_columns(game_id) == (None, None)
     # The phase comes from this game's own snapshots, which only turns 0 and 1 have
     # so far; a later turn's row learns its phase when that turn's snapshot is written.
     assert {t: p for t, (p, _o, _r) in _rows(game_id).items()} == {0: "S1901M", 1: "F1901M", 2: None, 3: None}
@@ -294,50 +263,76 @@ def test_only_canonical_turn_numbers_that_fit_an_integer_become_rows() -> None:
     assert _rows(game_id) == {1: (None, {"FRANCE": ["A PAR H"]}, {"results": []})}
 
 
-def _backfill(game_id: str) -> None:
-    """Delete ``game_id``'s rows and rebuild them from its JSON columns with the
-    migration's backfill."""
+def _columns() -> set[str]:
+    """Which of the two old columns ``games`` has."""
     with _session() as session:
-        row_id = session.query(GameModel.id).filter_by(game_id=game_id).scalar()
-        # Only this game's rows: every other game already has its own.
-        session.execute(text("DELETE FROM game_turn_history WHERE game_id = :g"), {"g": row_id})
-        session.execute(text(_migration().BACKFILL_SQL + " AND g.id = :g"), {"g": row_id})
-        session.commit()
+        found = session.execute(text(
+            "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public'"
+            " AND table_name = 'games' AND column_name IN ('order_history', 'resolution_history')"
+        ))
+        return set(found.scalars())
 
 
-def test_the_backfill_keeps_the_same_keys_as_the_import() -> None:
-    game_id = game_service.create_game(map_name="standard")
-    game_service.import_histories(game_id, order_history=ODD_KEYS_ORDERS, resolution_history=ODD_KEYS_RESOLUTIONS)
-    written = _rows(game_id)
-    assert sorted(written) == [1]
-    _set_json_columns(game_id, ODD_KEYS_ORDERS, ODD_KEYS_RESOLUTIONS)
-    _backfill(game_id)
-    assert _rows(game_id) == written
-
-
-def test_the_migration_s_downgrade_writes_the_columns_back_and_its_upgrade_the_rows(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A rollback past the migration runs its downgrade first (``docs/DEPLOYMENT.md``),
-    and the code it goes back to reads the columns: with the table gone, they are the
-    only record of the turns. Runs the migration itself, not its SQL."""
-    game_id, rewound = _played_game(frozen=True), _played_game(frozen=True)
-    _restore_to(rewound, 0)
-    orders, resolutions = game_service.order_history(game_id), game_service.resolution_history(game_id)
-    assert (sorted(orders), sorted(resolutions)) == (["0", "2", "3"], ["0", "1", "2", "3"])
-    rows = _rows(game_id)
-
+@pytest.fixture
+def alembic_cfg(monkeypatch: pytest.MonkeyPatch) -> Iterator[Config]:
+    """The real migrations, on the test database; back at head afterwards."""
     root = Path(__file__).resolve().parent.parent
     monkeypatch.chdir(root)
     cfg = Config(str(root / "alembic.ini"))
     command.upgrade(cfg, "head")
-    command.downgrade(cfg, "a1c2d3e4f5a6")
     try:
-        with _session() as session:
-            assert session.execute(text("SELECT to_regclass('game_turn_history')")).scalar() is None
-        assert _json_columns(game_id) == (orders, resolutions)
-        assert _json_columns(rewound) == (None, None)
+        yield cfg
     finally:
         command.upgrade(cfg, "head")
+
+
+BOTH = {"order_history", "resolution_history"}
+# What an older game's columns could hold when they are dropped: turns that differ from
+# the game's rows, one it has not reached, and what no reader could parse.
+FROZEN_ORDERS = {"0": {"ITALY": ["A VEN - TYR"]}, "1": {"ITALY": []}, "9": {"TURKEY": ["F ANK - BLA"]}, "junk": [1]}
+FROZEN_RESOLUTIONS = {"0": {"results": ["junk"], "phase": "X"}, "1": {"results": []}, "9": "junk", "junk": None}
+
+
+def test_dropping_the_columns_keeps_every_turn_and_its_downgrade_fills_them(alembic_cfg: Config) -> None:
+    """A rollback past the drop runs its downgrade first (``docs/DEPLOYMENT.md``), to a
+    revision whose first releases still read the columns."""
+    game_id, rewound = _played_game(), _played_game()
+    _restore_to(rewound, 0)
+    orders, resolutions = game_service.order_history(game_id), game_service.resolution_history(game_id)
+    assert (sorted(orders), sorted(resolutions)) == (["0", "2", "3"], ["0", "1", "2", "3"])
+    rows = _rows(game_id)
+    assert _columns() == set()
+
+    command.downgrade(alembic_cfg, "b2d3e4f5a6b7")
+    assert _columns() == BOTH
+    assert _json_columns(game_id) == (orders, resolutions)
+    assert _json_columns(rewound) == (None, None)
+    assert _rows(game_id) == rows
+
+    _set_json_columns(game_id, FROZEN_ORDERS, FROZEN_RESOLUTIONS)
+    command.upgrade(alembic_cfg, "head")
+    assert _columns() == set()
     assert _rows(game_id) == rows
     assert _rows(rewound) == {}
+
+
+def test_a_rollback_past_the_table_keeps_the_turns_in_the_columns(alembic_cfg: Config) -> None:
+    """With the table gone the columns are the only record of the turns, and the
+    upgrade fills the table from them, keeping the same keys as an import."""
+    game_id, rewound = _played_game(), _played_game()
+    _restore_to(rewound, 0)
+    odd = game_service.create_game(map_name="standard")
+    orders, resolutions = game_service.order_history(game_id), game_service.resolution_history(game_id)
+    rows = _rows(game_id)
+
+    command.downgrade(alembic_cfg, "a1c2d3e4f5a6")
+    with _session() as session:
+        assert session.execute(text("SELECT to_regclass('game_turn_history')")).scalar() is None
+    assert _json_columns(game_id) == (orders, resolutions)
+    assert _json_columns(rewound) == (None, None)
+
+    _set_json_columns(odd, ODD_KEYS_ORDERS, ODD_KEYS_RESOLUTIONS)
+    command.upgrade(alembic_cfg, "head")
+    assert _rows(game_id) == rows
+    assert _rows(rewound) == {}
+    assert _rows(odd) == {1: (None, {"FRANCE": ["A PAR H"]}, {"results": []})}
