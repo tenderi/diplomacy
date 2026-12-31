@@ -1,7 +1,7 @@
 # The documentation site (docs/ + mkdocs.yml, Material for MkDocs), built at image
 # build time and served as static files. Build context is the repository root.
 # Caddy puts it at DOCS_DOMAIN (docker/Caddyfile); it has no port of its own.
-FROM python:3.14-slim@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f AS build
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS build
 # MkDocs 2.0 drops the plugin and theme system Material depends on: stay on 1.x.
 COPY docker/docs-requirements.txt /tmp/
 RUN pip install --no-cache-dir --no-deps --require-hashes -r /tmp/docs-requirements.txt
