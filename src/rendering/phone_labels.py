@@ -26,7 +26,7 @@ FONT_FAMILY = "sans-serif"
 #: supply-centre dot and a label whose province held its centre stays on that province.
 NUDGES: dict[str, tuple[float, float]] = {
     "ADR": (-4.0, -18.0), "ALB": (0.0, 36.0), "APU": (0.0, -4.0), "BAL": (2.0, 0.0),
-    "BEL": (10.0, 34.0), "BER": (26.0, -8.0), "BUL": (54.0, 0.0), "EDI": (26.0, 0.0),
+    "BEL": (12.0, 31.0), "BER": (26.0, -8.0), "BUL": (54.0, 0.0), "EDI": (26.0, 0.0),
     "ENG": (-10.0, 2.0), "GRE": (28.0, 0.0), "HOL": (0.0, -10.0), "KIE": (14.0, 12.0),
     "LON": (34.0, -40.0), "MAR": (0.0, 6.0), "MUN": (-18.0, 0.0), "NTH": (0.0, 14.0),
     "NWY": (-8.0, 0.0), "PAR": (52.0, -22.0), "PIC": (-20.0, 14.0), "PIE": (0.0, 8.0),
