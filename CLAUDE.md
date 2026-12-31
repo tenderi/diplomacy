@@ -279,7 +279,9 @@ monitoring, troubleshooting — is [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).**
   turns install scripts off; `npm ci` from the lockfile. Actions are pinned to commit SHAs and
   base images to digests (`tests/test_supply_chain.py` checks all of it); Renovate proposes
   updates after a 7-day release age (security fixes exempt) and merges them itself once
-  the Test Suite passes; `tag-dependency-merges.yml` gives each the next patch tag. Never `npx <tool>` outside an installed `node_modules`: it
+  the Test Suite passes; `tag-dependency-merges.yml` gives each the next patch tag. A PR labelled `host-approval` (Renovate's
+  compose updates), or any PR that changes `docker-compose.yml` or `docker/Caddyfile`, is never
+  merged by the lead: the maintainer merges it. Never `npx <tool>` outside an installed `node_modules`: it
   downloads whatever has that name.
 - **Type hints are mandatory** on new code. Ruff is in strict mode; CI fails on lint errors.
 - **Never add a blanket `except Exception`.** `src/rendering/` uses specific exception tuples so that a real programming bug raises instead of being logged and swallowed behind a subtly wrong image. Where a route already has a generic `except Exception`, it must be preceded by `except HTTPException: raise`, or the route's own 404/403 comes out as a 500.
