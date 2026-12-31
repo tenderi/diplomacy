@@ -167,6 +167,17 @@ def test_renovate_merges_everything_but_compose_updates() -> None:
     assert [r["matchPackageNames"] for r in rules if r.get("enabled") is False] == [["ghcr.io/tenderi/**"], ["postgres"]]
 
 
+def test_no_renovate_pr_waits_for_a_date_it_never_gets() -> None:
+    """Renovate gives a digest update and a lock refresh no release date, so with a release age
+    set their PRs would never merge (renovatebot/renovate#45236)."""
+    config = json.loads((ROOT / "renovate.json").read_text())
+    optional = {update_type for rule in config["packageRules"]
+                if rule.get("minimumReleaseAgeBehaviour") == "timestamp-optional"
+                for update_type in rule["matchUpdateTypes"]}
+    assert optional == {"digest", "pinDigest"}, "anything else has a date and must wait for it"
+    assert config["pip-compile"]["lockFileMaintenance"]["enabled"] is False
+
+
 def test_renovate_s_merges_get_a_version_tag() -> None:
     """The workflow knows Renovate's merges by the branch name in a merge commit's
     message. By default Renovate squashes, and a squash commit has no branch name."""

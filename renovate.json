@@ -27,7 +27,11 @@
     "managerFilePatterns": [
       "/(^|/)requirements(-api|-bot)?\\.txt$/",
       "/(^|/)docker/docs-requirements\\.txt$/"
-    ]
+    ],
+    "lockFileMaintenance": {
+      "description": "Off: a refresh takes the newest version of every indirect package, minutes old or not (Renovate can't pass pip-compile a release age). Indirect packages move when one that needs them does, or for a security fix.",
+      "enabled": false
+    }
   },
   "customManagers": [
     {
@@ -45,6 +49,11 @@
       "description": "An image's age counts from its tag's last push, and tags like python:3.14-slim are pushed again for every base-OS patch: a week might never pass.",
       "matchDatasources": ["docker"],
       "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "A digest update carries no date, so the age check on its PR would stay pending for ever (renovatebot/renovate#45236). Optional there only: the lookup knows the tag's last push and opens no PR for a younger one.",
+      "matchUpdateTypes": ["digest", "pinDigest"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
       "description": "Python, minor and patch together (as Dependabot grouped them).",
