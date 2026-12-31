@@ -52,15 +52,21 @@ server {
     # Routes only the admin token opens (deleting every game, a rollback, an
     # export with every private message) are not served to the public: the
     # maintainer calls them on the host, at the API's own loopback port
-    # (docs/DEPLOYMENT.md, "Admin operations"). No exception for loopback here:
-    # nginx sees Caddy's container as the peer, whoever the client is.
+    # (docs/DEPLOYMENT.md, "Admin operations"). Nor are those only the bot's
+    # secret opens: the bot reaches the API inside the compose network, never
+    # through here. No exception for loopback: nginx sees Caddy's container as
+    # the peer, whoever the client is.
     # nginx picks a location by the decoded, normalised URI, the same one the
     # rewrite below sends on. This is a regex, not `=` and prefix locations,
     # because `$` ignores one trailing newline here (/api/games/import%0a) just
     # as the rewrite does. The answer is the API's own for an unknown path.
-    # tests/test_deployment_infrastructure.py fails if an admin route of the API
-    # is missing here.
+    # tests/test_deployment_infrastructure.py fails if an admin-only or bot-only
+    # route of the API is missing here.
     location ~ ^/api/(?:admin|games/(?:import|add_player|[^/]+/(?:export|restore|players/[^/]+/mark_inactive)))(?:/|$) {
+        default_type application/json;
+        return 404 '{"detail":"Not Found"}';
+    }
+    location ~ ^/api/(?:bot|auth/telegram/link|channels/[^/]+/(?:game|migrate)|games/[^/]+/(?:channel/group|generate_map/orders)|users/(?:nickname|persistent_register)|waiting_list/(?:join|leave))(?:/|$) {
         default_type application/json;
         return 404 '{"detail":"Not Found"}';
     }

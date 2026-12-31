@@ -96,27 +96,37 @@ def _dependants(dependant: Dependant) -> Iterator[Dependant]:
         yield from _dependants(sub)
 
 
-def _api_routes() -> dict[tuple[str, str], bool]:
-    """Every (method, path) of the API, and whether only the admin token opens it:
-    it depends on ``require_admin``, or it takes ``X-Admin-Token`` and no other
-    credential (neither ``X-Bot-Secret`` nor a login)."""
+def _api_routes() -> dict[tuple[str, str], str]:
+    """Every (method, path) of the API, and who it is for: ``admin`` if only the admin
+    token opens it (it depends on ``require_admin``, or it takes ``X-Admin-Token`` and no
+    other credential, neither ``X-Bot-Secret`` nor a login), ``bot`` likewise for the
+    bot's secret, else ``public``."""
     from server._api_module import app
     from server.api.routes.admin import require_admin
+    from server.api.routes.auth import require_bot_secret
 
-    routes: dict[tuple[str, str], bool] = {}
+    routes: dict[tuple[str, str], str] = {}
     for route in iter_route_contexts(app.routes):
         dependant = getattr(route.original_route, "dependant", None)
         if dependant is None:
             continue  # Swagger and ReDoc: off in production
         parts = list(_dependants(dependant))
         headers = {param.alias for part in parts for param in part.header_params}
-        other_credential = "x-bot-secret" in headers or any(isinstance(part.call, SecurityBase) for part in parts)
-        admin_only = any(part.call is require_admin for part in parts) or (
-            "x-admin-token" in headers and not other_credential
-        )
+        login = any(isinstance(part.call, SecurityBase) for part in parts)
+        audience = "public"
+        if any(part.call is require_admin for part in parts) or (
+            "x-admin-token" in headers and "x-bot-secret" not in headers and not login
+        ):
+            audience = "admin"
+        elif any(part.call is require_bot_secret for part in parts) or (
+            "x-bot-secret" in headers and "x-admin-token" not in headers and not login
+        ):
+            audience = "bot"
+        if route.path == "/games" and audience == "bot":
+            audience = "public"  # anyone may list the games; the secret only adds to the answer
         assert route.path is not None
         for method in route.methods or ():
-            routes[method, route.path] = admin_only
+            routes[method, route.path] = audience
     return routes
 
 
@@ -124,15 +134,22 @@ def _public_uri(path: str) -> str:
     return "/api" + re.sub(r"\{(\w+)\}", lambda m: "ENGLAND" if m[1] == "power" else "42", path)
 
 
-class TestNginxKeepsTheAdminApiPrivate:
-    def test_every_admin_only_route_is_refused(self) -> None:
-        admin_only = {path for (_, path), admin in _api_routes().items() if admin}
+class TestNginxKeepsTheAdminAndBotApiPrivate:
+    def test_every_admin_only_or_bot_only_route_is_refused(self) -> None:
+        routes = _api_routes()
+        admin_only = {path for (_, path), audience in routes.items() if audience == "admin"}
+        bot_only = {path for (_, path), audience in routes.items() if audience == "bot"}
         # What the derivation must find, whichever way the route checks the token.
         assert {
             "/admin/delete_all_games", "/admin/feedback", "/games/import", "/games/add_player", "/games/{game_id}/export",
             "/games/{game_id}/restore/{snapshot_id}", "/games/{game_id}/players/{power}/mark_inactive",
         } <= admin_only
-        for path in sorted(admin_only):
+        assert {
+            "/bot/outbox", "/bot/outbox/ack", "/auth/telegram/link", "/waiting_list/join",
+            "/games/{game_id}/channel/group", "/channels/{old_chat_id}/migrate", "/games/{game_id}/generate_map/orders",
+            "/users/persistent_register", "/users/nickname",  # these check the header in the handler
+        } <= bot_only
+        for path in sorted(admin_only | bot_only):
             # The rewrite to the API drops one trailing newline (%0a), and the API
             # redirects a trailing slash: neither may get past the rule.
             for uri in (_public_uri(path), _public_uri(path) + "/", _public_uri(path) + "\n"):
@@ -140,14 +157,15 @@ class TestNginxKeepsTheAdminApiPrivate:
                 assert "return 404 " in body and "proxy_pass" not in body, f"nginx serves {uri!r} to the public"
 
     def test_every_other_route_still_reaches_the_api(self) -> None:
-        open_routes = {route for route, admin in _api_routes().items() if not admin}
+        open_routes = {route for route, audience in _api_routes().items() if audience == "public"}
         assert {
             ("POST", "/games/{game_id}/join"), ("POST", "/games/set_orders"), ("GET", "/games/{game_id}/state"),
             ("POST", "/games/{game_id}/message"), ("GET", "/games/{game_id}/messages"), ("POST", "/auth/login"),
             ("POST", "/auth/register"), ("GET", "/users/me/games"), ("GET", "/healthz"),
             # The admin token is only one of the credentials these take.
             ("POST", "/games/{game_id}/process_turn"), ("POST", "/games/{game_id}/dummies"),
-            ("GET", "/games/{game_id}/channel"),
+            ("GET", "/games/{game_id}/channel"), ("GET", "/games"), ("GET", "/waiting_list"),
+            ("POST", "/auth/me/link_code"), ("PATCH", "/auth/me"),
         } <= open_routes
         for _, path in sorted(open_routes):
             body = _nginx_location(_public_uri(path))
