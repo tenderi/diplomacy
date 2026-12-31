@@ -105,8 +105,10 @@ build_here() {
 if [ "$build" = 1 ]; then
     build_here
 else
-    # Only the images we build (postgres and caddy stay as they are), and only
-    # those of active profiles: diplomacy_docs runs with Caddy (COMPOSE_PROFILES=tls).
+    # Only the images we build, and only those of active profiles: diplomacy_docs
+    # runs with Caddy (COMPOSE_PROFILES=tls). postgres and caddy are pinned by digest
+    # in docker-compose.yml: `up` below pulls a digest this host doesn't have yet,
+    # before it stops anything, and recreates that container; otherwise it leaves it.
     active=$(docker compose config --services)
     own=()
     for svc in diplomacy_api diplomacy_bot diplomacy_web diplomacy_docs; do

@@ -24,7 +24,7 @@ import shutil
 import stat
 import subprocess
 from pathlib import Path
-from typing import Iterator
+from typing import Any, Iterator
 
 import pytest
 from fastapi.dependencies.models import Dependant
@@ -272,6 +272,9 @@ class TestHostScripts:
         assert compose.count("cap_add:") == 4  # postgres, the two nginx, caddy: named ones only
         # A runaway container must not starve the host's other projects.
         assert compose.count("mem_limit:") == 6 and compose.count("pids_limit:") == 6
+        # Nor may map rendering take the host's only vCPU from them (EU-M2).
+        api = compose.split("\n  diplomacy_api:", 1)[1].split("\n  diplomacy_bot:", 1)[0]
+        assert '\n    cpus: "0.75"\n' in api
         assert "DIPLOMACY_API_DOCS=0" in compose
 
     def test_the_docs_site_builds_strictly_and_is_served_only_through_caddy(self) -> None:
@@ -325,8 +328,8 @@ class TestComposeImages:
             "      labels:\n        - org.opencontainers.image.source=https://github.com/tenderi/diplomacy\n"
         ) in compose
 
-    def test_the_resolved_build_config_carries_the_prune_label(self) -> None:
-        """What Compose actually hands the builder, not just the file's text."""
+    def test_the_resolved_config_carries_the_prune_label_and_the_cpu_limit(self) -> None:
+        """What Compose actually hands the builder and the daemon, not just the file's text."""
         docker = shutil.which("docker")
         if docker is None or subprocess.run([docker, "compose", "version"], capture_output=True).returncode != 0:
             pytest.skip("docker compose not installed")
@@ -344,6 +347,7 @@ class TestComposeImages:
             assert services[name]["build"]["labels"] == {
                 "org.opencontainers.image.source": "https://github.com/tenderi/diplomacy"
             }, name
+        assert {n: s["cpus"] for n, s in services.items() if "cpus" in s} == {"diplomacy_api": 0.75}
 
 
 class TestInstallToolkitRuns:
@@ -511,6 +515,8 @@ class TestUpgradeRuns:
         assert f"TAG={sha} compose pull --quiet {' '.join(self.OWN)}" in calls
         assert not any(" build" in c for c in calls)
         assert not any("builder prune" in c for c in calls)  # nothing was built here
+        # Every service, with the default pull policy: this is what pulls a new postgres
+        # or caddy digest (EU-L4), which the pull above leaves out.
         assert f"TAG={sha} compose up -d --no-build --remove-orphans" in calls
         assert self.env_after == f"A=1\nDIPLOMACY_IMAGE_TAG={sha}\n"
 
@@ -638,6 +644,83 @@ class TestUpgradeRuns:
         assert result.returncode == 2
         assert "unknown argument: --bild" in result.stderr
         assert calls == []
+
+
+class TestCaddyCheckInTheGuide:
+    """Run the "Updating Postgres and Caddy" check from docs/DEPLOYMENT.md as written.
+
+    The fake ``docker`` serves both sites from the running Caddy; the new one reads
+    the host's site only if a host file is in COMPOSE_FILE. Validating our own
+    Caddyfile alone also says "Valid configuration", which must not pass.
+    """
+
+    OURS, BOTH = '{"host":["game.example"]}', '{"host":["game.example"]},{"host":["other.example"]}'
+
+    def _run(
+        self, tmp_path: Path, *files: str, served: str = BOTH, read: str = BOTH, valid: bool = True
+    ) -> tuple[str, list[str]]:
+        guide = _read(PROJECT_ROOT / "docs" / "DEPLOYMENT.md")
+        blocks = [b for b in re.findall(r"  ```bash\n(.*?)  ```", guide, re.S) if "caddy" in b and "sites()" in b]
+        assert len(blocks) == 1
+        toolkit, work, bin_dir = tmp_path / "toolkit", tmp_path / "work", tmp_path / "bin"
+        for directory in (toolkit, work, bin_dir):
+            directory.mkdir()
+        for name in files:
+            (tmp_path / name).write_text("services: {}\n")
+        assert "/usr/local/lib/diplomacy/" in blocks[0]
+        block = blocks[0].replace("/usr/local/lib/diplomacy/", f"{toolkit}/")
+        (bin_dir / "docker").write_text(
+            "#!/bin/bash\n"
+            'case "$*" in\n'
+            f"  'compose exec -T caddy caddy adapt'*) echo '{served}' ;;\n"
+            f"  'compose run '*' caddy caddy adapt'*) case $COMPOSE_FILE in *:*) echo '{read}' ;; *) echo '{self.OURS}' ;; esac ;;\n"
+            f"  'compose run '*' caddy caddy validate'*) exit {0 if valid else 1} ;;\n"
+            "  'compose pull postgres caddy') ;;\n"
+            '  *) echo "unexpected: $*" >&2; exit 9 ;;\n'
+            "esac\n"
+        )
+        (bin_dir / "docker").chmod(0o755)
+        result = subprocess.run(
+            ["bash", "-c", block], cwd=work, env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
+            capture_output=True, text=True, check=True,
+        )
+        assert result.stderr == ""
+        lines = result.stdout.replace(str(tmp_path), "").splitlines()
+        return lines[0].removeprefix("Files: "), lines[1:]
+
+    @pytest.mark.parametrize(("present", "used"), [
+        (["toolkit/docker-compose.host.yml"], "/toolkit/docker-compose.host.yml"),
+        (["work/docker-compose.override.yml"], "/work/docker-compose.override.yml"),
+        # Both: the toolkit's, as upgrade.sh does.
+        (["toolkit/docker-compose.host.yml", "work/docker-compose.override.yml"], "/toolkit/docker-compose.host.yml"),
+    ])
+    def test_reads_the_hosts_additions_wherever_they_are(self, tmp_path: Path, present: list[str], used: str) -> None:
+        files, output = self._run(tmp_path, *present)
+        assert files == f"/work/docker-compose.yml:{used}"
+        assert output == [
+            "Served now:", '"game.example"', '"other.example"',
+            "Read by the new Caddy:", '"game.example"', '"other.example"', "OK: same sites, valid",
+        ]
+
+    def test_a_host_without_additions_passes_on_our_own_file(self, tmp_path: Path) -> None:
+        files, output = self._run(tmp_path, served=self.OURS)
+        assert files == "/work/docker-compose.yml"
+        assert output[-1] == "OK: same sites, valid"
+
+    def test_stops_when_it_did_not_read_every_site_that_is_served(self, tmp_path: Path) -> None:
+        _, output = self._run(tmp_path)  # valid, but only our own Caddyfile
+        assert output[-1] == "STOP: do not deploy"
+
+    @pytest.mark.parametrize("trouble", [
+        {"served": ""},  # Caddy is down
+        {"valid": False},  # the new Caddy rejects a file
+        {"served": "", "read": ""},  # two empty lists are equal, and prove nothing
+    ])
+    def test_stops_when_the_comparison_means_nothing_or_a_file_is_rejected(
+        self, tmp_path: Path, trouble: dict[str, Any]
+    ) -> None:
+        _, output = self._run(tmp_path, "work/docker-compose.override.yml", **trouble)
+        assert output[-1] == "STOP: do not deploy"
 
 
 class TestEnsureEnv:

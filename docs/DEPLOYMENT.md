@@ -257,8 +257,10 @@ What protects the host and the site, and where it lives:
   capability and adds back only the ones its image needs: none for the API and the
   bot, which run as an unprivileged user; the entrypoint's for Postgres and nginx;
   binding 80/443 and reading the mounted site files for Caddy. Every service has a
-  memory and a process limit, so a runaway or compromised container cannot starve
-  the other projects on the host. No container mounts the Docker socket or a host
+  memory and a process limit, and the API (map rendering) at most 0.75 of the host's one
+  vCPU, so a runaway or compromised container cannot starve the other projects on the
+  host. The Postgres and Caddy images are pinned by digest
+  ([Updating Postgres and Caddy](#updating-postgres-and-caddy)). No container mounts the Docker socket or a host
   path, except Caddy's read-only config and site files.
 - **HTTP** (`docker/Caddyfile`, `docker/web-nginx.conf.template`): HSTS, a strict
   Content-Security-Policy (scripts from the site only), `nosniff`,
@@ -299,11 +301,15 @@ or full, or a tag). Nothing is built on the VPS. The workflow has three jobs:
    1. runs `ensure_env.sh` (fills any missing secret);
    2. `docker compose pull` of the four services (`docker-compose.yml` names
       them `ghcr.io/tenderi/diplomacy-<service>:${DIPLOMACY_IMAGE_TAG}`;
-      `postgres` and `caddy` are left as they are). **If the pull fails**, it
+      `postgres` and `caddy` come with step 3). **If the pull fails**, it
       prints a `::warning::` (shown on the workflow run) and builds the images
       on the host instead, as every deploy did before: a slower deploy, not a
       broken one. A failed build leaves the running stack alone;
-   3. `docker compose up -d --no-build --remove-orphans`;
+   3. `docker compose up -d --no-build --remove-orphans`. `postgres` and `caddy` are
+      pinned by digest, so this first pulls a digest the host doesn't have yet (from
+      Docker Hub, and only after the maintainer approved the change) and recreates that
+      container; with an unchanged digest it leaves them running. If that pull fails,
+      the deploy fails before anything is stopped;
    4. removes the images of ours that no container uses (by label: never
       another project's) and the dangling ones; after a build on the host it
       also empties the BuildKit build cache (`docker builder prune -af`),
@@ -398,6 +404,53 @@ then re-run the Deploy workflow (*Run workflow*, or `gh workflow run deploy.yml 
 tenderi/diplomacy`). Read the diff for anything that reaches outside this stack: a
 new bind mount, `privileged`, a capability, the Docker socket, `network_mode: host`, a
 Caddy site that serves files, or a script that reads outside the checkout.
+
+### Updating Postgres and Caddy
+
+`docker-compose.yml` pins both by digest (`postgres:16-alpine@sha256:...`), so they
+change only through a reviewed commit. Renovate opens one PR for new digests, titled
+`Host approval needed: ...` and labelled `host-approval`, and never merges it. While such
+a change is merged but not approved on the host, every later deploy is refused too, so
+merge it when you are about to do the steps above, and add these:
+
+- **Before approving**, read the release notes between the two versions (`docker image
+  inspect` shows `PG_VERSION` or `CADDY_VERSION`). For Postgres, look for a `REINDEX`,
+  and take a backup: `sudo /usr/local/lib/diplomacy/backup.sh`.
+- **Caddy** also serves the host's other sites, whose files are not in this repository.
+  Check that the new version accepts all of them, as root in the checkout at the new
+  commit, before the deploy. Nothing restarts. It takes the host's additions from the
+  toolkit, or, on a host whose toolkit hasn't taken them in yet, from the checkout's
+  untracked override, and compares the sites with those the running Caddy serves:
+
+  ```bash
+  (
+    export COMPOSE_FILE="$PWD/docker-compose.yml"
+    for f in /usr/local/lib/diplomacy/docker-compose.host.yml "$PWD/docker-compose.override.yml"; do
+      if [ -f "$f" ]; then COMPOSE_FILE="$COMPOSE_FILE:$f"; break; fi
+    done
+    old() { docker compose exec -T caddy caddy "$@" --config /etc/caddy/Caddyfile </dev/null; }
+    new() { docker compose run --rm -T --no-deps caddy caddy "$@" --config /etc/caddy/Caddyfile </dev/null; }
+    sites() { "$1" adapt 2>/dev/null | grep -o '"host":\[[^]]*\]' | grep -o '"[^"]*\.[^"]*"' | sort -u; }
+    docker compose pull postgres caddy
+    now=$(sites old); next=$(sites new)
+    printf 'Files: %s\nServed now:\n%s\nRead by the new Caddy:\n%s\n' "$COMPOSE_FILE" "$now" "$next"
+    if new validate && [ -n "$now" ] && [ "$now" = "$next" ]; then echo "OK: same sites, valid"; else echo "STOP: do not deploy"; fi
+  )
+  ```
+
+  `STOP` means the new Caddy rejects a file (the error is above it), or the two lists
+  differ, so the check did not read what production serves. "Served now" must name every
+  site on the host.
+- **Expect a short outage** on that deploy: Postgres restarts (the API is recreated
+  after it, and the bot queues what players send), and every site behind Caddy is
+  unreachable for a few seconds. The data and the certificates are named volumes and stay.
+- **Rollback** to a commit with another `docker-compose.yml` is refused like any other
+  change to it: approve that commit the same way first. A Postgres minor version can
+  normally go back (the on-disk format is the same); a new major can't read the old data
+  directory and needs a dump and restore, so Renovate doesn't propose one.
+
+Afterwards, `docker image ls --digests` shows whether the replaced images are still there;
+`docker image rm` them once the new ones have proved themselves.
 
 ## Running by hand
 
