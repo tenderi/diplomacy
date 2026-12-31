@@ -12,13 +12,17 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
 import tomllib
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
 ROOT = Path(__file__).parent.parent
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
@@ -160,6 +164,8 @@ def test_renovate_merges_everything_but_compose_updates() -> None:
     """The maintainer fixes what breaks rather than review each update."""
     config = json.loads((ROOT / "renovate.json").read_text())
     assert config["automerge"] is True and config["major"] == {"automerge": True}
+    # GitHub merges once the required checks pass; Renovate comes back only every four hours.
+    assert config["platformAutomerge"] is True and config["automergeType"] == "pr"
     assert config["prConcurrentLimit"] == 0  # updates that fail CI must not block the others
     rules = config["packageRules"]
     assert [r["matchManagers"] for r in rules if r.get("automerge") is False] == [["docker-compose"]]
@@ -178,14 +184,69 @@ def test_no_renovate_pr_waits_for_a_date_it_never_gets() -> None:
     assert config["pip-compile"]["lockFileMaintenance"]["enabled"] is False
 
 
-def test_renovate_s_merges_get_a_version_tag() -> None:
-    """The workflow knows Renovate's merges by the branch name in a merge commit's
-    message. By default Renovate squashes, and a squash commit has no branch name."""
-    workflow = (ROOT / ".github" / "workflows" / "tag-dependency-merges.yml").read_text()
-    assert "if: contains(github.event.head_commit.message, '/renovate/')" in workflow
+def _git(cwd: Path, *args: str, author: str = "Someone") -> str:
+    who = {f"GIT_{role}_{field}": value for role in ("AUTHOR", "COMMITTER")
+           for field, value in (("NAME", author), ("EMAIL", "nobody@example.com"))}
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull, **who}
+    return subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.mark.parametrize(("author", "message", "tags"), [
+    # The two messages a Renovate merge can have: Renovate's own API call, and GitHub's auto-merge.
+    ("renovate[bot]", "Merge pull request #7 from tenderi/renovate/vite-8.x", ["v5.9.9", "v5.10.0", "v5.10.1"]),
+    ("renovate[bot]", "Update dependency vite to v8 (#7)", ["v5.9.9", "v5.10.0", "v5.10.1"]),
+    # Anyone else's merge is tagged by hand, whatever its message says.
+    ("Someone", "Merge pull request #7 from tenderi/renovate/vite-8.x", ["v5.9.9", "v5.10.0"]),
+])
+def test_renovate_s_merges_get_a_version_tag(tmp_path: Path, author: str, message: str, tags: list[str]) -> None:
+    """Runs the workflow's own script on a merge into a scratch repository."""
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "tag-dependency-merges.yml").read_text())
+    job = workflow["jobs"]["tag"]
+    assert "if" not in job  # the script decides
+    (script,) = [step["run"] for step in job["steps"] if "run" in step]
+
+    origin, repo = tmp_path / "origin.git", tmp_path / "repo"
+    _git(tmp_path, "init", "-q", "--bare", str(origin))
+    _git(tmp_path, "init", "-q", "-b", "main", str(repo))
+    _git(repo, "remote", "add", "origin", str(origin))
+    # An older Renovate commit already on main must not count.
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "old", author="renovate[bot]")
+    _git(repo, "tag", "v5.9.9")
+    _git(repo, "tag", "v5.10.0")
+    _git(repo, "checkout", "-q", "-b", "update")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "the change", author=author)
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--no-ff", "-m", message, "update")
+    _git(repo, "push", "-q", "--tags", "origin", "main")
+
+    merge = _git(repo, "rev-parse", "HEAD")
+    for _ in range(2):  # a second run must not tag again
+        subprocess.run(["bash", "-e", "-c", script], cwd=repo, env={**os.environ, "GITHUB_SHA": merge},
+                       check=True, capture_output=True, text=True)
+    assert _git(origin, "tag", "--sort=v:refname").splitlines() == tags
+    if len(tags) == 3:
+        assert _git(origin, "rev-list", "-n1", tags[-1]) == merge
+
+
+def test_every_merge_of_renovate_s_is_a_merge_commit() -> None:
+    """Left to itself Renovate squashes, like no other merge here."""
     config = json.loads((ROOT / "renovate.json").read_text())
     assert config["automergeStrategy"] == "merge-commit"
-    assert "branchPrefix" not in config  # the default is renovate/
+
+
+@pytest.mark.parametrize("lock", LOCKS, ids=str)
+def test_every_lock_satisfies_its_in_file(lock: str) -> None:
+    """When Renovate can't regenerate a lock, it raises only the .in file and marks its
+    commit failed, which GitHub's auto-merge ignores: this must fail the PR instead."""
+    pins = {canonicalize_name(name): version for name, version in PIN.findall((ROOT / lock).read_text())}
+    lines = [line.split(" #")[0].strip() for line in (ROOT / LOCKS[lock]).read_text().splitlines()]
+    wanted = [Requirement(line) for line in lines if line and not line.startswith(("#", "-"))]
+    assert wanted
+    for requirement in wanted:
+        version = pins.get(canonicalize_name(requirement.name))
+        assert version is not None and requirement.specifier.contains(version, prereleases=True), (
+            f"{LOCKS[lock]} asks for {requirement}, {lock} has {version}"
+        )
 
 
 def test_python_s_version_is_the_same_everywhere() -> None:

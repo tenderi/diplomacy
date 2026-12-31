@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Dependency updates as PRs that merge themselves once the Test Suite passes, majors and Python itself included, then deploy like any merge: the maintainer would rather fix a breakage than review each one. The rules: a week's release age (three days for images, none for security fixes), hash-locked Python regenerated with pip-compile, actions by commit SHA, base images by digest, npm without install scripts. One exception to merging: docker-compose.yml (the postgres and caddy digests) is a host change, so its updates are proposed but never merged here; the maintainer approves them on the host first. tests/test_supply_chain.py checks these. forkProcessing: this repository is a fork on GitHub, and Renovate skips a fork unless its config says otherwise. automergeStrategy: left to itself Renovate squashes, and tag-dependency-merges.yml recognises only a merge commit.",
+  "description": "Dependency updates as PRs that merge themselves once the Test Suite passes, majors and Python itself included, then deploy like any merge: the maintainer would rather fix a breakage than review each one. The rules: a week's release age (three days for images, none for security fixes), hash-locked Python regenerated with pip-compile, actions by commit SHA, base images by digest, npm without install scripts. One exception to merging: docker-compose.yml (the postgres and caddy digests) is a host change, so its updates are proposed but never merged here; the maintainer approves them on the host first. tests/test_supply_chain.py checks these. forkProcessing: this repository is a fork on GitHub, and Renovate skips a fork unless its config says otherwise. platformAutomerge: GitHub merges a PR the moment the required checks pass (the repository setting \"Allow auto-merge\" must be on); Renovate itself comes back only every four hours, or after a merge to main. automergeStrategy: left to itself Renovate squashes; every merge here is a merge commit.",
   "extends": [
     "config:recommended",
     "helpers:pinGitHubActionDigests",
@@ -13,7 +13,7 @@
   "automerge": true,
   "automergeType": "pr",
   "automergeStrategy": "merge-commit",
-  "platformAutomerge": false,
+  "platformAutomerge": true,
   "major": { "automerge": true },
   "rebaseWhen": "behind-base-branch",
   "prHourlyLimit": 0,
