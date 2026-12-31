@@ -8,7 +8,7 @@ A full implementation of the board game **Diplomacy**: a rules engine, a FastAPI
 server, a Telegram bot (the primary player interface), a React browser client, a DAIDE
 protocol server for AI bots, SVG map rendering, PostgreSQL persistence, and a single-host
 Docker deployment (Postgres, API, bot and web on one VPS, deployed on every green merge).
-Python 3.14.
+Its Python version is in `.python-version`.
 
 The code is a rewrite; the map data (`maps/standard.map`, `maps/standard.svg`) is adapted
 from Philip Paquette's `diplomacy` package, so the project is licensed, like that one, under
@@ -346,7 +346,7 @@ WAIVE                  # Waive a build
 
 | Layer | Technology |
 |---|---|
-| Language | Python 3.14 |
+| Language | Python (version in `.python-version`) |
 | Web framework | FastAPI + Uvicorn |
 | Database | PostgreSQL + SQLAlchemy 2.0 + Alembic |
 | Telegram | python-telegram-bot 22.x |

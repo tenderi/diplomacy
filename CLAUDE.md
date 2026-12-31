@@ -68,11 +68,12 @@ git tag vX.Y.Z && git push origin vX.Y.Z   # tag the merge commit on main
 
 ## Commands
 
-All from the repository root with the venv active. Requires **Python 3.14** (pinned in `pyproject.toml`).
+All from the repository root with the venv active. Requires the Python in
+`.python-version`; Renovate moves it everywhere at once.
 
 ```bash
 # Setup (first time)
-python3.14 -m venv venv && source venv/bin/activate
+python$(cat .python-version) -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 ./setup_database.sh                        # creates Postgres user/db and runs migrations
 

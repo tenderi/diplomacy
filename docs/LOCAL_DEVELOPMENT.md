@@ -5,7 +5,8 @@ Telegram bot). All commands assume you are in the repository root with the venv 
 
 ## Prerequisites
 
-- **Python 3.14** (pinned in [`pyproject.toml`](https://github.com/tenderi/diplomacy/blob/main/pyproject.toml))
+- **Python**, the version in [`.python-version`](https://github.com/tenderi/diplomacy/blob/main/.python-version)
+  (what CI and production run). If your distribution doesn't ship it yet, `pyenv install` reads that file
 - **PostgreSQL** — required by the API and most tests
 - **libcairo2** — required by CairoSVG for map rendering
 - **Node.js 22+ / npm** — only for the browser frontend (Vite 7 needs 20.19+ or 22.12+)
@@ -25,21 +26,21 @@ sudo pacman -S python python-pip postgresql nodejs npm cairo
 sudo -u postgres initdb -D /var/lib/postgres/data   # first time only
 sudo systemctl start postgresql
 
-# Debian / Ubuntu (Python 3.14 via deadsnakes on older releases)
+# Debian / Ubuntu (Python via deadsnakes on older releases)
 sudo add-apt-repository -y ppa:deadsnakes/ppa && sudo apt-get update
-sudo apt-get install -y python3.14 python3.14-venv python3-pip postgresql postgresql-client libcairo2 libcairo2-dev
+sudo apt-get install -y python$(cat .python-version) python$(cat .python-version)-venv python3-pip postgresql postgresql-client libcairo2 libcairo2-dev
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs
 sudo systemctl start postgresql
 
 # macOS
-brew install python@3.14 postgresql@16 node@22 cairo
+brew install python@$(cat .python-version) postgresql@16 node@22 cairo
 brew services start postgresql@16
 ```
 
 ## 1. Virtual environment and packages
 
 ```bash
-python3.14 -m venv venv
+python$(cat .python-version) -m venv venv
 source venv/bin/activate          # Windows: venv\Scripts\activate
 pip install --require-hashes -r requirements.txt   # hash-locked; generated from requirements.in
 ```

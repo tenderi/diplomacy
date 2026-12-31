@@ -76,7 +76,7 @@ target/
 # Jupyter Notebook
 .ipynb_checkpoints
 
-# pyenv — .python-version is intentionally tracked (declares Python 3.14 target)
+# pyenv — .python-version is intentionally tracked (CI, the images and pyproject.toml agree with it)
 
 # celery beat schedule file
 celerybeat-schedule
