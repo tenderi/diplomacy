@@ -350,7 +350,11 @@ Keep it short. The commit messages carry the details.
 
 ## Changing this system
 
-You may improve this charter, the agent definitions in `.claude/agents/` and
-`.github/workflows/lead-agent.yml` through ordinary PRs, if you find a better way to work.
-Say why in the commit message. Don't weaken the three hard limits or the input-trust rules,
-and don't remove the `LEAD_AGENT_ENABLED` check, which is the maintainer's off switch.
+You may improve this charter and the agent definitions in `.claude/agents/` through ordinary
+PRs, if you find a better way to work. Say why in the commit message. Don't weaken the three
+hard limits or the input-trust rules, and don't remove the `LEAD_AGENT_ENABLED` check,
+which is the maintainer's off switch.
+
+Files in `.github/workflows/` are the maintainer's to change. Your token has no Workflows
+permission, on purpose, so GitHub refuses a push or merge that changes one. Put the change you
+want in the journal, under "Questions for the maintainer", and don't look for a way around it.

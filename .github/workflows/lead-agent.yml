@@ -7,10 +7,12 @@ name: Lead agent
 # The charter has three hard limits. The runner has no route to the home network (one),
 # users' data and the secrets rest on the charter's own rule (another), and keeping the
 # repository is enforced by the token: LEAD_AGENT_GH_TOKEN is a
-# fine-grained PAT on tenderi/diplomacy only, with Contents, Pull requests, Issues,
-# Workflows: read/write and Actions: read -- and no Administration permission, so it can't
-# delete the repo or change branch protection. It has to be a PAT, not GITHUB_TOKEN:
-# pushes and merges made with GITHUB_TOKEN don't trigger the Test Suite or Deploy.
+# fine-grained PAT on tenderi/diplomacy only, with Contents, Pull requests, Issues:
+# read/write and Actions: read -- and no Administration permission, so it can't
+# delete the repo or change branch protection, and no Workflows permission, so a steered
+# agent can't change a workflow to print the secrets (EU-H2 in SECURITY_REVIEW.md).
+# It has to be a PAT, not GITHUB_TOKEN: pushes and merges made with GITHUB_TOKEN don't
+# trigger the Test Suite or Deploy.
 #
 # Setup:
 #   gh secret set CLAUDE_CODE_OAUTH_TOKEN -R tenderi/diplomacy   # from `claude setup-token`
