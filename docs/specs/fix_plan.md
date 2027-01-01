@@ -16,7 +16,7 @@
 
 ## Status
 
-- **Last updated:** 2026-12-31 (v5.65).
+- **Last updated:** 2027-01-01 (v5.65).
 - **Open tracks:** EU (the December 2026 security review, highest priority), ER (drop a
   temporary pip-audit ignore, once Pillow ships a fix) and F (a human playing the game end to
   end, which is the maintainer's; the first play-throughs are under way).
@@ -48,8 +48,10 @@ host toolkit or the compose file and need the maintainer's approval on the host.
       and never printed.
 - [ ] **EU-H2** (maintainer): the charter and wrap-up parts are done (user data and secrets are
       a hard limit; strangers' issues, PRs and comments are never opened, and their titles
-      stay out of the salvage entry). Left: required review for trust-model paths; drop
-      Workflows: write from the lead agent's PAT.
+      stay out of the salvage entry), and the lead agent's PAT no longer has Workflows: write
+      (removed 2027-01-01). Left: required review for trust-model paths, which needs a
+      separate account or GitHub App for the agent: its PRs are opened as the maintainer, and
+      GitHub doesn't let an author approve their own.
 - [x] **EU-M4**: key the `/auth/telegram/link` limit on the Telegram user, not the bot's address.
 - [x] **EU-M1**: `users.token_version`, bumped on password reset and "log out everywhere".
 - [x] **EU-M3**: decide and enforce the read visibility of group and private games.
